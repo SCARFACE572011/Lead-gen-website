@@ -3,6 +3,24 @@ import { calculateLeadScore } from '@/lib/scoring'
 import { resolveSearchLocation, effectiveRadiusMeters } from '@/lib/geocode'
 import { formatPhone } from '@/lib/phoneFormatter'
 
+/**
+ * ⚠️ THIS PROVIDER IS CURRENTLY NON-FUNCTIONAL — DO NOT SELECT IT.
+ *
+ * Verified 2026-09-25: this endpoint answers `HTTP 410 Gone` with
+ * "This endpoint is no longer supported", and the replacement host
+ * (`https://places-api.foursquare.com/places/search`, which wants
+ * `Authorization: Bearer <key>` plus an `X-Places-Api-Version` date header)
+ * rejects the existing v3 Service Key with `401 Invalid request token`.
+ *
+ * So switching ACTIVE_PROVIDER in leadDataProvider.ts to 'foursquare' returns
+ * zero leads for every search. Reviving it needs BOTH a migration to the new
+ * host/auth shape AND a newly minted Foursquare key — a v3 key will not work.
+ * Kept in the tree because the category mapping below is still the expensive,
+ * hand-built part; it is deliberately NOT in combinedProvider's fallback chain.
+ *
+ * Migration reference:
+ * https://docs.foursquare.com/fsq-developers-places/reference/migration-guide
+ */
 const FSQ_SEARCH_URL = 'https://api.foursquare.com/v3/places/search'
 
 // Foursquare category IDs mapped to LeadZipp categories

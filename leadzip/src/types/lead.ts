@@ -109,6 +109,15 @@ export interface SearchResult {
   source?: string
   /** Normalized human name of the searched location, e.g. "Berlin, Germany". */
   locationLabel?: string
+  /** True when at least one data provider ERRORED while serving this search.
+   *  An empty `leads` array with `degraded` set means "we could not look",
+   *  never "there is nothing there". The two were indistinguishable until
+   *  2026-09-25, which let a three-week Google Places outage hide inside the
+   *  ordinary empty state. Do not render a degraded result as "none found". */
+  degraded?: boolean
+  /** Which providers failed, by their `source` name, so an outage is
+   *  diagnosable from the response instead of only from server logs. */
+  providerErrors?: string[]
 }
 
 export interface SearchHistory {

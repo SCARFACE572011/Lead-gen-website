@@ -18,6 +18,19 @@ const NOINDEX_PATHS = [
 ];
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [
+      {
+        // There is no /resources index route — only the outreach kit beneath
+        // it — so the bare path rendered the 404 page for anyone who trimmed
+        // the URL or followed a truncated link. Temporary (307), because an
+        // index page here is still plausible later.
+        source: "/resources",
+        destination: "/resources/web-design-outreach-kit",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return NOINDEX_PATHS.flatMap((path) => [
       {

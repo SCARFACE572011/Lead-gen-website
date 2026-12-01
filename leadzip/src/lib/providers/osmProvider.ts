@@ -3,7 +3,20 @@ import { calculateLeadScore } from '@/lib/scoring'
 import { resolveSearchLocation } from '@/lib/geocode'
 import { formatPhone } from '@/lib/phoneFormatter'
 
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter'
+/**
+ * Overpass endpoints, tried in order. The main instance is community-run and
+ * routinely rate-limits or drops requests under load (verified unreachable for
+ * >30s from two networks on 2026-09-25, while every other host we call
+ * answered in under a second). Since OSM is the LAST resort in
+ * combinedProvider, a single hung endpoint meant every search in the product
+ * returned an empty list, so one mirror is the difference between degraded and
+ * dead.
+ */
+const OVERPASS_URLS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+] as const
+const OVERPASS_TIMEOUT_MS = 20000
 const USER_AGENT = 'LeadZipp/1.0 (+https://leadzipp.com)'
 
 // OSM tag expressions per category
@@ -175,6 +188,47 @@ function osmElementToPartialLead(
   }
 }
 
+/**
+ * POST one Overpass query, trying each endpoint in turn.
+ *
+ * Throws only when EVERY endpoint fails, so the caller can treat a throw as a
+ * genuine outage rather than as "this area is empty". Each attempt gets its
+ * own AbortController: a shared one stays aborted after the first timeout and
+ * would fail every mirror instantly.
+ */
+async function fetchOverpass(query: string): Promise<OverpassResponse> {
+  const failures: string[] = []
+
+  for (const url of OVERPASS_URLS) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS)
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': USER_AGENT,
+        },
+        body: `data=${encodeURIComponent(query)}`,
+        signal: controller.signal,
+      })
+      if (!res.ok) {
+        // 429 (rate limited) and 504 (query timed out server-side) are the two
+        // common Overpass refusals; both are worth retrying on a mirror.
+        failures.push(`${url} -> HTTP ${res.status}`)
+        continue
+      }
+      return (await res.json()) as OverpassResponse
+    } catch (err) {
+      failures.push(`${url} -> ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  throw new Error(`all Overpass endpoints failed: ${failures.join('; ')}`)
+}
+
 export async function searchLeadsOSM(params: SearchParams): Promise<SearchResult> {
   try {
     const loc = params.resolved ?? (await resolveSearchLocation(params))
@@ -199,28 +253,7 @@ export async function searchLeadsOSM(params: SearchParams): Promise<SearchResult
       query = buildOverpassQuery(tags, lat, lon, radiusM)
     }
 
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 20000)
-    let overpassRes: Response
-    try {
-      overpassRes = await fetch(OVERPASS_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': USER_AGENT,
-        },
-        body: `data=${encodeURIComponent(query)}`,
-        signal: controller.signal,
-      })
-    } finally {
-      clearTimeout(timer)
-    }
-
-    if (!overpassRes.ok) {
-      throw new Error(`Overpass API returned ${overpassRes.status}`)
-    }
-
-    const overpassData = (await overpassRes.json()) as OverpassResponse
+    const overpassData = await fetchOverpass(query)
     const elements = overpassData.elements ?? []
 
     const partialLeads = elements
@@ -274,7 +307,17 @@ export async function searchLeadsOSM(params: SearchParams): Promise<SearchResult
 
     return { leads, total: leads.length, center: { lat, lon }, source: 'osm', locationLabel: loc.displayName }
   } catch (err) {
-    console.error('[osmProvider] Overpass error; returning empty (no fabricated data):', err)
-    return { leads: [], total: 0, source: 'osm' }
+    // We still never fabricate leads — but an empty list alone was a LIE by
+    // omission: it read as "this area has no such businesses" when the truth
+    // was "we could not reach the data". `degraded` keeps the distinction, and
+    // combinedProvider propagates it to the API and the UI.
+    console.error('[osmProvider] Overpass error; reporting degraded (no fabricated data):', err)
+    return {
+      leads: [],
+      total: 0,
+      source: 'osm',
+      degraded: true,
+      providerErrors: ['osm'],
+    }
   }
 }

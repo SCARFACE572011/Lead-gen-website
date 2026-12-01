@@ -139,7 +139,19 @@ function SkeletonCard() {
   )
 }
 
-function EmptyState({ hasSearched, errorMessage }: { hasSearched: boolean; errorMessage?: string }) {
+function EmptyState({
+  hasSearched,
+  errorMessage,
+  degraded,
+}: {
+  hasSearched: boolean
+  errorMessage?: string
+  /** A data provider ERRORED on this search, so "no leads" is not a finding
+   *  about the area — we could not look. Telling the user to widen their
+   *  radius here sends them to burn more of their allowance on an outage,
+   *  which is exactly what happened through September 2026. */
+  degraded?: boolean
+}) {
   if (errorMessage) {
     const isLimit = errorMessage.includes('limit')
     return (
@@ -175,6 +187,25 @@ function EmptyState({ hasSearched, errorMessage }: { hasSearched: boolean; error
           <p className="text-base font-semibold font-display text-ink">Ready to find leads</p>
           <p className="mt-1 text-sm text-stone">
             Enter a US ZIP code or any city worldwide, like London, UK, then click Search Leads
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (degraded) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50">
+          <SearchX className="h-8 w-8 text-amber-400" aria-hidden="true" />
+        </div>
+        <div>
+          <p className="text-base font-semibold font-display text-ink">
+            Our data provider is not responding
+          </p>
+          <p className="mt-1 max-w-sm text-sm text-stone">
+            This is a problem on our side, not an empty area. Please try again in a few
+            minutes rather than widening your search.
           </p>
         </div>
       </div>
@@ -225,6 +256,7 @@ function SearchPageInner() {
   const [healthCheckProgress, setHealthCheckProgress] = useState<{ done: number; total: number } | null>(null)
   const healthCheckAbortRef = useRef(false)
   const [dataSource, setDataSource] = useState<string | null>(null)
+  const [degraded, setDegraded] = useState(false)
   const [sourceBannerDismissed, setSourceBannerDismissed] = useState(false)
   const [fetchedAt, setFetchedAt] = useState<string | null>(null)
   const [fromCache, setFromCache] = useState(false)
@@ -332,7 +364,7 @@ function SearchPageInner() {
         return
       }
 
-      const result = await res.json() as { leads: Lead[]; total: number; center?: { lat: number; lon: number }; source?: string; fetchedAt?: string; fromCache?: boolean; locationLabel?: string }
+      const result = await res.json() as { leads: Lead[]; total: number; center?: { lat: number; lon: number }; source?: string; fetchedAt?: string; fromCache?: boolean; locationLabel?: string; degraded?: boolean }
       const filteredLeads = params.excludeSaved
         ? result.leads.filter((l) => !savedLeadIds.has(l.id))
         : result.leads
@@ -342,6 +374,11 @@ function SearchPageInner() {
       setTotalFound(enrichedLeads.length)
       if (result.center) setMapCenter(result.center)
       setDataSource(result.source ?? null)
+      // A provider errored while serving this search. Kept separate from
+      // errorMessage: the request itself succeeded, so the page still renders
+      // whatever partial results arrived, but an EMPTY list must be explained
+      // as an outage instead of as an empty territory.
+      setDegraded(result.degraded ?? false)
       setFetchedAt(result.fetchedAt ?? null)
       setFromCache(result.fromCache ?? false)
       setSourceBannerDismissed(false)
@@ -1087,7 +1124,7 @@ function SearchPageInner() {
 
           {/* Empty state */}
           {!isLoading && leads.length === 0 && (
-            <EmptyState hasSearched={hasSearched} errorMessage={errorMessage} />
+            <EmptyState hasSearched={hasSearched} errorMessage={errorMessage} degraded={degraded} />
           )}
       </section>
 

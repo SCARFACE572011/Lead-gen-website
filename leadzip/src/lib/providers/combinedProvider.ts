@@ -14,52 +14,107 @@ import { searchLeadsOSM } from './osmProvider'
  * 3. Here Places    (free 1,000/day — if HERE_API_KEY is set)
  * 4. TomTom         (free 2,500/day — if TOMTOM_API_KEY is set)
  * 5. OpenStreetMap  (free, no key — real businesses, sparse contact info)
+ *
+ * WHY THIS FILE REPORTS FAILURES INSTEAD OF ONLY LOGGING THEM
+ * -----------------------------------------------------------
+ * Every `catch` here used to `console.warn` and fall through, so a dead
+ * upstream key and a genuinely empty rural ZIP produced the identical
+ * response: `leads: []`. Between 2026-09-02 and 2026-09-25 that hid a total
+ * Google Places outage behind the product's ordinary "no businesses found"
+ * empty state: 86% of September searches returned nothing, against 3% in May,
+ * with no deploy in between. The only evidence was in logs nobody was tailing,
+ * and users re-ran the same ZIP six times in a row instead of being told.
+ *
+ * A provider that THREW is now recorded in `providerErrors` and sets
+ * `degraded`, which travels with the result to the API and the UI. A provider
+ * that was reachable and legitimately had zero rows is NOT degradation.
+ * "We found nothing here" and "our sources are down" must never look alike.
+ *
+ * The OSM call is also inside the loop's try/catch now. It used to be a bare
+ * `return searchLeadsOSM(params)`, so an Overpass timeout on the last resort
+ * escaped as an unhandled rejection and surfaced as a 500.
  */
+
+/** One upstream source, in fallback order. `source` is persisted to
+ *  leads_cache and search_history, so these strings are a data contract. */
+interface ProviderAttempt {
+  source: string
+  /** Absent for providers that need no credentials (OSM). */
+  envKey?: string
+  run: (params: SearchParams) => Promise<SearchResult>
+}
+
+const PROVIDERS: ProviderAttempt[] = [
+  { source: 'google_places', envKey: 'GOOGLE_PLACES_API_KEY', run: searchLeadsGooglePlaces },
+  { source: 'yelp', envKey: 'YELP_API_KEY', run: searchLeadsYelp },
+  { source: 'here', envKey: 'HERE_API_KEY', run: searchLeadsHere },
+  { source: 'tomtom', envKey: 'TOMTOM_API_KEY', run: searchLeadsTomTom },
+  { source: 'osm', run: searchLeadsOSM },
+]
+
 export async function searchLeadsCombined(params: SearchParams): Promise<SearchResult> {
-  // 1. Google Places
-  if (process.env.GOOGLE_PLACES_API_KEY) {
+  const providerErrors: string[] = []
+  /** Providers that answered normally and simply had nothing for this query. */
+  const healthyEmptyProviders: string[] = []
+  /** Richest empty answer seen, kept for its center/locationLabel context. */
+  let lastHealthyEmpty: SearchResult | null = null
+
+  for (const provider of PROVIDERS) {
+    if (provider.envKey && !process.env[provider.envKey]) continue
+
+    let result: SearchResult
     try {
-      const result = await searchLeadsGooglePlaces(params)
-      if (result.leads.length > 0) return { ...result, source: 'google_places' }
-      console.warn('[combinedProvider] Google Places returned 0 leads, falling through')
+      result = await provider.run(params)
     } catch (err) {
-      console.warn('[combinedProvider] Google Places failed:', err)
+      // A thrown provider is an outage, not an answer about the world.
+      providerErrors.push(provider.source)
+      console.warn(`[combinedProvider] ${provider.source} failed:`, err)
+      continue
+    }
+
+    // A provider may report its own degradation without throwing: osmProvider
+    // handles Overpass errors internally so that a sparse area and a dead
+    // mirror stay distinguishable. Carry that verdict up.
+    if (result.degraded) {
+      providerErrors.push(...(result.providerErrors ?? [provider.source]))
+    }
+
+    if (result.leads.length > 0) {
+      return {
+        ...result,
+        source: result.source ?? provider.source,
+        ...degradationFields(providerErrors),
+      }
+    }
+
+    if (!result.degraded) {
+      healthyEmptyProviders.push(provider.source)
+      lastHealthyEmpty = result
+      console.warn(`[combinedProvider] ${provider.source} returned 0 leads, falling through`)
     }
   }
 
-  // 2. Yelp
-  if (process.env.YELP_API_KEY) {
-    try {
-      const result = await searchLeadsYelp(params)
-      if (result.leads.length > 0) return { ...result, source: 'yelp' }
-      console.warn('[combinedProvider] Yelp returned 0 leads, falling through')
-    } catch (err) {
-      console.warn('[combinedProvider] Yelp failed:', err)
-    }
+  // Nothing had leads. Keep whatever geographic context we resolved, and be
+  // explicit about whether this is emptiness or breakage.
+  const base: SearchResult = lastHealthyEmpty
+    ? { ...lastHealthyEmpty, leads: [], total: 0 }
+    : { leads: [], total: 0, source: providerErrors[0] ?? 'osm' }
+
+  if (providerErrors.length > 0 && healthyEmptyProviders.length === 0) {
+    // Not one provider answered. We do not know what is out there, so the
+    // caller must not render this as "no businesses found".
+    console.error(
+      '[combinedProvider] every configured provider failed:',
+      providerErrors.join(', ')
+    )
   }
 
-  // 3. Here Places
-  if (process.env.HERE_API_KEY) {
-    try {
-      const result = await searchLeadsHere(params)
-      if (result.leads.length > 0) return { ...result, source: 'here' }
-    } catch (err) {
-      console.warn('[combinedProvider] Here failed:', err)
-    }
-  }
+  return { ...base, ...degradationFields(providerErrors) }
+}
 
-  // 4. TomTom
-  if (process.env.TOMTOM_API_KEY) {
-    try {
-      const result = await searchLeadsTomTom(params)
-      if (result.leads.length > 0) return { ...result, source: 'tomtom' }
-    } catch (err) {
-      console.warn('[combinedProvider] TomTom failed:', err)
-    }
-  }
-
-  // 5. OSM (free, no key). Returns real OSM businesses, or an honest empty result
-  // (source: 'osm') when the area is sparse or the category has no OSM mapping — it
-  // never fabricates leads or falls back to demo/dynamic data.
-  return searchLeadsOSM(params)
+/** Attach the degradation fields only when something actually broke, so an
+ *  ordinary empty result stays exactly the shape callers already handle. */
+function degradationFields(providerErrors: string[]): Partial<SearchResult> {
+  if (providerErrors.length === 0) return {}
+  return { degraded: true, providerErrors: [...new Set(providerErrors)] }
 }

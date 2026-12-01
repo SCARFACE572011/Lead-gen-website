@@ -215,7 +215,36 @@ reports failure honestly. Only step 1 or 3 proves data is flowing again.
 
 ---
 
-## 8. Gotchas
+## 8. Codex capability setup (for whoever runs Codex here)
+
+Codex and Claude Code use the **same skill format**: a folder containing
+`SKILL.md` with `name` + `description` frontmatter, both building on the open
+agent skills standard (<https://agentskills.io>). Verified 2026-11-30 by diffing
+a skill present in both trees — byte-identical, no conversion needed.
+
+- Claude reads `~/.claude/skills/` and `<repo>/.claude/skills/`
+- Codex reads `~/.agents/skills/` and `<repo>/.agents/skills/`
+
+`scripts/sync-skills-to-codex.sh` symlinks the former into the latter.
+Dry-run by default; `--apply` to execute, `--repo` to include this repo's
+skills, `--list` to show what Codex currently sees.
+
+The **`impeccable`** design skill (this repo's `.claude/skills/impeccable`) is
+already linked into `.agents/skills/`, so Codex can use it here.
+
+**Do not bulk-sync every skill.** Codex loads each skill's name + description
+into a catalog capped at ~2% of the context window (max 10,000 tokens via
+`skills.max_context_tokens`). Past that it truncates descriptions and may omit
+skills entirely. There are ~370 `SKILL.md` files in the Claude plugin caches;
+syncing them all makes skill selection *worse*, not better.
+
+`~/.codex/config.toml` on this machine already sets
+`project_doc_fallback_filenames = ["CLAUDE.md"]`, so **Codex reads `CLAUDE.md`
+as its AGENTS.md** — no duplicate instruction file is needed.
+
+---
+
+## 9. Gotchas
 
 - **Repo is public.** Never commit keys. `leadzip/.env.local` is gitignored —
   keep it that way.

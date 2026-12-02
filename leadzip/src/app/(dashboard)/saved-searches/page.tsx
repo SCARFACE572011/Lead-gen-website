@@ -2,8 +2,10 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 import { Bell, Trash2, Search, AlertCircle, RefreshCw } from 'lucide-react'
-import type { SavedSearch } from '@/types/saved-search'
+import { savedSearchUrl, type SavedSearch } from '@/types/saved-search'
+import { isOverturePilotUi } from '@/lib/providers/overturePilotCoverage'
 
 function formatRelativeTime(dateStr: string): string {
   const diffMs = Date.now() - new Date(dateStr).getTime()
@@ -162,6 +164,9 @@ export default function SavedSearchesPage() {
         <p className="mt-1.5 text-sm text-ink-soft">
           Get daily email alerts when new businesses match your search
         </p>
+        {isOverturePilotUi() && (
+          <p className="mt-1 text-sm text-stone">Alerts monitor searches with up to 300 matching businesses. Narrow larger searches with a business type or keyword.</p>
+        )}
       </div>
 
       {actionError && (
@@ -205,16 +210,20 @@ export default function SavedSearchesPage() {
             <tbody className="divide-y divide-sand">
               {searches.map((search) => (
                 <tr key={search.id} className="transition-colors hover:bg-signal-50/50">
-                  <td className="px-4 py-3 font-semibold text-ink">{search.name}</td>
+                  <td className="px-4 py-3 font-semibold text-ink">
+                    <Link href={savedSearchUrl(search)} className="rounded-sm underline decoration-sand underline-offset-4 hover:decoration-signal focus-visible:outline-2 focus-visible:outline-signal">
+                      {search.name}
+                    </Link>
+                  </td>
                   <td className="hidden px-4 py-3 text-ink-soft sm:table-cell">
                     {/* International rows are stored in km. Rendering their
                         converted miles showed "16 mi" for a 25 km search, which
                         is true but reads as wrong to whoever picked 25 km. */}
                     <span className="font-mono">{search.zip}</span> ·{' '}
-                    {search.radiusKm != null ? `${search.radiusKm} km` : `${search.radius} mi`}
+                    {search.searchOptions?.exactZip ? 'ZIP only' : search.radiusKm != null ? `${search.radiusKm} km` : `${search.radius} mi`}
                   </td>
                   <td className="hidden px-4 py-3 capitalize text-ink-soft md:table-cell">
-                    {search.category}
+                    {search.category || 'All business types'}
                   </td>
                   <td className="px-4 py-3 text-center">
                     {isPaidUser ? (

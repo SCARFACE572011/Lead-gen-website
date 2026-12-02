@@ -2,8 +2,7 @@
 //
 // Used as the primary output when ANTHROPIC_API_KEY is not configured, and as
 // the fallback when the Claude API call fails. Copy is personalized from the
-// lead's actual gap signals: missing website, low rating, or thin review count
-// each get a different angle. No em dashes anywhere in this file's copy.
+// listing's recorded rating and review count. A missing field is unknown.
 
 export interface ProposalLeadInput {
   businessName: string
@@ -26,13 +25,20 @@ export interface ProposalOutput {
   callScript: string
 }
 
-export type GapAngle = 'no_website' | 'low_rating' | 'low_reviews' | 'general'
+export type GapAngle = 'low_rating' | 'low_reviews' | 'general'
 
 export function detectAngle(lead: ProposalLeadInput): GapAngle {
-  if (!lead.website) return 'no_website'
-  if (lead.rating != null && lead.rating < 4.0) return 'low_rating'
-  if ((lead.reviewCount ?? 0) < 10) return 'low_reviews'
+  const { rating, reviewCount } = getProposalListingMetrics(lead)
+  if (rating !== null && rating < 4) return 'low_rating'
+  if (reviewCount !== null && reviewCount < 10) return 'low_reviews'
   return 'general'
+}
+
+export function getProposalListingMetrics({ rating, reviewCount }: ProposalLeadInput) {
+  return {
+    rating: typeof rating === 'number' && Number.isFinite(rating) && rating > 0 && rating <= 5 ? rating : null,
+    reviewCount: typeof reviewCount === 'number' && Number.isSafeInteger(reviewCount) && reviewCount >= 0 ? reviewCount : null,
+  }
 }
 
 function place(lead: ProposalLeadInput): string {
@@ -49,8 +55,7 @@ export function generateProposalTemplates(lead: ProposalLeadInput): ProposalOutp
   const cat = niceCategory(lead.category)
   const loc = place(lead)
   const angle = detectAngle(lead)
-  const rating = lead.rating != null ? lead.rating.toFixed(1) : null
-  const reviews = lead.reviewCount ?? 0
+  const { rating, reviewCount: reviews } = getProposalListingMetrics(lead)
 
   // Per-angle fragments reused across formats
   let observation: string
@@ -60,32 +65,25 @@ export function generateProposalTemplates(lead: ProposalLeadInput): ProposalOutp
   let subject: string
 
   switch (angle) {
-    case 'no_website':
-      observation = `I was researching ${cat} in ${loc} this week and noticed ${name} has no website listed on Google.`
-      consequence = `Around 8 in 10 people check a business online before they call. Right now those searches are ending up with competitors who do have a site.`
-      pitch = `I build simple, fast websites for local ${cat} that do one thing well: turn Google searches into phone calls. No jargon, no long agency retainer.`
-      hookShort = `noticed ${name} has no website on Google`
-      subject = `Quick question about ${name}'s website`
-      break
     case 'low_rating':
-      observation = `I came across ${name} while researching ${cat} in ${loc} and noticed your Google rating is sitting at ${rating ?? 'under 4.0'} stars.`
-      consequence = `Most customers filter to 4 stars and up before they even read a single review, so a rating below that line quietly removes you from their shortlist.`
-      pitch = `I help local ${cat} repair and protect their online reputation: responding the right way to old reviews, and building a steady stream of fresh 5-star ones from your happy customers.`
-      hookShort = `your Google rating is at ${rating ?? 'under 4.0'} stars`
-      subject = `About ${name}'s Google rating`
+      observation = `I came across ${name} while researching ${cat} in ${loc}. The business listing I saw showed a rating of ${rating?.toFixed(1)} stars.`
+      consequence = 'That rating can be a useful starting point for understanding what customers see when they compare local providers.'
+      pitch = 'I help local businesses respond to feedback and make it easier for customers to leave honest reviews.'
+      hookShort = `the listing I saw showed a ${rating?.toFixed(1)}-star rating`
+      subject = `About ${name}'s listing`
       break
     case 'low_reviews':
-      observation = `I was looking at ${cat} in ${loc} and noticed ${name} only has ${reviews} Google review${reviews === 1 ? '' : 's'}.`
-      consequence = `Review count is the first credibility signal people see in search results. Competitors with 50 or more reviews win the click even when their actual work is worse than yours.`
-      pitch = `I set up a simple system that gets your happy customers to leave reviews automatically, by text and email, without you having to ask anyone face to face.`
-      hookShort = `${name} only has ${reviews} Google review${reviews === 1 ? '' : 's'}`
-      subject = `${name} deserves more than ${reviews} review${reviews === 1 ? '' : 's'}`
+      observation = `I was looking at ${cat} in ${loc}. The business listing I saw for ${name} showed ${reviews} review${reviews === 1 ? '' : 's'}.`
+      consequence = 'A straightforward way to request feedback can help future customers learn more about the business.'
+      pitch = 'I help local businesses set up a simple follow-up that invites customers to share honest feedback.'
+      hookShort = `the listing I saw showed ${reviews} review${reviews === 1 ? '' : 's'}`
+      subject = `Review follow-up idea for ${name}`
       break
     default:
-      observation = `I was researching the strongest ${cat} in ${loc} and ${name} stood out.`
-      consequence = `The gap between good local businesses and the ones that dominate search is rarely the quality of the work. It is visibility: showing up first and looking sharp when people compare options.`
-      pitch = `I help established ${cat} capture more of the local search demand they already qualify for, through better Google visibility and a site built to convert.`
-      hookShort = `${name} stood out among ${cat} in ${loc}`
+      observation = `I came across ${name} while researching ${cat} in ${loc}.`
+      consequence = 'An initial review can show how easy it is for people nearby to find the business and reach you.'
+      pitch = 'I help local businesses review their online presence and prioritize changes that can make it easier for customers to get in touch.'
+      hookShort = `I came across ${name}`
       subject = `Idea for ${name}`
   }
 
@@ -97,7 +95,7 @@ ${consequence}
 
 ${pitch}
 
-Would you be open to a 10 minute call this week? I will show you exactly what your customers see today when they search for ${cat} in ${loc}, and what it could look like instead. If it is not a fit, no hard feelings.
+Would you be open to a 10 minute call this week? I can walk you through what I would check first for ${cat} in ${loc}.
 
 Best,
 [Your name]
@@ -125,14 +123,14 @@ Week 4: Launch, review, and handoff with a simple monthly report.
 [Your pricing]. No long-term contract. Cancel any time with 30 days notice.
 
 6. NEXT STEP
-Reply to this proposal or call [Your phone] and we can start this week. The audit findings above are yours to keep either way.
+Reply to this proposal or call [Your phone] to schedule an initial review.
 
 [Your name]
 [Your company]`
 
-  const whatsapp = `Hi, this is [Your name]. I was researching ${cat} in ${loc} and ${hookShort}. I help businesses like yours fix exactly that, usually within a few weeks. Mind if I send over a quick 2 minute breakdown of what I found? No obligation at all.`
+  const whatsapp = `Hi, this is [Your name]. I was researching ${cat} in ${loc} and ${hookShort}. I help local businesses review their online presence. Would you be open to a quick conversation?`
 
-  const linkedin = `Hi, I came across ${name} while researching ${cat} in ${loc}. Quick heads up: ${hookShort}, and that is likely costing you calls from people searching nearby. I put together a short breakdown of what I found. Happy to share it, no strings attached. Worth a look?`
+  const linkedin = `Hi, I came across ${name} while researching ${cat} in ${loc}. ${angle !== 'general' ? `I noticed ${hookShort}. ` : ''}I help local businesses improve how customers find and contact them. Open to a quick conversation about what would be worth checking?`
 
   const callScript = `CALL SCRIPT FOR ${name}
 
@@ -173,47 +171,27 @@ CLOSE
 
 function bulletFindings(lead: ProposalLeadInput, angle: GapAngle): string {
   const lines: string[] = []
-  if (!lead.website) {
-    lines.push('- No website found on your Google Business Profile, so search traffic has nowhere to convert.')
-  } else {
-    lines.push(`- Website found at ${lead.website}. We will audit it for speed, mobile experience, and conversion.`)
-  }
-  if (lead.rating != null) {
-    lines.push(
-      lead.rating < 4.0
-        ? `- Google rating of ${lead.rating.toFixed(1)} stars, below the 4.0 threshold most customers filter by.`
-        : `- Solid Google rating of ${lead.rating.toFixed(1)} stars, a real asset worth amplifying.`
-    )
-  }
-  const rc = lead.reviewCount ?? 0
-  lines.push(
-    rc < 10
-      ? `- Only ${rc} Google review${rc === 1 ? '' : 's'}, which undercuts credibility next to higher-volume competitors.`
-      : `- ${rc} Google reviews, a strong base of social proof.`
-  )
-  if (angle === 'general') {
-    lines.push('- Opportunity to capture more local search demand with targeted visibility work.')
-  }
+  const { rating, reviewCount } = getProposalListingMetrics(lead)
+  if (lead.website) lines.push(`- The business listing links to ${lead.website}.`)
+  if (rating !== null) lines.push(`- The listing shows a rating of ${rating.toFixed(1)} stars.`)
+  if (reviewCount !== null) lines.push(`- The listing shows ${reviewCount} review${reviewCount === 1 ? '' : 's'}.`)
+  if (angle === 'general') lines.push('- Begin by confirming the business information and the paths customers use to get in touch.')
   return lines.join('\n')
 }
 
 function planForAngle(angle: GapAngle, cat: string): string {
   switch (angle) {
-    case 'no_website':
-      return `- Launch a fast, mobile-first website built for ${cat}, focused on calls and quote requests.
-- Connect it to your Google Business Profile so every search has somewhere to land.
-- Add call tracking so you can see exactly how many leads the site produces.`
     case 'low_rating':
       return `- Respond professionally to existing negative reviews to show future customers you care.
-- Launch an automated review request flow so happy customers outnumber unhappy ones fast.
+- Invite customers to share honest feedback after each job.
 - Monitor your rating weekly and flag issues before they become patterns.`
     case 'low_reviews':
       return `- Set up automated review requests by text and email after each job.
 - Make leaving a review a 10 second task with a direct link and QR code.
 - Showcase your best reviews on your website and Google profile.`
     default:
-      return `- Optimize your Google Business Profile for the searches that matter in your area.
-- Tune your website for speed, mobile, and conversion.
-- Build a review engine that compounds your reputation month over month.`
+      return `- Confirm which listings customers use to find local ${cat}.
+- Review the contact paths customers see in those listings and on any linked website.
+- Recommend the first changes after checking the current setup.`
   }
 }

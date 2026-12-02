@@ -1,5 +1,7 @@
 import type { Lead } from '@/types/lead'
 import { getWhiteLabel } from '@/lib/white-label'
+import { getWebsiteCheck, hasCurrentWebsiteCheck, websiteOpportunityFindings } from '@/lib/leadOpportunity'
+import { isOvertureLeadId, OVERTURE_CC0_URL, OVERTURE_LICENSE_URL } from '@/lib/providers/overturePilotCoverage'
 
 export interface LeadExportField {
   key: string
@@ -29,7 +31,7 @@ export const LEAD_EXPORT_FIELDS: LeadExportField[] = [
   { key: 'facebookUrl', label: 'Facebook', value: (l) => l.facebookUrl ?? '' },
   { key: 'instagramUrl', label: 'Instagram', value: (l) => l.instagramUrl ?? '' },
   { key: 'linkedinUrl', label: 'LinkedIn', value: (l) => l.linkedinUrl ?? '' },
-  { key: 'leadScore', label: 'Lead Score', value: (l) => l.leadScore },
+  { key: 'leadScore', label: 'Lead Score', value: (l) => isOvertureLeadId(l.id) ? '' : l.leadScore },
   { key: 'status', label: 'Status', value: (l) => l.status },
   { key: 'notes', label: 'Notes', value: (l) => l.notes },
   { key: 'savedAt', label: 'Date Saved', value: (l) => l.savedAt ?? '' },
@@ -50,11 +52,37 @@ function toCsv(headers: string[], rows: (string | number | null)[][]): string {
   return [headers.map(csvCell).join(','), ...rows.map((row) => row.map(csvCell).join(','))].join('\n')
 }
 
-export function buildLeadsCsv(leads: Lead[], fieldKeys?: string[]): string {
+const DATA_SOURCE_FIELDS: LeadExportField[] = [
+  { key: 'listingSource', label: 'Business Data Source', value: (lead) => isOvertureLeadId(lead.id) ? 'Overture Maps Places' : '' },
+  { key: 'dataLicense', label: 'Data License', value: (lead) => isOvertureLeadId(lead.id) ? `${OVERTURE_LICENSE_URL} ${OVERTURE_CC0_URL}` : '' },
+]
+
+function sourceFields(leads: Lead[]) {
+  return leads.some((lead) => isOvertureLeadId(lead.id)) ? DATA_SOURCE_FIELDS : []
+}
+
+const WEBSITE_OBSERVATION_FIELDS: LeadExportField[] = [
+  {
+    key: 'websiteObservations',
+    label: 'Website Observations',
+    value: (lead) => getWebsiteCheck(lead) ? websiteOpportunityFindings(lead).join(' | ') || 'No issues in these checks' : '',
+  },
+  {
+    key: 'websiteCheckedAt',
+    label: 'Website Checked At (UTC)',
+    value: (lead) => getWebsiteCheck(lead)?.checkedAt ?? '',
+  },
+]
+
+export function buildLeadsCsv(leads: Lead[], fieldKeys?: string[], includeDataLicense?: boolean): string {
   const selected = fieldKeys && fieldKeys.length > 0
     ? LEAD_EXPORT_FIELDS.filter((f) => fieldKeys.includes(f.key))
     : LEAD_EXPORT_FIELDS
-  const fields = selected.length > 0 ? selected : LEAD_EXPORT_FIELDS
+  const fields = [
+    ...(selected.length > 0 ? selected : LEAD_EXPORT_FIELDS),
+    ...(fieldKeys?.length || !leads.some(hasCurrentWebsiteCheck) ? [] : WEBSITE_OBSERVATION_FIELDS),
+    ...(includeDataLicense === undefined ? sourceFields(leads) : includeDataLicense ? DATA_SOURCE_FIELDS : []),
+  ]
   return toCsv(
     fields.map((f) => f.label),
     leads.map((l) => fields.map((f) => f.value(l)))
@@ -86,20 +114,23 @@ export function exportToCSV(leads: Lead[], filename: string, options?: ExportCsv
 }
 
 export function exportToHubSpot(leads: Lead[]): void {
-  const headers = ['First Name', 'Last Name', 'Company Name', 'Phone Number', 'Website URL', 'Email', 'City', 'State/Region', 'Zip Code', 'Lead Status']
+  const provenance = sourceFields(leads)
+  const headers = ['First Name', 'Last Name', 'Company Name', 'Phone Number', 'Website URL', 'Email', 'City', 'State/Region', 'Zip Code', 'Lead Status', ...provenance.map((field) => field.label)]
   const rows = leads.map((l) => {
     const parts = l.businessName.split(' ')
-    return [parts[0] ?? '', parts.slice(1).join(' '), l.businessName, l.phone, l.website, l.email ?? '', l.city, l.state, l.zipCode, 'New']
+    return [parts[0] ?? '', parts.slice(1).join(' '), l.businessName, l.phone, l.website, l.email ?? '', l.city, l.state, l.zipCode, 'New', ...provenance.map((field) => field.value(l))]
   })
   downloadCSV(toCsv(headers, rows), 'leadzip-hubspot-export.csv')
 }
 
 export function exportToSalesforce(leads: Lead[]): void {
-  const headers = ['Last Name', 'Company', 'Phone', 'Website', 'Email', 'City', 'State', 'PostalCode', 'LeadSource', 'Status', 'Rating']
+  const provenance = sourceFields(leads)
+  const headers = ['Last Name', 'Company', 'Phone', 'Website', 'Email', 'City', 'State', 'PostalCode', 'LeadSource', 'Status', 'Rating', ...provenance.map((field) => field.label)]
   const rows = leads.map((l) => [
     l.businessName, l.businessName, l.phone, l.website, l.email ?? '', l.city, l.state, l.zipCode,
     'LeadZipp', 'Open - Not Contacted',
-    l.leadScore >= 80 ? 'Hot' : l.leadScore >= 50 ? 'Warm' : 'Cold',
+    isOvertureLeadId(l.id) ? '' : l.leadScore >= 80 ? 'Hot' : l.leadScore >= 50 ? 'Warm' : 'Cold',
+    ...provenance.map((field) => field.value(l)),
   ])
   downloadCSV(toCsv(headers, rows), 'leadzip-salesforce-export.csv')
 }

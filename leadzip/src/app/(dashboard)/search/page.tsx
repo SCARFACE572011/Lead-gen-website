@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import {
   LayoutGrid,
   List,
@@ -15,10 +15,11 @@ import {
   Bell,
   Bookmark,
   Activity,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { track, bucketResultCount } from '@/lib/analytics'
-import { Lead, SearchParams, SearchHistory } from '@/types/lead'
+import { Lead, SearchParams, SearchHistory, SearchResult } from '@/types/lead'
 import { exportToHubSpot, exportToSalesforce } from '@/lib/export'
 import {
   exportReturnedLeadsCsv,
@@ -26,31 +27,62 @@ import {
   saveReturnedLeads,
 } from '@/lib/leadBulkActions'
 import { getLeadEntitlements } from '@/lib/leadEntitlements'
+import { isOverturePilotUi, OVERTURE_ATTRIBUTION_URL, OVERTURE_LICENSE_URL, OVERTURE_LIMITED_COVERAGE, overtureCoverageFromSource } from '@/lib/providers/overturePilotCoverage'
+import { hasCurrentWebsiteCheck, rankMarketingOpportunities, requestWebsiteCheck, type WebsiteCheckResult } from '@/lib/leadOpportunity'
+import { mergeLeadEmail, type LeadEmail, type LeadEmailFound } from '@/lib/leadEmail'
 import { SearchFilters } from '@/components/leads/SearchFilters'
+import { SearchCoverage } from '@/components/leads/SearchCoverage'
 import { LeadCard } from '@/components/leads/LeadCard'
 import { LeadTable } from '@/components/leads/LeadTable'
 import { LeadsMapWrapper } from '@/components/leads/LeadsMapWrapper'
 import { SaveSearchModal } from '@/components/SaveSearchModal'
 import type { SavedSearch } from '@/types/saved-search'
 import { PLAN_POLICY } from '@/lib/planPolicy'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
+import { countryName } from '@/lib/countries'
 
 type ViewMode = 'card' | 'table' | 'map'
 type SortOption = 'score_desc' | 'score_asc' | 'rating_desc' | 'name_asc'
 
 const SORT_LABELS: Record<SortOption, string> = {
-  score_desc: 'Score: High to Low',
-  score_asc: 'Score: Low to High',
+  score_desc: 'Best match',
+  score_asc: 'Lowest opportunity score',
   rating_desc: 'Rating: High to Low',
   name_asc: 'Name: A to Z',
 }
 
 const SAVED_IDS_KEY = 'leadzip_saved'
-const SAVED_LEADS_KEY = 'leadzip_saved_leads'
 const HISTORY_KEY = 'leadzip_search_history'
+const PILOT_PAGE_SIZE = 50
+const WEBSITE_CHECK_BATCH_SIZE = 5
+const pilot = isOverturePilotUi()
+
+type SearchResponse = SearchResult & { fetchedAt?: string; fromCache?: boolean }
+type SearchProblem = { code?: string; message: string }
+type SearchAttempt =
+  | { mode: 'single'; params: SearchParams; offset?: number }
+  | { mode: 'bulk'; baseParams: Omit<SearchParams, 'zipCode'>; zips: string[] }
+
+const PROBLEM_TITLES: Record<string, string> = {
+  invalid_location: 'Check the search location',
+  outside_coverage: 'This location is outside current coverage',
+  rate_limited: 'Search will be available shortly',
+  allowance_exhausted: 'Search allowance used',
+  search_unavailable: 'Search is temporarily unavailable',
+  signup_required: 'Sign in to search',
+  unsupported_filters: 'These filters are unavailable here',
+  search_session_expired: 'This search session expired',
+}
+
+function searchLabel(params: SearchParams) {
+  const radius = params.exactZip && params.zipCode ? 'ZIP code only' : params.radiusKm == null ? `${params.radiusMiles} miles` : `${params.radiusKm} km`
+  const country = params.countryCode && params.countryCode !== 'US' ? countryName(params.countryCode) : undefined
+  return [params.location || params.zipCode, country, params.category || 'All business types', radius].filter(Boolean).join(' · ')
+}
 
 // Radius options offered in international (km) mode. Reruns from history store
 // miles (integer column), so we snap the converted value back onto an option.
-const KM_OPTIONS = [1, 5, 10, 25, 50]
+const KM_OPTIONS = pilot ? [1, 2, 5, 10, 25, 50] : [1, 5, 10, 25, 50]
 function snapKm(km: number): number {
   return KM_OPTIONS.reduce(
     (best, opt) => (Math.abs(opt - km) < Math.abs(best - km) ? opt : best),
@@ -88,11 +120,13 @@ function computeCompetitorDensity(leads: Lead[]): Lead[] {
 
 function formatAge(iso: string): string {
   const secs = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
+  if (!Number.isFinite(secs)) return 'earlier'
   if (secs < 60) return 'just now'
   const mins = Math.floor(secs / 60)
   if (mins < 60) return `${mins}m ago`
   const hrs = Math.floor(mins / 60)
-  return `${hrs}h ago`
+  if (hrs < 24) return `${hrs}h ago`
+  return `${Math.floor(hrs / 24)}d ago`
 }
 
 // Map raw provider ids to friendly names for the "real, not scraped" freshness badge
@@ -110,6 +144,9 @@ function sourceLabel(source: string | null): string {
       return 'HERE'
     case 'tomtom':
       return 'TomTom'
+    case 'overture_places':
+    case 'overture_places_limited':
+      return 'Overture Maps Places'
     case 'demo':
       return 'demo data'
     default:
@@ -122,129 +159,97 @@ function SkeletonCard() {
     <div className="flex flex-col gap-3 rounded-2xl border border-sand bg-card p-4 shadow-card">
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1 space-y-2">
-          <div className="h-4 w-3/4 animate-pulse rounded bg-sand" />
-          <div className="h-3 w-1/3 animate-pulse rounded-full bg-paper-2" />
+          <div className="h-4 w-3/4 motion-safe:animate-pulse rounded bg-sand" />
+          <div className="h-3 w-1/3 motion-safe:animate-pulse rounded-full bg-paper-2" />
         </div>
-        <div className="h-6 w-16 animate-pulse rounded-full bg-paper-2" />
+        <div className="h-6 w-16 motion-safe:animate-pulse rounded-full bg-paper-2" />
       </div>
-      <div className="h-3 w-1/2 animate-pulse rounded bg-paper-2" />
-      <div className="h-3 w-2/3 animate-pulse rounded bg-paper-2" />
-      <div className="h-3 w-1/3 animate-pulse rounded bg-paper-2" />
-      <div className="h-3 w-1/4 animate-pulse rounded bg-signal-50" />
+      <div className="h-3 w-1/2 motion-safe:animate-pulse rounded bg-paper-2" />
+      <div className="h-3 w-2/3 motion-safe:animate-pulse rounded bg-paper-2" />
+      <div className="h-3 w-1/3 motion-safe:animate-pulse rounded bg-paper-2" />
+      <div className="h-3 w-1/4 motion-safe:animate-pulse rounded bg-signal-50" />
       <div className="mt-1 flex gap-2 border-t border-sand pt-3">
-        <div className="h-7 w-16 animate-pulse rounded-full bg-paper-2" />
-        <div className="h-7 w-16 animate-pulse rounded-full bg-paper-2" />
+        <div className="h-7 w-16 motion-safe:animate-pulse rounded-full bg-paper-2" />
+        <div className="h-7 w-16 motion-safe:animate-pulse rounded-full bg-paper-2" />
       </div>
     </div>
   )
 }
 
 function EmptyState({
-  hasSearched,
-  errorMessage,
-  degraded,
+  coverage,
+  action,
 }: {
-  hasSearched: boolean
-  errorMessage?: string
-  /** A data provider ERRORED on this search, so "no leads" is not a finding
-   *  about the area — we could not look. Telling the user to widen their
-   *  radius here sends them to burn more of their allowance on an outage,
-   *  which is exactly what happened through September 2026. */
-  degraded?: boolean
+  coverage?: 'covered' | 'limited' | 'outside'
+  action?: React.ReactNode
 }) {
-  if (errorMessage) {
-    const isLimit = errorMessage.includes('limit')
-    return (
-      <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
-        <div className={`flex h-16 w-16 items-center justify-center rounded-2xl ${isLimit ? 'bg-amber-50' : 'bg-red-50'}`}>
-          <SearchX className={`h-8 w-8 ${isLimit ? 'text-amber-400' : 'text-red-400'}`} aria-hidden="true" />
-        </div>
-        <div>
-          <p className="text-base font-semibold font-display text-ink">
-            {isLimit ? 'Search limit reached' : 'Search failed'}
-          </p>
-          <p className="mt-1 text-sm text-stone max-w-xs">{errorMessage}</p>
-          {isLimit && (
-            <a
-              href="/settings"
-              className="mt-3 inline-block rounded-full bg-signal px-4 py-2 text-sm font-semibold text-white hover:bg-signal-600 transition-colors"
-            >
-              Upgrade plan
-            </a>
-          )}
-        </div>
-      </div>
-    )
-  }
-
-  if (!hasSearched) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-signal-50">
-          <SearchX className="h-8 w-8 text-signal" aria-hidden="true" />
-        </div>
-        <div>
-          <p className="text-base font-semibold font-display text-ink">Ready to find leads</p>
-          <p className="mt-1 text-sm text-stone">
-            Enter a US ZIP code or any city worldwide, like London, UK, then click Search Leads
-          </p>
-        </div>
-      </div>
-    )
-  }
-
-  if (degraded) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50">
-          <SearchX className="h-8 w-8 text-amber-400" aria-hidden="true" />
-        </div>
-        <div>
-          <p className="text-base font-semibold font-display text-ink">
-            Our data provider is not responding
-          </p>
-          <p className="mt-1 max-w-sm text-sm text-stone">
-            This is a problem on our side, not an empty area. Please try again in a few
-            minutes rather than widening your search.
-          </p>
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-paper-2">
-        <SearchX className="h-8 w-8 text-stone" aria-hidden="true" />
+    <div className="flex flex-col items-center gap-4 rounded-2xl border border-sand bg-card px-5 py-12 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-paper-2">
+        <SearchX className="h-6 w-6 text-stone" aria-hidden="true" />
       </div>
       <div>
-        <p className="text-base font-semibold font-display text-ink">No leads found</p>
-        <p className="mt-1 text-sm text-stone">
-          Try expanding your radius or changing the category
+        <h2 className="font-display text-base font-semibold text-ink">
+          Try a broader search
+        </h2>
+        <p className="mt-1 max-w-md text-sm text-stone">
+          {coverage === 'limited'
+            ? 'The available data covers part of your search area. Try all business types or search for a nearby postal code or city.'
+            : 'No listings match this search. Try a nearby city, a different radius, or all business types.'}
         </p>
       </div>
+      {action}
     </div>
   )
 }
 
 function SearchPageInner() {
   const searchParams = useSearchParams()
+  const pathname = usePathname()
+  const queuedLocation = Boolean(searchParams.get('zip')?.trim() || searchParams.get('location')?.trim() || searchParams.get('postalCode')?.trim())
 
-  const [leads, setLeads] = useState<Lead[]>([])
+  const [searchLeads, setLeads] = useState<Lead[]>([])
+  const [foundEmails, setFoundEmails] = useState(() => new Map<string, LeadEmail & Pick<Lead, 'website'>>())
+  const [websiteChecks, setWebsiteChecks] = useState(() => new Map<string, WebsiteCheckResult>())
+  const [resultMode, setResultMode] = useState<'all' | 'opportunities'>('all')
+  const allLeads = useMemo(() => searchLeads.map((lead) => {
+    const found = foundEmails.get(lead.id)
+    const withEmail = found && found.website === lead.website ? mergeLeadEmail(lead, found) : lead
+    const check = lead.website ? websiteChecks.get(lead.website) : undefined
+    return check ? {
+      ...withEmail,
+      digitalHealthScore: check.score,
+      digitalHealthDetails: check.details,
+      opportunityEvidence: check.opportunityEvidence ?? withEmail.opportunityEvidence,
+    } : withEmail
+  }), [searchLeads, foundEmails, websiteChecks])
+  const opportunities = useMemo(() => rankMarketingOpportunities(allLeads), [allLeads])
+  const leads = resultMode === 'opportunities' ? opportunities : allLeads
   const [mapCenter, setMapCenter] = useState<{ lat: number; lon: number } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [hasSearched, setHasSearched] = useState(false)
-  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined)
+  const [searchProblem, setSearchProblem] = useState<SearchProblem | null>(null)
+  const [lastAttempt, setLastAttempt] = useState<SearchAttempt | null>(null)
+  const searchInFlight = useRef(false)
+  const searchToken = useRef<string | undefined>(undefined)
+  const [nextOffset, setNextOffset] = useState<number | undefined>(undefined)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [alternativeTotal, setAlternativeTotal] = useState<number | undefined>(undefined)
+  const [filtersOpen, setFiltersOpen] = useState(!queuedLocation)
+  const editingDuringSearch = useRef(false)
+  const [formOverride, setFormOverride] = useState<{ url: string; params: SearchParams }>()
+  const resultsHeading = useRef<HTMLHeadingElement>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('card')
   const [sortOption, setSortOption] = useState<SortOption>('score_desc')
-  const [sortMenuOpen, setSortMenuOpen] = useState(false)
   const [savedLeadIds, setSavedLeadIds] = useState<Set<string>>(new Set())
+  const savedIdsStorageKey = useRef<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [totalFound, setTotalFound] = useState(0)
 
   const [searchMode, setSearchMode] = useState<'single' | 'bulk'>('single')
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null)
   const [noResultZips, setNoResultZips] = useState<string[]>([])
+  const [failedBulkZips, setFailedBulkZips] = useState<string[]>([])
   const [userPlan, setUserPlan] = useState<'free' | 'pro' | 'agency'>('free')
   const [searchedZipCount, setSearchedZipCount] = useState(0)
   const [lastSearchParams, setLastSearchParams] = useState<SearchParams | null>(null)
@@ -257,6 +262,9 @@ function SearchPageInner() {
   const healthCheckAbortRef = useRef(false)
   const [dataSource, setDataSource] = useState<string | null>(null)
   const [degraded, setDegraded] = useState(false)
+  const [stale, setStale] = useState(false)
+  const [coverageNote, setCoverageNote] = useState<string>()
+  const pilotCoverage = overtureCoverageFromSource(dataSource)
   const [sourceBannerDismissed, setSourceBannerDismissed] = useState(false)
   const [fetchedAt, setFetchedAt] = useState<string | null>(null)
   const [fromCache, setFromCache] = useState(false)
@@ -265,19 +273,40 @@ function SearchPageInner() {
   const [exporting, setExporting] = useState(false)
   const [actionNotice, setActionNotice] = useState<{ tone: 'success' | 'warning' | 'error'; message: string } | null>(null)
 
-  // Load saved lead IDs from localStorage
+  // The browser cache is only a convenience for badges, scoped to this account.
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(SAVED_IDS_KEY)
-      if (raw) {
-        const ids: string[] = JSON.parse(raw)
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSavedLeadIds(new Set(ids))
+    let active = true
+    async function loadSavedIds() {
+      try {
+        let key = SAVED_IDS_KEY
+        if (isSupabaseConfigured()) {
+          const { data: { user } } = await createClient().auth.getUser()
+          if (!user) return
+          key = `${SAVED_IDS_KEY}:${user.id}`
+        }
+        if (!active) return
+        const ids: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+        savedIdsStorageKey.current = key
+        if (Array.isArray(ids)) {
+          setSavedLeadIds((previous) => new Set([...ids.filter((id) => typeof id === 'string'), ...previous]))
+        }
+      } catch {
+        // The server still owns all saves even when persistent storage is unavailable.
       }
-    } catch {
-      // ignore
     }
+    void loadSavedIds()
+    return () => { active = false }
   }, [])
+
+  useEffect(() => {
+    const key = savedIdsStorageKey.current
+    if (!key) return
+    try {
+      localStorage.setItem(key, JSON.stringify([...savedLeadIds]))
+    } catch {
+      // Storage may be blocked or out of space.
+    }
+  }, [savedLeadIds])
 
   useEffect(() => {
     fetch('/api/usage', { cache: 'no-store' })
@@ -298,108 +327,143 @@ function SearchPageInner() {
       .catch(() => {})
   }, [])
 
-  // Pre-populate initial filter values from URL params (for Rerun from history).
-  // The zip param may carry an international location string ("Berlin, Germany")
-  // written by an international search; detect by pattern and rebuild km mode.
+  // History and saved searches can store non-US inputs in the original zip field.
   const initialValues = useMemo<Partial<SearchParams>>(() => {
-    const zipParam = (searchParams.get('zip') ?? '').trim()
-    const locationParam = (searchParams.get('location') ?? '').trim()
-    const radiusParam = searchParams.get('radius') ? Number(searchParams.get('radius')) : undefined
-    const radiusKmParam = searchParams.get('radiusKm') ? Number(searchParams.get('radiusKm')) : undefined
-    const countryParam = (searchParams.get('country') ?? '').trim().toUpperCase() || undefined
+    const locationText = searchParams.get('location')?.trim() || searchParams.get('postalCode')?.trim() || searchParams.get('zip')?.trim() || ''
+    const miles = Number(searchParams.get('radius'))
+    const kilometers = Number(searchParams.get('radiusKm'))
+    const radiusParam = Number.isFinite(miles) && miles > 0 ? miles : undefined
+    const radiusKmParam = Number.isFinite(kilometers) && kilometers > 0 ? kilometers : undefined
+    const rawCountry = (searchParams.get('country') || searchParams.get('countryCode') || '').trim().toUpperCase()
+    const countryParam = rawCountry === 'UK' ? 'GB' : /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : undefined
+    const exactZip = searchParams.get('exactZip')
     const category = searchParams.get('category') ?? ''
     const keyword = searchParams.get('keyword') ?? undefined
+    const hasWebsite = searchParams.get('hasWebsite') === 'true' || undefined
+    const noWebsite = searchParams.get('noWebsite') === 'true'
+    const filters = {
+      category,
+      keyword,
+      hasWebsite,
+      noWebsite: !pilot && !hasWebsite && noWebsite || undefined,
+      websiteUnlisted: pilot && !hasWebsite && (noWebsite || searchParams.get('websiteUnlisted') === 'true') || undefined,
+      hasPhone: searchParams.get('hasPhone') === 'true' || undefined,
+      excludeSaved: searchParams.get('excludeSaved') === 'true' || undefined,
+      minRating: !pilot ? Number(searchParams.get('minRating')) || undefined : undefined,
+      minReviews: !pilot ? Number(searchParams.get('minReviews')) || undefined : undefined,
+    }
 
-    const zipIsZip = ZIP_RE.test(zipParam) && (!countryParam || countryParam === 'US')
-    const location = locationParam || (!zipIsZip ? zipParam : '')
-
-    if (location) {
+    const isUSZip = ZIP_RE.test(locationText) && (!countryParam || countryParam === 'US')
+    if (locationText && !isUSZip) {
       // History stores miles; snap back to the closest km option (10 km <-> 6 mi)
-      const radiusKm = radiusKmParam ?? snapKm((radiusParam ?? 6) * 1.60934)
+      const radiusKm = radiusKmParam ?? (radiusParam == null ? (pilot ? 2 : 10) : snapKm(radiusParam * 1.60934))
       return {
         zipCode: '',
-        location,
+        location: locationText,
         countryCode: countryParam,
         radiusKm,
         radiusMiles: Math.round(radiusKm * 0.621371 * 100) / 100,
-        category,
-        keyword,
+        ...filters,
       }
     }
     return {
-      zipCode: zipParam,
+      zipCode: isUSZip ? locationText.slice(0, 5) : '',
+      countryCode: countryParam,
       radiusMiles: radiusParam ?? 25,
-      category,
-      keyword,
+      exactZip: pilot && isUSZip ? exactZip === 'true' || (exactZip == null && radiusParam == null) : undefined,
+      ...filters,
     }
   }, [searchParams])
 
-  const handleSearch = useCallback(async (params: SearchParams) => {
-    setIsLoading(true)
+  const handleSearch = useCallback(async (params: SearchParams, offset?: number) => {
+    if (searchInFlight.current) return
+    searchInFlight.current = true
+    editingDuringSearch.current = false
+    const appending = offset !== undefined
+    setLastAttempt({ mode: 'single', params, offset })
+    setSearchProblem(null)
     setHasSearched(true)
-    setSelectedIds(new Set())
-    setErrorMessage(undefined)
-    setSearchedZipCount(0)
+    if (appending) setIsLoadingMore(true)
+    else setIsLoading(true)
 
     try {
       const res = await fetch('/api/leads/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params),
+        body: JSON.stringify({
+          ...params,
+          ...(pilot && { offset: offset ?? 0, pageSize: PILOT_PAGE_SIZE, searchToken: searchToken.current }),
+        }),
       })
 
       if (!res.ok) {
-        let msg = 'Something went wrong. Please try again.'
-        try {
-          const body = await res.json() as { error?: string }
-          if (body.error) msg = body.error
-        } catch { /* ignore */ }
-        if (res.status === 429) {
-          setErrorMessage(msg.includes('limit') ? msg : 'Monthly search limit reached. Upgrade your plan for more searches.')
-        } else {
-          setErrorMessage(msg)
-        }
-        setLeads([])
-        setTotalFound(0)
+        const body = await res.json().catch(() => ({})) as { error?: string; code?: string; coverage?: string }
+        setSearchProblem({
+          code: body.code ?? (body.coverage === 'outside' ? 'outside_coverage' : undefined),
+          message: body.error || 'Please try your search again in a moment.',
+        })
         return
       }
 
-      const result = await res.json() as { leads: Lead[]; total: number; center?: { lat: number; lon: number }; source?: string; fetchedAt?: string; fromCache?: boolean; locationLabel?: string; degraded?: boolean }
-      const filteredLeads = params.excludeSaved
-        ? result.leads.filter((l) => !savedLeadIds.has(l.id))
-        : result.leads
-      const enrichedLeads = computeCompetitorDensity(filteredLeads)
+      const result = await res.json() as SearchResponse
+      if (result.degraded && result.leads.length === 0 && !result.alternatives?.leads.length) {
+        setSearchProblem({
+          code: 'search_unavailable',
+          message: 'The data source could not complete this search. Try again in a moment.',
+        })
+        return
+      }
+
+      const alternatives = result.leads.length === 0 ? result.alternatives : undefined
+      const incoming = alternatives?.leads ?? result.leads
+      const filtered = params.excludeSaved ? incoming.filter((lead) => !savedLeadIds.has(lead.id)) : incoming
+      if (result.searchToken) searchToken.current = result.searchToken
+      setNextOffset(alternatives ? undefined : result.nextOffset)
+      if (appending) {
+        setTotalFound(result.total)
+        setLeads((previous) => {
+          const previousIds = new Set(previous.map(({ id }) => id))
+          return [...previous, ...filtered.filter(({ id }) => !previousIds.has(id))]
+        })
+        return
+      }
+
+      setSelectedIds(new Set())
+      setResultMode('all')
+      setSearchedZipCount(0)
+      setNoResultZips([])
+      setFailedBulkZips([])
       setLastSearchParams(params)
-      setLeads(enrichedLeads)
-      setTotalFound(enrichedLeads.length)
-      if (result.center) setMapCenter(result.center)
+      setLeads(pilot ? filtered : computeCompetitorDensity(filtered))
+      setTotalFound(pilot ? result.total : filtered.length)
+      setAlternativeTotal(alternatives?.total)
+      setMapCenter(result.center ?? null)
       setDataSource(result.source ?? null)
-      // A provider errored while serving this search. Kept separate from
-      // errorMessage: the request itself succeeded, so the page still renders
-      // whatever partial results arrived, but an EMPTY list must be explained
-      // as an outage instead of as an empty territory.
       setDegraded(result.degraded ?? false)
+      setStale(result.stale ?? false)
+      setCoverageNote(result.coverageNote)
       setFetchedAt(result.fetchedAt ?? null)
       setFromCache(result.fromCache ?? false)
       setSourceBannerDismissed(false)
-      setLocationLabel(result.locationLabel ?? params.location ?? null)
+      setLocationLabel(result.locationLabel ?? params.location ?? params.zipCode)
+      if (!editingDuringSearch.current) setFiltersOpen(false)
 
-      // Activation signal. Deliberately carries no ZIP, no location, no
-      // category and no keyword: only whether the shared cache served it and
-      // how many leads came back, bucketed.
+      // Aggregate usage only, with no search terms or personal data.
       track('search_run', {
         from_cache: result.fromCache ?? false,
-        result_bucket: bucketResultCount(enrichedLeads.length),
+        result_bucket: bucketResultCount(result.total),
       })
 
-      // Save to search history in localStorage
       try {
         const entry: SearchHistory = {
           id: `h_${Date.now()}`,
           userId: 'local',
           zipCode: params.location || params.zipCode,
           radius: params.radiusMiles,
+          radiusKm: params.radiusKm,
           category: params.category,
+          countryCode: params.countryCode,
+          exactZip: params.exactZip,
           keyword: params.keyword ?? '',
           resultCount: result.total,
           createdAt: new Date().toISOString(),
@@ -408,15 +472,14 @@ function SearchPageInner() {
         const existing: SearchHistory[] = raw ? JSON.parse(raw) : []
         localStorage.setItem(HISTORY_KEY, JSON.stringify([entry, ...existing].slice(0, 50)))
       } catch {
-        // non-fatal
+        // Local history is a convenience when storage is available.
       }
-    } catch (err) {
-      console.error('Search failed:', err)
-      setLeads([])
-      setTotalFound(0)
-      setErrorMessage('Search failed. Please check your connection and try again.')
+    } catch {
+      setSearchProblem({ message: 'Check your connection and try your search again.' })
     } finally {
-      setIsLoading(false)
+      searchInFlight.current = false
+      if (appending) setIsLoadingMore(false)
+      else setIsLoading(false)
     }
   }, [savedLeadIds])
 
@@ -424,14 +487,13 @@ function SearchPageInner() {
     baseParams: Omit<SearchParams, 'zipCode'>,
     zips: string[]
   ) => {
+    if (searchInFlight.current) return
+    searchInFlight.current = true
     setIsLoading(true)
     setHasSearched(true)
-    setSelectedIds(new Set())
-    setErrorMessage(undefined)
+    setLastAttempt({ mode: 'bulk', baseParams, zips })
+    setSearchProblem(null)
     setBulkProgress({ done: 0, total: zips.length })
-    setNoResultZips([])
-    setSearchedZipCount(zips.length)
-    setLocationLabel(null)
 
     try {
       const results = await Promise.all(
@@ -442,34 +504,73 @@ function SearchPageInner() {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ ...baseParams, zipCode: zip }),
             })
-            setBulkProgress((prev) =>
-              prev ? { done: prev.done + 1, total: prev.total } : null
-            )
-            if (!res.ok) return { zip, leads: [] as Lead[], center: undefined }
-            const data = await res.json() as { leads: Lead[]; total: number; center?: { lat: number; lon: number } }
-            return { zip, leads: data.leads, center: data.center }
+            const data = await res.json() as {
+              leads: Lead[]
+              center?: { lat: number; lon: number }
+              error?: string
+              code?: string
+              degraded?: boolean
+              source?: string
+              coverage?: string
+            }
+            if (!res.ok || (data.degraded && data.leads.length === 0)) {
+              return {
+                zip,
+                error: data.error ?? 'Search is temporarily unavailable.',
+                code: data.code ?? (data.coverage === 'outside' ? 'outside_coverage' : 'search_unavailable'),
+              }
+            }
+            return { zip, leads: data.leads, center: data.center, source: data.source }
           } catch {
+            return { zip, error: 'Search is temporarily unavailable.' }
+          } finally {
             setBulkProgress((prev) =>
               prev ? { done: prev.done + 1, total: prev.total } : null
             )
-            return { zip, leads: [] as Lead[], center: undefined }
           }
         })
       )
 
-      const emptyZips = results.filter((r) => r.leads.length === 0).map((r) => r.zip)
-      setNoResultZips(emptyZips)
+      const successful = results.filter((result) => result.leads !== undefined)
+      const failed = results.filter((result) => result.error !== undefined)
+      if (successful.length === 0) {
+        if (failed.length > 0 && failed.every((result) => result.code === failed[0].code)) {
+          setSearchProblem({ code: failed[0].code, message: failed[0].error })
+        } else {
+          setSearchProblem({ message: 'The selected ZIP codes could not be searched. Check coverage or try again.' })
+        }
+        return
+      }
 
-      const firstCenter = results.find((r) => r.center)?.center
-      if (firstCenter) setMapCenter(firstCenter)
+      setSearchedZipCount(zips.length)
+      setLocationLabel(null)
+      setFetchedAt(null)
+      setDegraded(false)
+      setStale(false)
+      setCoverageNote(undefined)
+      setSourceBannerDismissed(false)
+      setNextOffset(undefined)
+      setAlternativeTotal(undefined)
+      setLastSearchParams(null)
+      setSelectedIds(new Set())
+      setResultMode('all')
+      const limitedSource = successful.find(({ source }) => overtureCoverageFromSource(source) === 'limited')
+      setDataSource(limitedSource?.source ?? successful[0]?.source ?? null)
+      setNoResultZips(successful.filter((r) => r.leads.length === 0).map((r) => r.zip))
+      setFailedBulkZips(failed.map((r) => r.zip))
 
-      const allLeads = results.flatMap((r) =>
+      const firstCenter = successful.find((r) => r.center)?.center
+      setMapCenter(firstCenter ?? null)
+
+      const allLeads = successful.flatMap((r) =>
         r.leads.map((l) => ({ ...l, sourceZip: r.zip }))
       )
 
       const seen = new Map<string, Lead>()
       for (const lead of allLeads) {
-        const key = `${lead.businessName.toLowerCase().trim()}|${lead.address.toLowerCase().trim()}`
+        const key = lead.address.trim()
+          ? `${lead.businessName.toLowerCase().trim()}|${lead.address.toLowerCase().trim()}`
+          : lead.id
         const existing = seen.get(key)
         if (
           !existing ||
@@ -485,9 +586,12 @@ function SearchPageInner() {
         ? merged.filter((l) => !savedLeadIds.has(l.id))
         : merged
 
-      const enrichedBulk = computeCompetitorDensity(filtered)
+      const enrichedBulk = pilot ? filtered : computeCompetitorDensity(filtered)
       setLeads(enrichedBulk)
       setTotalFound(enrichedBulk.length)
+      if (failed.length > 0 && enrichedBulk.length === 0) {
+        setSearchProblem({ message: 'Some ZIP codes could not be searched. You can retry the search.' })
+      }
 
       // One event for the whole bulk run. from_cache is null because a bulk run
       // merges several responses that can individually hit or miss the cache.
@@ -499,14 +603,15 @@ function SearchPageInner() {
       try {
         const raw = localStorage.getItem(HISTORY_KEY)
         const existing: SearchHistory[] = raw ? JSON.parse(raw) : []
-        const entries: SearchHistory[] = zips.map((zip) => ({
+        const entries: SearchHistory[] = successful.map(({ zip, leads }) => ({
           id: `h_${Date.now()}_${zip}`,
           userId: 'local',
           zipCode: zip,
           radius: baseParams.radiusMiles,
           category: baseParams.category ?? '',
+          exactZip: baseParams.exactZip,
           keyword: baseParams.keyword ?? '',
-          resultCount: results.find((r) => r.zip === zip)?.leads.length ?? 0,
+          resultCount: leads.length,
           createdAt: new Date().toISOString(),
         }))
         localStorage.setItem(
@@ -515,37 +620,88 @@ function SearchPageInner() {
         )
       } catch { /* non-fatal */ }
 
-    } catch (err) {
-      console.error('Bulk search failed:', err)
-      setLeads([])
-      setTotalFound(0)
-      setErrorMessage('Bulk search failed. Please try again.')
+    } catch {
+      setSearchProblem({ message: 'Check your connection and try your ZIP codes again.' })
     } finally {
+      searchInFlight.current = false
       setIsLoading(false)
       setBulkProgress(null)
     }
   }, [savedLeadIds])
 
-  // Auto-run search if URL params are present (from history Rerun or onboarding).
-  // initialValues already normalized ZIP vs international mode from the URL.
+  const urlSearch = searchParams.toString()
+  const lastUrlSearch = useRef<string | null>(null)
   useEffect(() => {
-    if (!searchParams.get('zip') && !searchParams.get('location')) return
+    if (lastUrlSearch.current === urlSearch || searchInFlight.current) return
+    lastUrlSearch.current = urlSearch
+    if (!initialValues.zipCode && !initialValues.location) return
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    handleSearch({
+    void handleSearch({
+      ...initialValues,
       zipCode: initialValues.zipCode ?? '',
-      location: initialValues.location,
-      countryCode: initialValues.countryCode,
-      radiusKm: initialValues.radiusKm,
       radiusMiles: initialValues.radiusMiles ?? 25,
       category: initialValues.category ?? '',
-      keyword: initialValues.keyword,
-      noWebsite: searchParams.get('noWebsite') === 'true' || undefined,
-      hasWebsite: searchParams.get('hasWebsite') === 'true' || undefined,
-      minRating: searchParams.get('minRating') ? Number(searchParams.get('minRating')) : undefined,
-      minReviews: searchParams.get('minReviews') ? Number(searchParams.get('minReviews')) : undefined,
     })
-    // Only on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handleSearch, initialValues, isLoading, isLoadingMore, urlSearch])
+
+  useEffect(() => {
+    if (lastSearchParams) resultsHeading.current?.focus({ preventScroll: true })
+  }, [lastSearchParams])
+
+  function editSearch() {
+    if (searchInFlight.current) editingDuringSearch.current = true
+    setFiltersOpen(true)
+    requestAnimationFrame(() => {
+      const field = document.getElementById(searchMode === 'bulk' ? 'bulkZipInput' : 'locationInput')
+      field?.focus()
+    })
+  }
+
+  function retrySearch() {
+    if (!lastAttempt) return
+    if (lastAttempt.mode === 'bulk') {
+      void handleBulkSearch(lastAttempt.baseParams, lastAttempt.zips)
+      return
+    }
+    if (searchProblem?.code === 'search_session_expired') {
+      searchToken.current = undefined
+      void handleSearch(lastAttempt.params)
+    } else {
+      void handleSearch(lastAttempt.params, lastAttempt.offset)
+    }
+  }
+
+  function broadenSearch() {
+    if (!lastAttempt) return
+    const input = lastAttempt.mode === 'single' ? lastAttempt.params : lastAttempt.baseParams
+    const params = {
+      category: '',
+      radiusMiles: input.radiusMiles,
+      exactZip: input.exactZip,
+      radiusKm: input.radiusKm,
+      countryCode: input.countryCode,
+      location: input.location,
+    }
+    if (lastAttempt.mode === 'bulk') {
+      void handleBulkSearch(params, lastAttempt.zips)
+    } else {
+      const broader = { ...params, zipCode: lastAttempt.params.zipCode }
+      setFormOverride({ url: urlSearch, params: broader })
+      void handleSearch(broader)
+    }
+  }
+
+  const handleWebsiteCheck = useCallback((lead: Lead, result: WebsiteCheckResult) => {
+    if (!lead.website) return
+    setWebsiteChecks((previous) => new Map(previous).set(lead.website, result))
+  }, [])
+
+  const handleEmailFound = useCallback<LeadEmailFound>((lead, found) => {
+    setFoundEmails((previous) => {
+      const earlier = previous.get(lead.id)
+      const email = earlier?.website === lead.website ? mergeLeadEmail(earlier, found) : found
+      return new Map(previous).set(lead.id, { ...email, website: lead.website })
+    })
   }, [])
 
   const handleSave = useCallback(async (lead: Lead) => {
@@ -567,13 +723,8 @@ function SearchPageInner() {
         setSavedLeadIds((previous) => {
           const next = new Set(previous)
           next.delete(lead.id)
-          try { localStorage.setItem(SAVED_IDS_KEY, JSON.stringify([...next])) } catch { /* ignore */ }
           return next
         })
-        try {
-          const stored = JSON.parse(localStorage.getItem(SAVED_LEADS_KEY) ?? '[]') as Lead[]
-          localStorage.setItem(SAVED_LEADS_KEY, JSON.stringify(stored.filter((item) => item.id !== lead.id)))
-        } catch { /* ignore */ }
         return
       }
 
@@ -689,49 +840,47 @@ function SearchPageInner() {
     setSelectedIds(new Set())
   }, [leads, selectedIds])
 
-  const handleBatchHealthCheck = useCallback(async () => {
-    const leadsWithSite = leads.filter((l) => !!l.website && l.digitalHealthScore === undefined)
-    if (leadsWithSite.length === 0) return
-    healthCheckAbortRef.current = false
-    setHealthCheckProgress({ done: 0, total: leadsWithSite.length })
+  const websitesToCheck = useMemo(() => {
+    const seen = new Set<string>()
+    return allLeads.filter((lead) => {
+      if (!lead.website || seen.has(lead.website) || hasCurrentWebsiteCheck(lead)) return false
+      seen.add(lead.website)
+      return true
+    }).slice(0, WEBSITE_CHECK_BATCH_SIZE)
+  }, [allLeads])
 
-    for (let i = 0; i < leadsWithSite.length; i++) {
+  const handleBatchHealthCheck = useCallback(async () => {
+    if (websitesToCheck.length === 0 || healthCheckProgress) return
+    let checked = 0
+    healthCheckAbortRef.current = false
+    setHealthCheckProgress({ done: 0, total: websitesToCheck.length })
+    setActionNotice(null)
+
+    for (const lead of websitesToCheck) {
       if (healthCheckAbortRef.current) break
-      const lead = leadsWithSite[i]
-      try {
-        const res = await fetch('/api/leads/enrich/health', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ website: lead.website, leadId: lead.id }),
-        })
-        if (res.ok) {
-          const data = await res.json() as { score?: number; details?: import('@/types/lead').DigitalHealthDetails }
-          setLeads((prev) =>
-            prev.map((l) =>
-              l.id === lead.id
-                ? { ...l, digitalHealthScore: data.score ?? 0, digitalHealthDetails: data.details }
-                : l
-            )
-          )
-        }
-      } catch { /* non-fatal */ }
-      setHealthCheckProgress((prev) => prev ? { done: prev.done + 1, total: prev.total } : null)
-      if (i < leadsWithSite.length - 1) await new Promise((r) => setTimeout(r, 150))
+      const result = await requestWebsiteCheck(lead.website)
+      if (result) {
+        if (result.opportunityEvidence) checked++
+        handleWebsiteCheck(lead, result)
+      }
+      setHealthCheckProgress((previous) => previous ? { ...previous, done: previous.done + 1 } : null)
+    }
+
+    if (checked > 0) {
+      setActionNotice({ tone: 'success', message: `Checked ${checked} ${checked === 1 ? 'website' : 'websites'}. Open Marketing opportunities to see the findings.` })
+    } else if (!healthCheckAbortRef.current) {
+      setActionNotice({ tone: 'error', message: 'The website checks could not finish. Try again in a moment.' })
     }
     setHealthCheckProgress(null)
-  }, [leads])
+  }, [handleWebsiteCheck, healthCheckProgress, websitesToCheck])
 
-  const sortedLeads = [...leads].sort((a, b) => {
+  const sortedLeads = resultMode === 'opportunities' ? leads : [...leads].sort((a, b) => {
     switch (sortOption) {
-      case 'score_asc':
-        return a.leadScore - b.leadScore
-      case 'rating_desc':
-        return (b.rating ?? 0) - (a.rating ?? 0)
-      case 'name_asc':
-        return a.businessName.localeCompare(b.businessName)
+      case 'score_asc': return a.leadScore - b.leadScore
+      case 'rating_desc': return (b.rating ?? 0) - (a.rating ?? 0)
+      case 'name_asc': return a.businessName.localeCompare(b.businessName)
       case 'score_desc':
-      default:
-        return b.leadScore - a.leadScore
+      default: return b.leadScore - a.leadScore
     }
   })
 
@@ -741,101 +890,208 @@ function SearchPageInner() {
   const allVisibleSelected = leads.length > 0 && leads.every((lead) => selectedIds.has(lead.id))
   const unsavedVisibleCount = leads.filter((lead) => !savedLeadIds.has(lead.id)).length
 
+  const showAlternatives = alternativeTotal !== undefined && allLeads.length > 0
+  const initialLoading = allLeads.length === 0 && (isLoading || (queuedLocation && !hasSearched))
+  const compactParams = lastSearchParams ?? (queuedLocation ? {
+    ...initialValues,
+    zipCode: initialValues.zipCode ?? '',
+    radiusMiles: initialValues.radiusMiles ?? 25,
+    category: initialValues.category ?? '',
+  } : null)
+  const currentFormOverride = formOverride?.url === urlSearch ? formOverride.params : undefined
+  const hasSearchFilters = lastAttempt?.mode === 'single'
+    ? Boolean(lastAttempt.params.category || lastAttempt.params.keyword || lastAttempt.params.hasPhone ||
+        lastAttempt.params.hasWebsite || lastAttempt.params.websiteUnlisted || lastAttempt.params.noWebsite ||
+        lastAttempt.params.minRating || lastAttempt.params.minReviews || lastAttempt.params.excludeSaved)
+    : Boolean(lastAttempt)
+  const secondaryAction = 'inline-flex min-h-11 items-center gap-2 rounded-full border border-sand bg-card px-4 text-sm font-semibold text-ink-soft transition-colors hover:bg-paper-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal disabled:opacity-60'
+
+  function searchExample(zipCode: string) {
+    const params = { zipCode, category: '', radiusMiles: 5, exactZip: true }
+    setSearchMode('single')
+    setFormOverride({ url: urlSearch, params })
+    void handleSearch(params)
+  }
+
   return (
-    <div className="mx-auto max-w-[1720px] space-y-5">
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-        <div>
-          <p className="readout text-signal">Lead workspace</p>
-          <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">Find your next customers</h1>
-          <p className="mt-1 text-sm text-stone">Search a territory, review the best opportunities, then save or export the leads you want.</p>
-        </div>
-        <ol className="flex items-center gap-1 rounded-2xl border border-sand bg-card p-1 text-xs font-semibold text-stone shadow-card" aria-label="Lead workflow">
-          {['Search', 'Select', 'Save or export'].map((step, index) => (
-            <li
-              key={step}
-              className={cn(
-                'flex items-center gap-1.5 rounded-xl px-2.5 py-2 sm:px-3',
-                index === 0 && !hasSearched && 'bg-signal-50 text-signal-600',
-                index === 1 && hasSearched && selectedCount === 0 && 'bg-signal-50 text-signal-600',
-                index === 2 && selectedCount > 0 && 'bg-signal-50 text-signal-600'
-              )}
-            >
-              <span className="flex h-5 w-5 items-center justify-center rounded-full border border-current font-mono text-[10px]">{index + 1}</span>
-              <span className={cn(index === 2 && 'hidden sm:inline')}>{step}</span>
-            </li>
-          ))}
-        </ol>
+    <div className="mx-auto max-w-[1720px] space-y-4 sm:space-y-5">
+      <div>
+        <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Find leads</h1>
+        {filtersOpen && <p className="mt-1 text-sm text-stone">Search by ZIP code, postal code, or city. Choose a country for international postal codes.</p>}
       </div>
 
-      <SearchFilters
-        onSearch={handleSearch}
-        onBulkSearch={handleBulkSearch}
-        isLoading={isLoading}
-        initialValues={initialValues}
-        searchMode={searchMode}
-        onSearchModeChange={setSearchMode}
-        maxBulkZips={maxBulkZips}
-        bulkEnabled={userPlan !== 'free'}
-      />
-
-      <section className="min-w-0 space-y-4" aria-label="Lead search results">
-
-          {/* Results toolbar */}
-          {(hasSearched || leads.length > 0) && (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              {/* Count */}
-              <p className="text-sm text-ink-soft">
-                {isLoading ? (
-                  searchMode === 'bulk' && bulkProgress ? (
-                    <span className="inline-flex items-center gap-2 text-sm text-stone">
-                      <Loader2 className="h-4 w-4 animate-spin shrink-0 text-signal" />
-                      Searching {bulkProgress.total} ZIP{bulkProgress.total !== 1 ? 's' : ''}…{' '}
-                      ({bulkProgress.done}/{bulkProgress.total} complete)
-                    </span>
-                  ) : (
-                    <span className="inline-block h-4 w-32 animate-pulse rounded bg-sand" />
-                  )
-                ) : (
-                  <>
-                    <span className="font-semibold font-mono text-ink tabular-nums">{totalFound}</span>{' '}
-                    {searchMode === 'bulk' && searchedZipCount > 1 ? (
-                      <>
-                        results across{' '}
-                        <span className="font-semibold font-mono text-ink tabular-nums">
-                          {searchedZipCount}
-                        </span>{' '}
-                        ZIP codes
-                      </>
-                    ) : locationLabel ? (
-                      <>
-                        {totalFound === 1 ? 'lead' : 'leads'} in{' '}
-                        <span className="font-semibold text-ink">{locationLabel}</span>
-                      </>
-                    ) : (
-                      <>{totalFound === 1 ? 'lead' : 'leads'} found</>
-                    )}
-                    {fetchedAt && (
-                      <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-sand bg-card px-2.5 py-1 align-middle font-mono text-xs text-ink-soft">
-                        <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
-                          {!fromCache && (
-                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-forest opacity-60" />
-                          )}
-                          <span className={cn('relative inline-flex h-1.5 w-1.5 rounded-full', fromCache ? 'bg-stone' : 'bg-forest')} />
-                        </span>
-                        {fromCache
-                          ? `Cached from ${sourceLabel(dataSource)}`
-                          : `Live from ${sourceLabel(dataSource)}`}
-                        <span className="text-stone">· fetched {formatAge(fetchedAt)}</span>
-                      </span>
-                    )}
-                    {noResultZips.length > 0 && (
-                      <span className="ml-2 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-                        No results for: {noResultZips.join(', ')}
-                      </span>
-                    )}
-                  </>
-                )}
+      {!filtersOpen && compactParams && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-sand bg-card px-4 py-2">
+          <div className="min-w-0">
+            <p className="break-words text-sm font-semibold text-ink">{searchLabel(compactParams)}</p>
+            {(compactParams.keyword || compactParams.websiteUnlisted || compactParams.hasWebsite || compactParams.hasPhone || compactParams.excludeSaved) && (
+              <p className="break-words text-xs text-stone">
+                {[
+                  compactParams.keyword,
+                  compactParams.websiteUnlisted ? 'Website unlisted' : undefined,
+                  compactParams.hasWebsite ? 'Website listed' : undefined,
+                  compactParams.hasPhone ? 'Phone listed' : undefined,
+                  compactParams.excludeSaved ? 'Already saved hidden' : undefined,
+                ].filter(Boolean).join(' · ')}
               </p>
+            )}
+          </div>
+          <button type="button" onClick={editSearch} className={`${secondaryAction} shrink-0`} aria-expanded={filtersOpen} aria-controls="lead-search-editor">
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            Edit search
+          </button>
+        </div>
+      )}
+
+      <div id="lead-search-editor" hidden={!filtersOpen && Boolean(compactParams)}>
+        <SearchFilters
+          key={currentFormOverride ? JSON.stringify(currentFormOverride) : urlSearch}
+          onSearch={handleSearch}
+          onBulkSearch={handleBulkSearch}
+          isLoading={isLoading || isLoadingMore}
+          initialValues={currentFormOverride ?? initialValues}
+          searchMode={searchMode}
+          onSearchModeChange={setSearchMode}
+          maxBulkZips={maxBulkZips}
+          bulkEnabled={userPlan !== 'free'}
+        />
+      </div>
+
+      {pilot && filtersOpen && searchProblem?.code !== 'outside_coverage' && (
+        <SearchCoverage onSelect={searchExample} disabled={isLoading || isLoadingMore} />
+      )}
+
+      {pilot && filtersOpen && (
+        <p className="text-xs text-stone">
+          Postal code data from <a className="underline underline-offset-2" href="https://www.geonames.org/">GeoNames</a> and{' '}
+          <a className="underline underline-offset-2" href="https://postcodes.io/">Postcodes.io</a>.
+        </p>
+      )}
+
+      {pilot && !currentFormOverride && (Number(searchParams.get('minRating')) > 0 || Number(searchParams.get('minReviews')) > 0) && (
+        <p className="text-sm text-stone" role="status">Ratings and reviews are unavailable in these listings. This search uses your other filters.</p>
+      )}
+
+      <section className="min-w-0 space-y-4" aria-label="Lead search results" aria-busy={initialLoading || isLoading || isLoadingMore}>
+        {(initialLoading || isLoading) && (
+          <p className={initialLoading && !filtersOpen ? 'sr-only' : 'flex items-center gap-2 text-sm text-stone'} role="status">
+            <Loader2 className="h-4 w-4 shrink-0 text-signal motion-safe:animate-spin" aria-hidden="true" />
+            {bulkProgress ? `Searching ${bulkProgress.total} ZIP codes (${bulkProgress.done} complete)…` : 'Searching for businesses…'}
+          </p>
+        )}
+        {initialLoading && !filtersOpen && (
+          <div className="space-y-4" aria-hidden="true">
+            <div className="h-24 rounded-xl bg-paper-2 motion-safe:animate-pulse sm:h-11 sm:max-w-sm" />
+            <div className="h-32 rounded-xl bg-paper-2 motion-safe:animate-pulse sm:h-16" />
+            <div className="h-24 rounded-xl bg-paper-2 motion-safe:animate-pulse sm:h-11" />
+          </div>
+        )}
+
+        {searchProblem && (
+          <div role="alert" className="rounded-2xl border border-sand bg-paper-2 p-4 text-ink-soft">
+            <h2 className="font-display text-base font-semibold text-ink">
+              {PROBLEM_TITLES[searchProblem.code ?? ''] ?? 'This search could not finish'}
+            </h2>
+            <p className="mt-1 max-w-prose text-sm">{searchProblem.message}</p>
+            {searchProblem.code === 'invalid_location' && (
+              <p className="mt-1 max-w-prose text-sm">Try a nearby city or select the country for your postal code.</p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {searchProblem.code === 'allowance_exhausted' ? (
+                <a href="/settings" className={secondaryAction}>View allowance</a>
+              ) : searchProblem.code === 'signup_required' ? (
+                <a href={`/login?next=${encodeURIComponent(pathname ?? '/search')}`} className={secondaryAction}>Sign in</a>
+              ) : ['invalid_location', 'outside_coverage'].includes(searchProblem.code ?? '') ? (
+                <button type="button" onClick={editSearch} className={secondaryAction}>Change location</button>
+              ) : searchProblem.code === 'unsupported_filters' ? (
+                <button type="button" onClick={broadenSearch} className={secondaryAction}>Clear filters and search</button>
+              ) : (
+                <button type="button" onClick={retrySearch} className={secondaryAction}>
+                  {searchProblem.code === 'search_session_expired' ? 'Rerun search' : 'Try again'}
+                </button>
+              )}
+            </div>
+            {pilot && searchProblem.code === 'outside_coverage' && (
+              <div className="mt-3"><SearchCoverage onSelect={searchExample} disabled={isLoading || isLoadingMore} /></div>
+            )}
+          </div>
+        )}
+
+        {showAlternatives && (
+          <div role="status" className="rounded-2xl border border-sand bg-paper-2 p-4">
+            <p className="text-sm text-ink-soft">
+              {degraded || stale
+                ? 'Your search could not finish. These local listings are available to review.'
+                : 'Your original search returned 0 matches. These nearby businesses may be useful.'}
+            </p>
+            <button type="button" className={`${secondaryAction} mt-3`} onClick={broadenSearch} disabled={isLoading || isLoadingMore}>
+              Search all nearby businesses
+            </button>
+          </div>
+        )}
+
+        {stale && allLeads.length > 0 && (
+          <p role="status" className="rounded-xl border border-sand bg-paper-2 px-4 py-3 text-sm text-ink-soft">
+            Showing the last available results{fetchedAt ? ` from ${formatAge(fetchedAt)}` : ''}. A fresh search could not finish.
+          </p>
+        )}
+
+        {degraded && !stale && allLeads.length > 0 && (
+          <p role="status" className="rounded-xl border border-sand bg-paper-2 px-4 py-3 text-sm text-ink-soft">
+            Some sources are unavailable. Results from the available sources are shown.
+          </p>
+        )}
+
+        {allLeads.length > 0 && (isLoading || (searchProblem && (lastAttempt?.mode === 'bulk' || lastAttempt?.offset === undefined))) && (
+          <p className="text-sm font-semibold text-stone">Previous results{lastSearchParams ? ` for ${lastSearchParams.location || lastSearchParams.zipCode}` : ''}</p>
+        )}
+
+        {allLeads.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex max-w-full rounded-xl border border-sand bg-paper-2 p-1" aria-label="Result type">
+              <button type="button" aria-pressed={resultMode === 'all'} onClick={() => { setSelectedIds(new Set()); setResultMode('all') }}
+                className={cn('rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal', resultMode === 'all' ? 'bg-card text-ink shadow-sm' : 'text-stone')}>
+                All businesses
+              </button>
+              <button type="button" aria-pressed={resultMode === 'opportunities'} onClick={() => { setSelectedIds(new Set()); setResultMode('opportunities') }}
+                className={cn('rounded-lg px-3 py-2 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal', resultMode === 'opportunities' ? 'bg-card text-ink shadow-sm' : 'text-stone')}>
+                Marketing opportunities{opportunities.length > 0 ? ` (${opportunities.length})` : ''}
+              </button>
+            </div>
+            {healthCheckProgress ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-stone" role="status">Checking {healthCheckProgress.done}/{healthCheckProgress.total} websites…</span>
+                <button onClick={() => { healthCheckAbortRef.current = true }} className={secondaryAction}>Stop</button>
+              </div>
+            ) : websitesToCheck.length > 0 && (
+              <button type="button" onClick={() => void handleBatchHealthCheck()} disabled={isLoading || isLoadingMore} className={secondaryAction}>
+                <Activity className="h-4 w-4" aria-hidden="true" />
+                Check {websitesToCheck.length} {websitesToCheck.length === 1 ? 'website' : 'websites'}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Results toolbar */}
+        {(allLeads.length > 0 || (hasSearched && !searchProblem && !isLoading)) && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 ref={resultsHeading} tabIndex={-1} className="font-display text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-signal">
+                  {resultMode === 'opportunities' ? 'Checked opportunities' : showAlternatives ? `Other businesses near ${locationLabel ?? 'your search'}` : 'Search results'}
+                </h2>
+                <p className="mt-0.5 text-sm text-ink-soft" role="status">
+                  {resultMode === 'opportunities' ? `${opportunities.length.toLocaleString()} with observed website issues`
+                    : showAlternatives ? `Showing ${allLeads.length.toLocaleString()} of ${alternativeTotal.toLocaleString()} nearby listings`
+                      : searchedZipCount > 1 ? `${totalFound.toLocaleString()} combined results across ${searchedZipCount} ZIP codes`
+                        : `${totalFound.toLocaleString()} matches${lastSearchParams?.exactZip ? ` in ZIP ${lastSearchParams.zipCode}` : locationLabel ? ` near ${locationLabel}` : ''}`}
+                  {resultMode === 'all' && !showAlternatives && nextOffset !== undefined && ` · ${allLeads.length.toLocaleString()} loaded`}
+                </p>
+                {fetchedAt && !stale && !pilotCoverage && (
+                  <p className="mt-1 text-xs text-stone">{fromCache ? 'Cached results' : `From ${sourceLabel(dataSource)}`} · fetched {formatAge(fetchedAt)}</p>
+                )}
+                {noResultZips.length > 0 && <p className="mt-1 text-sm text-ink-soft">No matching listings for {noResultZips.join(', ')}.</p>}
+                {failedBulkZips.length > 0 && <p className="mt-1 text-sm text-ink-soft">Could not search {failedBulkZips.join(', ')}.</p>}
+              </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {leads.length > 0 && !isLoading && (
@@ -854,7 +1110,7 @@ function SearchPageInner() {
                     disabled={bulkSaveProgress !== null || unsavedVisibleCount === 0}
                     className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-2 text-xs font-semibold text-white shadow-card transition-colors hover:bg-ink-soft disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {bulkSaveProgress ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {bulkSaveProgress ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" /> : <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />}
                     {bulkSaveProgress
                       ? `Saving ${bulkSaveProgress.completed}/${bulkSaveProgress.total}`
                       : unsavedVisibleCount === 0 ? 'All saved' : `Save all ${unsavedVisibleCount}`}
@@ -867,101 +1123,33 @@ function SearchPageInner() {
                     disabled={exporting}
                     className="flex items-center gap-1.5 rounded-full bg-signal px-3 py-2 text-xs font-semibold text-white shadow-card transition-colors hover:bg-signal-600 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
-                    {leadEntitlements.canExportAll ? 'Export all' : 'Export CSV'}
+                    {exporting ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {leadEntitlements.canExportAll && nextOffset !== undefined ? 'Export loaded' : 'Export CSV'}
                   </button>
                 )}
 
                 {/* Save this search */}
-                {leads.length > 0 && !isLoading && searchMode === 'single' && lastSearchParams && (
+                {leads.length > 0 && !isLoading && !showAlternatives && resultMode === 'all' && lastSearchParams && (
                   <button
                     onClick={() => setSaveModalOpen(true)}
                     className="flex items-center gap-1.5 rounded-full border border-sand bg-card px-3 py-2 text-xs font-medium text-ink-soft shadow-card transition-colors hover:bg-paper-2"
-                    aria-label="Save this search"
+                    aria-label="Save search"
                   >
                     <Bell className="h-3.5 w-3.5 shrink-0" />
                     Save search
                   </button>
                 )}
 
-                {/* Batch health check */}
-                {leads.length > 0 && !isLoading && leads.some((l) => !!l.website && l.digitalHealthScore === undefined) && (
-                  <div className="flex items-center gap-2">
-                    {healthCheckProgress ? (
-                      <>
-                        <div className="flex items-center gap-1.5 text-xs text-stone">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-signal" />
-                          Checking {healthCheckProgress.done} / {healthCheckProgress.total} websites…
-                        </div>
-                        <div className="h-1.5 w-24 overflow-hidden rounded-full bg-sand">
-                          <div
-                            className="h-full rounded-full bg-signal transition-all duration-300"
-                            style={{ width: `${Math.round((healthCheckProgress.done / healthCheckProgress.total) * 100)}%` }}
-                          />
-                        </div>
-                        <button
-                          onClick={() => { healthCheckAbortRef.current = true }}
-                          className="text-xs text-stone hover:text-ink-soft"
-                        >
-                          Cancel
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        onClick={handleBatchHealthCheck}
-                        className="flex items-center gap-1.5 rounded-full border border-sand bg-card px-3 py-2 text-xs font-medium text-ink-soft shadow-card transition-colors hover:bg-paper-2"
-                      >
-                        <Activity className="h-3.5 w-3.5 shrink-0 text-forest" />
-                        Check websites
-                      </button>
-                    )}
+                {leads.length > 0 && resultMode !== 'opportunities' && (
+                  <div className="relative">
+                    <select aria-label="Sort loaded results" value={sortOption} onChange={(event) => setSortOption(event.target.value as SortOption)}
+                      className="min-h-10 appearance-none rounded-full border border-sand bg-card py-2 pl-3 pr-8 text-xs font-medium text-ink-soft shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal">
+                      {(Object.entries(SORT_LABELS) as [SortOption, string][]).filter(([key]) => !pilot || key === 'score_desc' || key === 'name_asc')
+                        .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone" aria-hidden="true" />
                   </div>
                 )}
-                {/* Sort */}
-                <div className="relative">
-                  <button
-                    onClick={() => setSortMenuOpen((o) => !o)}
-                    className="flex items-center gap-1.5 rounded-full border border-sand bg-card px-3 py-2 text-xs font-medium text-ink-soft shadow-card transition-colors hover:bg-paper-2"
-                    aria-expanded={sortMenuOpen}
-                    aria-haspopup="listbox"
-                  >
-                    {SORT_LABELS[sortOption]}
-                    <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 transition-transform', sortMenuOpen && 'rotate-180')} />
-                  </button>
-
-                  {sortMenuOpen && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-10"
-                        aria-hidden="true"
-                        onClick={() => setSortMenuOpen(false)}
-                      />
-                      <div
-                        role="listbox"
-                        aria-label="Sort options"
-                        className="absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border border-sand bg-card py-1 shadow-lg"
-                      >
-                        {(Object.entries(SORT_LABELS) as [SortOption, string][]).map(([key, label]) => (
-                          <button
-                            key={key}
-                            role="option"
-                            aria-selected={sortOption === key}
-                            onClick={() => {
-                              setSortOption(key)
-                              setSortMenuOpen(false)
-                            }}
-                            className={cn(
-                              'w-full px-4 py-2 text-left text-sm transition-colors hover:bg-paper-2',
-                              sortOption === key ? 'font-semibold text-signal' : 'text-ink-soft'
-                            )}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
 
                 {/* View toggle */}
                 <div className="flex rounded-full border border-sand bg-card p-0.5 shadow-card">
@@ -1046,8 +1234,14 @@ function SearchPageInner() {
                     <span className="font-semibold">Demo data:</span> these are sample businesses, not real leads.{' '}
                     Add a <span className="font-medium">GOOGLE_PLACES_API_KEY</span> in your Vercel environment variables to get real results.
                   </>
+                ) : pilotCoverage ? (
+                  <>
+                    <a className="font-medium underline underline-offset-2" href={OVERTURE_ATTRIBUTION_URL}>Overture Maps Places</a>
+                    {' · '}<a className="underline underline-offset-2" href={OVERTURE_LICENSE_URL}>Data license</a>.
+                    {coverageNote ? ` ${coverageNote}` : pilotCoverage === 'limited' ? ` ${OVERTURE_LIMITED_COVERAGE}` : ''}
+                  </>
                 ) : (
-                  <>Data from <span className="font-medium">OpenStreetMap</span> · Real businesses, limited contact info</>
+                  <>Data from <span className="font-medium">{sourceLabel(dataSource)}</span> · Contact details may be limited</>
                 )}
               </span>
               <button
@@ -1061,7 +1255,7 @@ function SearchPageInner() {
           )}
 
           {/* Loading skeletons */}
-          {isLoading && viewMode === 'card' && (
+          {initialLoading && viewMode === 'card' && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {Array.from({ length: 6 }).map((_, i) => (
                 <SkeletonCard key={i} />
@@ -1069,44 +1263,50 @@ function SearchPageInner() {
             </div>
           )}
 
-          {isLoading && viewMode === 'table' && (
+          {initialLoading && viewMode === 'table' && (
             <div className="space-y-2 rounded-2xl border border-sand bg-card p-4 shadow-card">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="flex gap-4">
-                  <div className="h-4 w-4 animate-pulse rounded bg-sand" />
-                  <div className="h-4 flex-1 animate-pulse rounded bg-sand" />
-                  <div className="h-4 w-24 animate-pulse rounded bg-paper-2" />
-                  <div className="h-4 w-20 animate-pulse rounded bg-paper-2" />
-                  <div className="h-4 w-16 animate-pulse rounded bg-paper-2" />
+                  <div className="h-4 w-4 motion-safe:animate-pulse rounded bg-sand" />
+                  <div className="h-4 flex-1 motion-safe:animate-pulse rounded bg-sand" />
+                  <div className="h-4 w-24 motion-safe:animate-pulse rounded bg-paper-2" />
+                  <div className="h-4 w-20 motion-safe:animate-pulse rounded bg-paper-2" />
+                  <div className="h-4 w-16 motion-safe:animate-pulse rounded bg-paper-2" />
                 </div>
               ))}
             </div>
           )}
 
-          {isLoading && viewMode === 'map' && (
-            <div className="h-96 animate-pulse rounded-2xl bg-sand" />
+          {initialLoading && viewMode === 'map' && (
+            <div className="h-96 motion-safe:animate-pulse rounded-2xl bg-sand" />
           )}
 
           {/* Results */}
-          {!isLoading && leads.length > 0 && viewMode === 'card' && (
+          {leads.length > 0 && viewMode === 'card' && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {sortedLeads.map((lead) => (
                 <LeadCard
                   key={lead.id}
                   lead={lead}
                   onSave={handleSave}
+                  onEmailFound={handleEmailFound}
+                  onWebsiteCheck={handleWebsiteCheck}
                   isSaved={savedLeadIds.has(lead.id)}
                   isSelected={selectedIds.has(lead.id)}
                   onSelect={handleSelect}
+                  distanceUnit={lastSearchParams?.radiusKm != null ? 'km' : 'mi'}
                 />
               ))}
             </div>
           )}
 
-          {!isLoading && leads.length > 0 && viewMode === 'table' && (
+          {leads.length > 0 && viewMode === 'table' && (
             <LeadTable
               leads={sortedLeads}
               onSave={handleSave}
+              onEmailFound={handleEmailFound}
+              onWebsiteCheck={handleWebsiteCheck}
+              opportunityOrder={resultMode === 'opportunities'}
               savedIds={[...savedLeadIds]}
               selectedIds={selectedIds}
               onSelect={handleSelect}
@@ -1114,17 +1314,45 @@ function SearchPageInner() {
             />
           )}
 
-          {!isLoading && leads.length > 0 && viewMode === 'map' && (
+          {leads.length > 0 && viewMode === 'map' && (
             <LeadsMapWrapper
               leads={leads}
               centerLat={mapCenter?.lat ?? leads.find((l) => l.latitude != null)?.latitude ?? 39.5}
               centerLon={mapCenter?.lon ?? leads.find((l) => l.longitude != null)?.longitude ?? -98.35}
+              distanceUnit={lastSearchParams?.radiusKm != null ? 'km' : 'mi'}
             />
           )}
 
-          {/* Empty state */}
-          {!isLoading && leads.length === 0 && (
-            <EmptyState hasSearched={hasSearched} errorMessage={errorMessage} degraded={degraded} />
+          {nextOffset !== undefined && lastSearchParams && !showAlternatives && (
+            <div className="flex justify-center">
+              <button type="button" className={secondaryAction}
+                onClick={() => void handleSearch(lastSearchParams, nextOffset)} disabled={isLoading || isLoadingMore}>
+                {isLoadingMore ? 'Loading more…' : 'Load more businesses'}
+              </button>
+            </div>
+          )}
+
+          {hasSearched && !isLoading && !searchProblem && leads.length === 0 && (
+            resultMode === 'opportunities' && allLeads.length > 0 ? (
+              <div className="rounded-2xl border border-sand bg-card p-5">
+                <h3 className="font-display text-base font-semibold text-ink">No website issues confirmed yet</h3>
+                <p className="mt-1 text-sm text-stone">
+                  {websitesToCheck.length > 0
+                    ? 'Check the listed websites to look for a specific reason to reach out.'
+                    : 'Try loading more businesses or return to all listings to compare contact information.'}
+                </p>
+              </div>
+            ) : nextOffset !== undefined ? (
+              <p className="text-sm text-stone" role="status">The loaded results are already saved. Load more businesses or change your filters.</p>
+            ) : (
+              <EmptyState coverage={pilotCoverage}
+                action={(
+                  hasSearchFilters
+                    ? <button type="button" onClick={broadenSearch} className={secondaryAction}>Search all business types</button>
+                    : <button type="button" onClick={editSearch} className={secondaryAction}>Change location or radius</button>
+                )}
+              />
+            )
           )}
       </section>
 
@@ -1147,7 +1375,7 @@ function SearchPageInner() {
                 onClick={() => void handleBulkSave('selected')}
                 disabled={bulkSaveProgress !== null}
               >
-                {bulkSaveProgress ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bookmark className="h-3.5 w-3.5 shrink-0" />}
+                {bulkSaveProgress ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Bookmark className="h-3.5 w-3.5 shrink-0" />}
                 Save selected
               </button>
             )}
@@ -1156,7 +1384,7 @@ function SearchPageInner() {
               onClick={() => void handleExportCsv('selected')}
               disabled={exporting}
             >
-              {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5 shrink-0" />}
+              {exporting ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Download className="h-3.5 w-3.5 shrink-0" />}
               Export CSV
             </button>
             {leadEntitlements.canExportAll && (
@@ -1205,6 +1433,15 @@ function SearchPageInner() {
              1 km and 25 km off the shared cache pool. */
           countryCode={lastSearchParams.countryCode}
           radiusKm={lastSearchParams.radiusKm}
+          searchOptions={{
+            exactZip: lastSearchParams.exactZip,
+            hasWebsite: lastSearchParams.hasWebsite,
+            noWebsite: lastSearchParams.noWebsite,
+            websiteUnlisted: lastSearchParams.websiteUnlisted,
+            hasPhone: lastSearchParams.hasPhone,
+            minRating: lastSearchParams.minRating,
+            minReviews: lastSearchParams.minReviews,
+          }}
           savedCount={savedSearchCount}
           isPaidUser={userPlan !== 'free'}
           onSaved={(search) => {

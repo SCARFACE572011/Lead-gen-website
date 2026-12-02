@@ -16,8 +16,12 @@ import {
   Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Lead, DigitalHealthDetails } from '@/types/lead'
+import type { Lead } from '@/types/lead'
 import { LeadScore } from './LeadScore'
+import { isOvertureLeadId } from '@/lib/providers/overturePilotCoverage'
+import type { LeadEmailFound } from '@/lib/leadEmail'
+import { hasCurrentWebsiteCheck, requestWebsiteCheck, type WebsiteCheckResult } from '@/lib/leadOpportunity'
+import { WebsiteCheckSummary } from './WebsiteCheckSummary'
 
 type SortKey = 'leadScore' | 'rating' | 'reviewCount' | 'businessName'
 type SortDir = 'asc' | 'desc'
@@ -25,6 +29,9 @@ type SortDir = 'asc' | 'desc'
 interface LeadTableProps {
   leads: Lead[]
   onSave: (lead: Lead) => void
+  onEmailFound: LeadEmailFound
+  onWebsiteCheck?: (lead: Lead, result: WebsiteCheckResult) => void
+  opportunityOrder?: boolean
   savedIds: string[]
   selectedIds?: Set<string>
   onSelect?: (id: string) => void
@@ -51,6 +58,9 @@ function StarBadge({ rating }: { rating: number | null }) {
 export function LeadTable({
   leads,
   onSave,
+  onEmailFound,
+  onWebsiteCheck,
+  opportunityOrder = false,
   savedIds,
   selectedIds = new Set<string>(),
   onSelect,
@@ -68,7 +78,7 @@ export function LeadTable({
     }
   }
 
-  const sorted = [...leads].sort((a, b) => {
+  const sorted = opportunityOrder ? leads : [...leads].sort((a, b) => {
     let valA: string | number
     let valB: string | number
 
@@ -86,6 +96,7 @@ export function LeadTable({
   })
 
   const showZipColumn = leads.some((l) => Boolean(l.sourceZip))
+  const showLegacySignals = leads.some((lead) => !isOvertureLeadId(lead.id))
 
   // "Not found" is a claim about the prospect, so it is reserved for a lookup
   // that actually ran. Credit exhaustion, outages and rate limits each get
@@ -93,13 +104,11 @@ export function LeadTable({
   type EmailState =
     | 'idle'
     | 'loading'
-    | 'found'
     | 'not_found'
     | 'upgrade'
     | 'rate_limited'
     | 'unavailable'
   const [emailStates, setEmailStates] = useState<Record<string, EmailState>>({})
-  const [emailData, setEmailData] = useState<Record<string, { email: string; confidence: 'verified' | 'likely' | 'guessed' }>>({})
   const [emailNotes, setEmailNotes] = useState<Record<string, string>>({})
 
   async function handleFindEmail(lead: Lead) {
@@ -116,7 +125,7 @@ export function LeadTable({
       const res = await fetch('/api/leads/enrich/email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domain: lead.website }),
+        body: JSON.stringify({ domain: lead.website, leadId: lead.id }),
       })
       let data: {
         email?: string
@@ -132,11 +141,8 @@ export function LeadTable({
       }
 
       if (res.ok && data.email) {
-        setEmailData((prev) => ({
-          ...prev,
-          [lead.id]: { email: data.email as string, confidence: data.confidence ?? 'guessed' },
-        }))
-        settle('found')
+        onEmailFound(lead, { email: data.email, emailConfidence: data.confidence ?? 'guessed' })
+        settle('idle')
         return
       }
       if (res.ok) {
@@ -174,49 +180,35 @@ export function LeadTable({
     }
   }
 
-  type HealthState = 'idle' | 'loading' | 'found' | 'unreachable'
+  type HealthState = 'loading' | 'found' | 'unavailable'
   const [healthStates, setHealthStates] = useState<Record<string, HealthState>>({})
-  const [healthData, setHealthData] = useState<Record<string, { score: number; details: DigitalHealthDetails }>>({})
+  const [healthData, setHealthData] = useState<Record<string, { website: string; result: WebsiteCheckResult }>>({})
 
   async function handleCheckHealth(lead: Lead) {
-    if (!lead.website) return
+    if (!lead.website || healthStates[lead.id] === 'loading') return
     setHealthStates((prev) => ({ ...prev, [lead.id]: 'loading' }))
-    try {
-      const res = await fetch('/api/leads/enrich/health', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ website: lead.website }),
-      })
-      const data = await res.json()
-      if (res.ok && typeof data.score === 'number') {
-        setHealthData((prev) => ({ ...prev, [lead.id]: { score: data.score, details: data.details } }))
-        setHealthStates((prev) => ({ ...prev, [lead.id]: 'found' }))
-      } else {
-        setHealthStates((prev) => ({ ...prev, [lead.id]: 'unreachable' }))
-      }
-    } catch {
-      setHealthStates((prev) => ({ ...prev, [lead.id]: 'unreachable' }))
-    }
-  }
-
-  function healthScoreChipClass(score: number): string {
-    if (score <= 30) return 'bg-red-50 text-red-700'
-    if (score <= 60) return 'bg-amber-50 text-amber-700'
-    return 'bg-green-50 text-green-700'
+    const result = await requestWebsiteCheck(lead.website)
+    setHealthStates((prev) => ({ ...prev, [lead.id]: result?.opportunityEvidence ? 'found' : 'unavailable' }))
+    if (!result) return
+    setHealthData((prev) => ({ ...prev, [lead.id]: { website: lead.website, result } }))
+    onWebsiteCheck?.(lead, result)
   }
 
   const headerCell = (label: string, key: SortKey) => (
     <th
       className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-stone"
-      aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      aria-sort={!opportunityOrder && sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
     >
-      <button
-        onClick={() => handleSort(key)}
-        className="flex items-center gap-1.5 hover:text-ink transition-colors"
-      >
-        {label}
-        <SortIcon column={key} sortKey={sortKey} sortDir={sortDir} />
-      </button>
+      {opportunityOrder ? label : (
+        <button
+          type="button"
+          onClick={() => handleSort(key)}
+          className="flex items-center gap-1.5 hover:text-ink transition-colors"
+        >
+          {label}
+          <SortIcon column={key} sortKey={sortKey} sortDir={sortDir} />
+        </button>
+      )}
     </th>
   )
 
@@ -264,13 +256,17 @@ export function LeadTable({
               Email
             </th>
             <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-stone">
-              Health
+              Website check
             </th>
-            {headerCell('Rating', 'rating')}
-            <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-stone">
-              Employees
-            </th>
-            {headerCell('Score', 'leadScore')}
+            {showLegacySignals && (
+              <>
+                {headerCell('Rating', 'rating')}
+                <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-stone">
+                  Employees
+                </th>
+                {headerCell('Score', 'leadScore')}
+              </>
+            )}
             <th className="whitespace-nowrap px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-stone">
               Actions
             </th>
@@ -280,6 +276,16 @@ export function LeadTable({
           {sorted.map((lead) => {
             const isSaved = savedIds.includes(lead.id)
             const hasWebsite = Boolean(lead.website && lead.website.trim() !== '')
+            const localCheck = healthData[lead.id]
+            const result = localCheck?.website === lead.website ? localCheck.result : undefined
+            const checkedLead = result
+              ? {
+                  ...lead,
+                  digitalHealthScore: result.score,
+                  digitalHealthDetails: result.details,
+                  opportunityEvidence: result.opportunityEvidence,
+                }
+              : lead
 
             return (
               <tr
@@ -346,37 +352,39 @@ export function LeadTable({
                       </span>
                     </a>
                   ) : (
-                    <span className="inline-block rounded-full bg-signal-50 px-2 py-0.5 text-xs font-semibold text-signal-600">
-                      No Website
+                    <span className="inline-block rounded-full bg-paper-2 px-2 py-0.5 text-xs font-medium text-ink-soft">
+                      Website unlisted
                     </span>
                   )}
                 </td>
                 <td className="px-4 py-3">
-                  {!lead.website ? (
+                  {lead.email ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <a
+                        href={`mailto:${lead.email}`}
+                        className="max-w-[140px] truncate font-mono text-signal hover:text-signal-600 transition-colors text-xs"
+                      >
+                        {lead.email}
+                      </a>
+                      {lead.emailConfidence && (
+                        <span
+                          className={cn(
+                            'inline-block rounded-full px-1.5 py-0.5 text-xs font-medium',
+                            lead.emailConfidence === 'verified'
+                              ? 'bg-green-50 text-green-700'
+                              : lead.emailConfidence === 'likely'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-paper-2 text-stone'
+                          )}
+                        >
+                          {lead.emailConfidence}
+                        </span>
+                      )}
+                    </span>
+                  ) : !lead.website ? (
                     <span className="text-stone text-xs">—</span>
                   ) : emailStates[lead.id] === 'loading' ? (
                     <Loader2 className="h-4 w-4 animate-spin text-stone" />
-                  ) : emailStates[lead.id] === 'found' ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <a
-                        href={`mailto:${emailData[lead.id]?.email}`}
-                        className="max-w-[140px] truncate font-mono text-signal hover:text-signal-600 transition-colors text-xs"
-                      >
-                        {emailData[lead.id]?.email}
-                      </a>
-                      <span
-                        className={cn(
-                          'inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium',
-                          emailData[lead.id]?.confidence === 'verified'
-                            ? 'bg-green-50 text-green-700'
-                            : emailData[lead.id]?.confidence === 'likely'
-                            ? 'bg-amber-50 text-amber-700'
-                            : 'bg-paper-2 text-stone'
-                        )}
-                      >
-                        {emailData[lead.id]?.confidence}
-                      </span>
-                    </span>
                   ) : emailStates[lead.id] === 'upgrade' ? (
                     <a
                       href="/pricing"
@@ -406,57 +414,57 @@ export function LeadTable({
                     </button>
                   )}
                 </td>
-                <td className="px-4 py-3">
+                <td className="min-w-32 px-4 py-3">
                   {!hasWebsite ? (
-                    <span className="text-stone text-xs">—</span>
+                    <span className="text-xs text-stone">—</span>
+                  ) : hasCurrentWebsiteCheck(checkedLead) ? (
+                    <WebsiteCheckSummary lead={checkedLead} />
                   ) : healthStates[lead.id] === 'loading' ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-stone" />
-                  ) : healthStates[lead.id] === 'found' ? (
-                    <span
-                      className={cn(
-                        'inline-block rounded-full px-2 py-0.5 text-xs font-bold font-mono tabular-nums',
-                        healthScoreChipClass(healthData[lead.id]?.score ?? 0)
-                      )}
-                    >
-                      {healthData[lead.id]?.score}
+                    <span role="status" className="inline-flex items-center gap-1.5 text-xs text-stone">
+                      <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />
+                      Checking…
                     </span>
-                  ) : healthStates[lead.id] === 'unreachable' ? (
-                    <span className="text-stone text-xs">—</span>
                   ) : (
                     <button
+                      type="button"
                       onClick={() => handleCheckHealth(lead)}
-                      aria-label={`Check health for ${lead.businessName}`}
-                      className="rounded-lg p-1.5 text-stone hover:bg-paper-2 hover:text-green-600 transition-colors"
+                      aria-label={`${healthStates[lead.id] === 'unavailable' ? 'Retry website check' : 'Check website'} for ${lead.businessName}`}
+                      className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-signal hover:text-signal-600"
                     >
-                      <Zap className="h-4 w-4 shrink-0" />
+                      <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {healthStates[lead.id] === 'unavailable' ? 'Retry check' : 'Check website'}
                     </button>
                   )}
                 </td>
-                <td className="px-4 py-3">
-                  <StarBadge rating={lead.rating} />
-                  {lead.reviewCount !== null && (
-                    <span className="ml-1 text-xs text-stone font-mono tabular-nums">
-                      ({lead.reviewCount})
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  {lead.employeeCount != null ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-mono text-ink-soft">
-                      <Users className="h-3.5 w-3.5 shrink-0 text-stone" />
-                      {lead.employeeCount}
-                    </span>
-                  ) : (
-                    <span className="text-stone text-xs">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  <LeadScore score={lead.leadScore} size="sm" />
-                </td>
+                {showLegacySignals && (
+                  <>
+                    <td className="px-4 py-3">
+                      <StarBadge rating={lead.rating} />
+                      {lead.reviewCount !== null && (
+                        <span className="ml-1 text-xs text-stone font-mono tabular-nums">({lead.reviewCount})</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {lead.employeeCount != null ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-mono text-ink-soft">
+                          <Users className="h-3.5 w-3.5 shrink-0 text-stone" />
+                          {lead.employeeCount}
+                        </span>
+                      ) : (
+                        <span className="text-stone text-xs">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {isOvertureLeadId(lead.id)
+                        ? <span className="text-xs text-stone" title="Full lead score unavailable">—</span>
+                        : <LeadScore score={lead.leadScore} size="sm" />}
+                    </td>
+                  </>
+                )}
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-2">
                     <button
-                      onClick={() => onSave(lead)}
+                      onClick={() => onSave(checkedLead)}
                       aria-label={isSaved ? 'Remove from saved' : 'Save lead'}
                       className={cn(
                         'rounded-lg p-1.5 transition-colors',

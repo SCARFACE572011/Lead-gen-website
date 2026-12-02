@@ -1,15 +1,42 @@
 'use client'
 import { useEffect, useRef } from 'react'
 import type { Lead } from '@/types/lead'
+import { formatDistance, type DistanceUnit } from '@/lib/utils'
 
-interface LeadsMapProps {
+export interface LeadsMapProps {
   leads: Lead[]
   centerLat: number
   centerLon: number
   onLeadClick?: (lead: Lead) => void
+  distanceUnit?: DistanceUnit
 }
 
-export function LeadsMap({ leads, centerLat, centerLon, onLeadClick }: LeadsMapProps) {
+function businessPopup(lead: Lead, distanceUnit: DistanceUnit) {
+  const address = [lead.address, lead.city, lead.state].filter(Boolean).join(', ')
+  const popup = document.createElement('div')
+  popup.className = 'min-w-44 text-xs text-ink'
+  const name = document.createElement('strong')
+  name.className = 'mb-0.5 block text-sm'
+  name.textContent = lead.businessName
+  popup.append(name)
+
+  const lines = [
+    lead.category,
+    address,
+    lead.phone,
+    lead.rating != null ? `${lead.rating} stars${lead.reviewCount != null ? ` · ${lead.reviewCount} reviews` : ''}` : '',
+    lead.distanceMiles != null ? `${formatDistance(lead.distanceMiles, distanceUnit)} away` : '',
+  ]
+  for (const line of lines.filter(Boolean)) {
+    const row = document.createElement('span')
+    row.className = 'mb-0.5 block text-ink-soft'
+    row.textContent = line
+    popup.append(row)
+  }
+  return popup
+}
+
+export function LeadsMap({ leads, centerLat, centerLon, onLeadClick, distanceUnit = 'mi' }: LeadsMapProps) {
   const mapRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<unknown>(null)
 
@@ -61,20 +88,9 @@ export function LeadsMap({ leads, centerLat, centerLon, onLeadClick }: LeadsMapP
           iconAnchor: [6, 6],
         })
 
-        const addressLine = [lead.address, lead.city, lead.state].filter(Boolean).join(', ')
-
         const marker = L.marker([lead.latitude!, lead.longitude!], { icon })
           .addTo(map)
-          .bindPopup(`
-            <div style="min-width:180px;font-family:system-ui,sans-serif;color:#17130E">
-              <strong style="font-size:13px;display:block;margin-bottom:2px;color:#17130E">${lead.businessName}</strong>
-              <span style="color:#79705F;font-size:11px;display:block;margin-bottom:4px">${lead.category}</span>
-              ${addressLine ? `<span style="font-size:11px;display:block;margin-bottom:2px;color:#423B32">📍 ${addressLine}</span>` : ''}
-              ${lead.phone ? `<span style="font-size:12px;display:block;margin-bottom:2px;color:#FF4D23;font-weight:600">📞 ${lead.phone}</span>` : ''}
-              ${lead.rating ? `<span style="font-size:12px;display:block;margin-bottom:2px;color:#423B32">⭐ ${lead.rating} (${lead.reviewCount ?? 0} reviews)</span>` : ''}
-              <span style="font-size:11px;color:#79705F">${lead.distanceMiles?.toFixed(1) ?? '?'} mi away</span>
-            </div>
-          `)
+          .bindPopup(businessPopup(lead, distanceUnit))
 
         if (onLeadClick) {
           marker.on('click', () => onLeadClick(lead))
@@ -101,7 +117,7 @@ export function LeadsMap({ leads, centerLat, centerLon, onLeadClick }: LeadsMapP
     }
   // centerLat/centerLon are stable per search; leads identity changes on new search
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leads, centerLat, centerLon])
+  }, [leads, centerLat, centerLon, distanceUnit])
 
   return (
     <>

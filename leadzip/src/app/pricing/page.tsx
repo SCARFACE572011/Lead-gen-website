@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { SiteHeader, SiteFooter } from "@/components/marketing/MarketingChrome";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+import { isOverturePilotUi } from "@/lib/providers/overturePilotCoverage";
 
 /* ─── Types ─── */
 type BillingCycle = "monthly" | "annual";
@@ -26,6 +27,7 @@ interface PlanFeature {
   label: string;
   included: boolean;
   note?: string;
+  legacyOnly?: boolean;
 }
 
 interface Plan {
@@ -70,8 +72,8 @@ const PLANS: Plan[] = [
       { label: "25 new live territory searches per month", included: true },
       { label: "25 saved leads and 3 saved searches", included: true },
       { label: "5 welcome email credits", included: true },
-      { label: "Lead scoring and Digital Health Scores", included: true },
-      { label: "3 shareable audit reports per month", included: true },
+      { label: "Lead scoring and Digital Health Scores", included: true, legacyOnly: true },
+      { label: "3 shareable audit reports per month", included: true, legacyOnly: true },
       { label: "Every search filter and quick preset", included: true },
       { label: "CSV export", included: true, note: "First 25 rows" },
       { label: "Cached reruns and filter refinements stay free", included: true },
@@ -113,6 +115,7 @@ const PLANS: Plan[] = [
         // FEATURE_MONTHLY_LIMITS.audit_reports caps Pro at 25/mo — say so.
         label: "25 shareable audit reports per month",
         included: true,
+        legacyOnly: true,
       },
       {
         label:
@@ -497,6 +500,7 @@ function PaymentBanner() {
 
 /* ─── Main pricing page ─── */
 export default function PricingPage() {
+  const pilot = isOverturePilotUi();
   const [billing, setBilling] = useState<BillingCycle>("monthly");
   const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
   const [highlightedPlan, setHighlightedPlan] = useState<"pro" | "agency" | null>(
@@ -646,11 +650,16 @@ export default function PricingPage() {
             <PaymentBanner />
           </Suspense>
 
+          {pilot && (
+            <p className="mb-6 rounded-xl border border-sand bg-paper-2 px-4 py-3 text-sm text-ink-soft">
+              Search by ZIP, postal code or city. Coverage varies by location. New shareable audits and full Digital Health Scores are unavailable during the pilot.
+            </p>
+          )}
           <div className="grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {PLANS.map((plan) => (
               <PlanCard
                 key={plan.name}
-                plan={plan}
+                plan={pilot ? { ...plan, features: plan.features.filter((feature) => !feature.legacyOnly) } : plan}
                 billing={billing}
                 onUpgrade={handleUpgrade}
                 upgradingPlan={upgradingPlan}

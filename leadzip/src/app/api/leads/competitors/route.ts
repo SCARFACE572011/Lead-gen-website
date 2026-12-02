@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { competitorsLimiter, checkRateLimit } from '@/lib/ratelimit'
 import { requireActiveUser } from '@/lib/requireActiveUser'
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 import {
   findCompetitors,
   CompetitorLookupError,
@@ -107,24 +108,27 @@ export async function POST(request: Request) {
 
   // Do not consume allowance for a deployment that cannot make the provider
   // call. Every configured request below crosses the billable Places boundary.
-  if (!process.env.GOOGLE_PLACES_API_KEY) {
+  const pilot = isOverturePilot()
+  if (!pilot && !process.env.GOOGLE_PLACES_API_KEY) {
     return NextResponse.json(
       { error: 'Competitor analysis is not configured on this server' },
       { status: 503 }
     )
   }
 
-  const usageDb = createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false } }
-  )
-  const reservation = await reserveFeatureUsage(usageDb, user.id, 'competitors')
-  if (!reservation.ok) return featureUsageUnavailableResponse('competitors')
-  if (!reservation.usage.allowed) return featureQuotaExceededResponse(reservation.usage)
-
   try {
-    const comparison = await findCompetitors(input)
+    // The pilot is a local lookup. Validate coverage before consuming allowance.
+    const pilotComparison = pilot ? await findCompetitors(input) : null
+    const usageDb = createServiceClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      { auth: { autoRefreshToken: false, persistSession: false } }
+    )
+    const reservation = await reserveFeatureUsage(usageDb, user.id, 'competitors')
+    if (!reservation.ok) return featureUsageUnavailableResponse('competitors')
+    if (!reservation.usage.allowed) return featureQuotaExceededResponse(reservation.usage)
+
+    const comparison = pilotComparison ?? await findCompetitors(input)
     return NextResponse.json(comparison)
   } catch (err) {
     if (err instanceof CompetitorLookupError) {
@@ -135,7 +139,7 @@ export async function POST(request: Request) {
         )
       }
       if (err.code === 'no_location') {
-        return NextResponse.json({ error: err.message }, { status: 400 })
+        return NextResponse.json({ error: err.message }, { status: pilot ? 422 : 400 })
       }
       console.error('competitors: provider error', err.message)
       return NextResponse.json(

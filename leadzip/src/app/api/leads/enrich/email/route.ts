@@ -3,6 +3,7 @@ import { createClient as createServiceClient, type SupabaseClient } from '@supab
 import { createClient } from '@/lib/supabase/server'
 import { enrichEmailLimiter, checkRateLimit } from '@/lib/ratelimit'
 import { requireActiveUser } from '@/lib/requireActiveUser'
+import { mergeLeadEmail, type LeadEmail } from '@/lib/leadEmail'
 import {
   emailCreditPacksEnabled,
   prepareEmailCreditAccount,
@@ -24,6 +25,15 @@ interface ClaimRow {
   remaining?: number | null
   reservation_id?: string | null
   retry_after?: number | null
+}
+
+interface EmailLookupResult {
+  email: string
+  confidence: LeadEmail['emailConfidence']
+  source: 'hunter' | 'guess'
+  cached?: boolean
+  creditCharged: boolean
+  remaining: number
 }
 
 function parseDomain(raw: string): string | null {
@@ -126,8 +136,8 @@ export async function POST(request: Request) {
     )
   }
 
-  const body = raw as { domain?: unknown }
-  if (typeof body.domain !== 'string' || !body.domain.trim()) {
+  const body = raw as { domain?: unknown; leadId?: unknown } | null
+  if (typeof body?.domain !== 'string' || !body.domain.trim()) {
     return NextResponse.json(
       { error: 'domain is required' },
       { status: 400, headers: NO_STORE_HEADERS }
@@ -140,6 +150,38 @@ export async function POST(request: Request) {
       { error: 'domain could not be parsed into a valid hostname' },
       { status: 422, headers: NO_STORE_HEADERS }
     )
+  }
+
+  const leadId = typeof body.leadId === 'string' && body.leadId.length <= 512 ? body.leadId : null
+  async function respondWithEmail(result: EmailLookupResult) {
+    // A lookup on an already-saved lead should also reach exports. Preserve any
+    // existing better result and keep the credit outcome even if the save fails.
+    if (leadId) {
+      try {
+        const { data: saved, error } = await supabase.from('leads')
+          .select('website,email,email_confidence')
+          .eq('user_id', user.id).eq('id', leadId).maybeSingle()
+        if (error) throw error
+        if (saved?.website && parseDomain(saved.website) === domain) {
+          const existing: Partial<LeadEmail> = { email: saved.email ?? undefined, emailConfidence: saved.email_confidence ?? undefined }
+          const next = mergeLeadEmail(existing, { email: result.email, emailConfidence: result.confidence })
+          if (next.email !== existing.email || next.emailConfidence !== existing.emailConfidence) {
+            const update = supabase.from('leads').update({ email: next.email, email_confidence: next.emailConfidence })
+              .eq('user_id', user.id).eq('id', leadId).eq('website', saved.website)
+            // Compare against the read values so another lookup or edit can win safely.
+            if (saved.email == null) update.is('email', null)
+            else update.eq('email', saved.email)
+            if (saved.email_confidence == null) update.is('email_confidence', null)
+            else update.eq('email_confidence', saved.email_confidence)
+            const { error: updateError } = await update
+            if (updateError) throw updateError
+          }
+        }
+      } catch {
+        console.warn('[enrich/email] could not sync saved lead email')
+      }
+    }
+    return NextResponse.json(result, { headers: NO_STORE_HEADERS })
   }
 
   // Keep burst protection in addition to durable credits. Credits control cost;
@@ -195,16 +237,13 @@ export async function POST(request: Request) {
     // A deterministic guess has no upstream cost. Do not debit a customer when
     // the real provider is not configured.
     const balance = await readEmailCreditBalance(db, context).catch(() => null)
-    return NextResponse.json(
-      {
+    return respondWithEmail({
         email: `info@${domain}`,
         confidence: 'guessed',
         source: 'guess',
         creditCharged: false,
         remaining: balance?.totalRemaining ?? 0,
-      },
-      { headers: NO_STORE_HEADERS }
-    )
+    })
   }
 
   const claimToken = crypto.randomUUID()
@@ -239,17 +278,14 @@ export async function POST(request: Request) {
   }
 
   if (claim.claim_status === 'cached' && claim.cached_email) {
-    return NextResponse.json(
-      {
+    return respondWithEmail({
         email: claim.cached_email,
         confidence: claim.cached_confidence || 'guessed',
         source: claim.cached_source || 'guess',
         cached: true,
         creditCharged: false,
         remaining: Number(claim.remaining ?? 0),
-      },
-      { headers: NO_STORE_HEADERS }
-    )
+    })
   }
 
   if (claim.claim_status === 'pending') {
@@ -293,10 +329,12 @@ export async function POST(request: Request) {
   const timeoutId = setTimeout(() => controller.abort(), 5_000)
 
   try {
-    const url =
-      `https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}` +
-      `&api_key=${encodeURIComponent(hunterKey)}&limit=1`
-    const response = await fetch(url, { signal: controller.signal })
+    const url = `https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}&limit=1`
+    const response = await fetch(url, {
+      headers: { 'X-API-KEY': hunterKey },
+      redirect: 'error',
+      signal: controller.signal,
+    })
 
     if (!response.ok) {
       console.warn(`[enrich/email] Hunter.io responded ${response.status}`)
@@ -306,16 +344,13 @@ export async function POST(request: Request) {
         claimToken,
         `provider_http_${response.status}`
       )
-      return NextResponse.json(
-        {
+      return respondWithEmail({
           email: `info@${domain}`,
           confidence: 'guessed',
           source: 'guess',
           creditCharged: false,
           remaining,
-        },
-        { headers: NO_STORE_HEADERS }
-      )
+      })
     }
 
     const json = (await response.json()) as {
@@ -336,16 +371,13 @@ export async function POST(request: Request) {
         keepCharge: true,
         expiresAt: new Date(Date.now() + 90 * 86_400_000).toISOString(),
       })
-      return NextResponse.json(
-        {
+      return respondWithEmail({
           email: top.value,
           confidence,
           source: 'hunter',
           creditCharged: true,
           remaining,
-        },
-        { headers: NO_STORE_HEADERS }
-      )
+      })
     }
 
     // Hunter does not charge when no address is found. Refund our reservation
@@ -359,16 +391,13 @@ export async function POST(request: Request) {
       keepCharge: false,
       expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
     })
-    return NextResponse.json(
-      {
+    return respondWithEmail({
         email: `info@${domain}`,
         confidence: 'guessed',
         source: 'guess',
         creditCharged: false,
         remaining,
-      },
-      { headers: NO_STORE_HEADERS }
-    )
+    })
   } catch (error) {
     console.warn('[enrich/email] Hunter.io request or completion failed', error)
     try {
@@ -393,8 +422,7 @@ export async function POST(request: Request) {
         recoveredExpiry > Date.now()
       ) {
         const balance = await readEmailCreditBalance(db, context).catch(() => null)
-        return NextResponse.json(
-          {
+        return respondWithEmail({
             email: recovered.email,
             confidence: recovered.confidence || 'guessed',
             source: recovered.source,
@@ -402,21 +430,16 @@ export async function POST(request: Request) {
             creditCharged:
               recovered.source === 'hunter' && recovered.completion_token === claimToken,
             remaining: balance?.totalRemaining ?? remaining,
-          },
-          { headers: NO_STORE_HEADERS }
-        )
+        })
       }
 
-      return NextResponse.json(
-        {
+      return respondWithEmail({
           email: `info@${domain}`,
           confidence: 'guessed',
           source: 'guess',
           creditCharged: false,
           remaining,
-        },
-        { headers: NO_STORE_HEADERS }
-      )
+      })
     } catch (refundError) {
       console.error('[enrich/email] failed to refund aborted lookup', refundError)
       return NextResponse.json(

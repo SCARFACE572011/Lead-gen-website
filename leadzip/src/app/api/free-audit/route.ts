@@ -9,6 +9,7 @@ import {
 } from '@/lib/ratelimit'
 import { findBusiness, BusinessLookupError } from '@/lib/businessLookup'
 import { buildLeadHealth, cleanText } from '@/lib/auditReport'
+import { isOverturePilot, OVERTURE_OUTSIDE_COVERAGE } from '@/lib/providers/overturePilotCoverage'
 
 /**
  * POST /api/free-audit — public, no-account Digital Health Score checker.
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  const body = raw as { businessName?: unknown; location?: unknown }
+  const body = raw && typeof raw === 'object' ? raw as { businessName?: unknown; location?: unknown } : {}
   const businessName = readField(body.businessName, MAX_NAME_LEN)
   const location = readField(body.location, MAX_LOCATION_LEN)
   if (businessName.length < 2) {
@@ -48,6 +49,20 @@ export async function POST(request: Request) {
   }
   if (location.length < 2) {
     return NextResponse.json({ error: 'Enter a city or ZIP code.' }, { status: 400 })
+  }
+  if (isOverturePilot()) {
+    try {
+      const { resolveOvertureSearchLocation } = await import('@/lib/providers/overturePlacesProvider')
+      if (!(await resolveOvertureSearchLocation({ location }))) {
+        return NextResponse.json({ error: OVERTURE_OUTSIDE_COVERAGE, coverage: 'outside' }, { status: 422 })
+      }
+    } catch (error) {
+      console.error('[free-audit] business catalog unavailable', error)
+      return NextResponse.json(
+        { error: 'The free checker is temporarily unavailable. Please try again in a few minutes.' },
+        { status: 503, headers: { 'Retry-After': '30' } }
+      )
+    }
   }
 
   // Per-IP checks run BEFORE the global check, so an abusive caller is denied
@@ -122,7 +137,20 @@ export async function POST(request: Request) {
 
   // Probe (when a website is listed) + score, via the same builder the authed
   // audit route uses. No database writes anywhere on this path.
-  const health = await buildLeadHealth(snapshot)
+  if (snapshot.listingSource === 'overture_places') {
+    // Overture does not supply reviews or opening hours. Audit only the listed
+    // website and leave the result unscored when there is no website to check.
+    if (!snapshot.website) return NextResponse.json({ lead: snapshot, health: null })
+    const report = await buildLeadHealth(snapshot)
+    const website = report.pillars.find((pillar) => pillar.name === 'Website Quality')
+    const health = website ? {
+      ...report,
+      total: Math.round(100 * website.score / website.max),
+      pillars: [website],
+    } : null
+    return NextResponse.json({ lead: snapshot, health })
+  }
 
+  const health = await buildLeadHealth(snapshot)
   return NextResponse.json({ lead: snapshot, health })
 }

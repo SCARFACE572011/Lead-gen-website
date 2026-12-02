@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import type { SavedSearch } from '@/types/saved-search'
+import { readSavedSearchOptions, type SavedSearch } from '@/types/saved-search'
 import { savedSearchesLimiter, checkRateLimit } from '@/lib/ratelimit'
 import { requireActiveUser } from '@/lib/requireActiveUser'
 import { getPlanPolicy } from '@/lib/planPolicy'
@@ -35,6 +35,7 @@ function toSavedSearch(row: Record<string, unknown>): SavedSearch {
     keyword: (row.keyword as string | null) ?? undefined,
     countryCode: countryCode || undefined,
     radiusKm: radiusKm ?? undefined,
+    searchOptions: readSavedSearchOptions(row.search_options),
     alertEnabled: row.alert_enabled as boolean,
     lastPlaceIds: row.last_place_ids as string[],
     lastRunAt: (row.last_run_at as string | null) ?? undefined,
@@ -47,7 +48,7 @@ function toSavedSearch(row: Record<string, unknown>): SavedSearch {
 function isMissingColumnError(error: { code?: string; message?: string }): boolean {
   if (error.code === 'PGRST204' || error.code === '42703') return true
   const msg = error.message ?? ''
-  return /country_code|radius_km/.test(msg) && /does not exist|column/i.test(msg)
+  return /country_code|radius_km|search_options/.test(msg) && /does not exist|column/i.test(msg)
 }
 
 /** The saved-search allowance trigger raises 23514 with its own wording. Match
@@ -123,21 +124,28 @@ export async function POST(request: NextRequest) {
   const limited = await overLimit(user.id)
   if (limited) return limited
 
-  const body = await request.json() as {
+  const body = await request.json().catch(() => null) as {
     name: string
     zip: string
     radius: number
-    category: string
+    category?: string
     keyword?: string
     countryCode?: string
     radiusKm?: number
-  }
+    searchOptions?: unknown
+  } | null
 
-  if (!body.name?.trim() || !body.zip || !body.radius || !body.category) {
+  if (!body || typeof body.name !== 'string' || !body.name.trim() || typeof body.zip !== 'string' ||
+      !body.zip.trim() || !Number.isInteger(body.radius) || body.radius < 1) {
     return NextResponse.json(
-      { error: 'name, zip, radius, and category are required' },
+      { error: 'Enter a search name, location, and valid radius.' },
       { status: 400 }
     )
+  }
+  const searchOptions = readSavedSearchOptions(body.searchOptions)
+  const hasSearchOptions = Object.keys(searchOptions).length > 0
+  if (searchOptions.exactZip && !/^\d{5}(-\d{4})?$/.test(body.zip.trim())) {
+    return NextResponse.json({ error: 'ZIP-only searches require a valid US ZIP code.' }, { status: 400 })
   }
 
   // Worldwide extras. Both are optional and validated rather than rejected: a bad
@@ -175,10 +183,10 @@ export async function POST(request: NextRequest) {
   const baseRow = {
     user_id: user.id,
     name: body.name.trim(),
-    zip: body.zip,
+    zip: body.zip.trim(),
     radius: body.radius,
-    category: body.category,
-    keyword: body.keyword ?? null,
+    category: typeof body.category === 'string' ? body.category : '',
+    keyword: typeof body.keyword === 'string' ? body.keyword : null,
     alert_enabled: false,
     last_place_ids: [],
   }
@@ -187,11 +195,17 @@ export async function POST(request: NextRequest) {
   // insert falls back to the legacy shape if the migration has not been applied.
   // The failed insert writes no row, so the retry cannot duplicate.
   const hasWorldwideFields = countryCode !== null || radiusKm !== null
-  const row = hasWorldwideFields
-    ? { ...baseRow, country_code: countryCode, radius_km: radiusKm }
-    : baseRow
+  const row = {
+    ...baseRow,
+    ...(hasWorldwideFields && { country_code: countryCode, radius_km: radiusKm }),
+    ...(hasSearchOptions && { search_options: searchOptions }),
+  }
 
   let { data, error } = await supabase.from('saved_searches').insert(row).select().single()
+
+  if (error && hasSearchOptions && isMissingColumnError(error)) {
+    return NextResponse.json({ error: 'Saving this search is temporarily unavailable. Please try again shortly.' }, { status: 503 })
+  }
 
   if (error && hasWorldwideFields && isMissingColumnError(error)) {
     console.warn(

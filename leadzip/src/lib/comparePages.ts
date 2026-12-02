@@ -87,7 +87,7 @@ const APOLLO: ComparisonPage = {
     body:
       'LeadZipp starts from a map rather than a database. You pick a ZIP code, or a city and country anywhere in the world, choose a business category and a radius, and get back the real businesses trading in that area right now, scored by how likely they are to need what you sell.',
     bullets: [
-      'Live Google Places and Yelp business listings, read at the moment you search.',
+      'Local business listings in supported search areas.',
       'Opportunity scoring built on local signals: no website, thin review count, weak rating.',
       'Filters that match a local offer, including radius, rating, review count and has-website.',
       'Email finder for any business with its own domain, with a confidence badge on the result.',
@@ -102,7 +102,7 @@ const APOLLO: ComparisonPage = {
     },
     {
       dimension: 'Where the records come from',
-      leadzipp: 'Live local business listings from Google Places and Yelp, read fresh on every search.',
+      leadzipp: 'Local business listings with available contact details.',
       competitor: 'A B2B contact and company database, with enrichment on top.',
     },
     {
@@ -319,7 +319,7 @@ const ZOOMINFO: ComparisonPage = {
     body:
       'LeadZipp does one thing. It turns a ZIP code, or a city and country anywhere in the world, into a scored list of the real local businesses trading there, so an agency or freelancer can see at a glance who has the biggest gap to fill.',
     bullets: [
-      'Live Google Places and Yelp listings rather than a licensed contact database.',
+      'Business listings selected by area and category.',
       'Scoring on local need signals: no website, few reviews, a weak rating.',
       'Email finder, shareable digital presence audit, map view and territory alerts on claimed ZIP codes.',
       'CSV, branded PDF and direct push into HubSpot, Pipedrive or GoHighLevel.',
@@ -435,7 +435,7 @@ const B2BLEADFINDER: ComparisonPage = {
     body:
       'LeadZipp works from the same premise and makes some different calls about how to execute it. The bet here is on data breadth, on a permanent free tier so you can prospect in bursts, and on getting the list out of the tool and into whatever you already use.',
     bullets: [
-      'Live listings from Google Places and Yelp, read at search time.',
+      'Business listings in supported search areas.',
       'Opportunity scoring on no website, thin reviews and weak rating, with filters for each.',
       'Search by US ZIP code, or by city and country worldwide with a radius.',
       'Shareable digital presence audit reports you can send a prospect as a link.',
@@ -452,7 +452,7 @@ const B2BLEADFINDER: ComparisonPage = {
     },
     {
       dimension: 'Listing sources named publicly',
-      leadzipp: 'Google Places and Yelp.',
+      leadzipp: 'Local business listings.',
       competitor: 'Google Maps, per their own site copy.',
     },
     {
@@ -489,7 +489,7 @@ const B2BLEADFINDER: ComparisonPage = {
     heading: 'Choose LeadZipp if',
     items: [
       'You already run a CRM and want leads pushed into it rather than a second pipeline to maintain.',
-      'You want Yelp data alongside Google Places, since the two do not list identical businesses.',
+      'You want to compare local listings and available contact details before you export.',
       'You prospect in bursts and want a free tier that stays free between campaigns.',
       'You want territory alerts when new businesses open in a ZIP code you have claimed.',
       'You want an API, because your process is partly automated already, and the Agency plan fits.',
@@ -501,12 +501,12 @@ const B2BLEADFINDER: ComparisonPage = {
     {
       question: 'What is the real difference between LeadZipp and B2B Lead Finder?',
       answer:
-        'The concept is the same, so the difference is in the execution. LeadZipp blends Google Places and Yelp listings, keeps a permanent free tier at 25 live searches a month, and is built around getting the list out into your CRM through integrations and, on Agency, a public API. They advertise a Google Maps scanner with a Kanban pipeline built into the product, which suits agencies that would rather work leads in one place.',
+        'The concept is the same, so the difference is in the execution. LeadZipp searches local business listings, keeps a permanent free tier at 25 live searches a month, and is built around getting the list out into your CRM through integrations and, on Agency, a public API. They advertise a Google Maps scanner with a Kanban pipeline built into the product, which suits agencies that would rather work leads in one place.',
     },
     {
       question: 'Which one has better data?',
       answer:
-        'Both read live local business listings, so the honest answer is that it depends on the category and the area, and you should test rather than trust either of us. LeadZipp reads Google Places and Yelp, which can surface businesses that appear in one source and not the other. Run one search you already know the answer to and judge from that.',
+        'Both read live local business listings, so the honest answer is that it depends on the category and the area, and you should test rather than trust either of us. Coverage and contact details vary by category and location. Run one search you already know the answer to and judge from that.',
     },
     {
       question: 'Do both work outside the United States?',
@@ -552,9 +552,9 @@ const D7LEADFINDER: ComparisonPage = {
   leadzippPanel: {
     heading: 'What LeadZipp does differently',
     body:
-      'LeadZipp starts from the same input, an area and a category, and makes a different bet about what you need back. Instead of maximizing rows, it reads Google Places and Yelp live at the moment you search and ranks the results by how badly each business needs help, so the list arrives already ordered by who to call first.',
+      'LeadZipp starts from the same input, an area and a category, and makes a different bet about what you need back. Instead of maximizing rows, it combines area and category filters with the available prospecting signals, so you can shortlist who to call first.',
     bullets: [
-      'Live Google Places and Yelp listings, read fresh at search time.',
+      'Local business listings filtered by location and business type.',
       'Opportunity scoring on need signals: no website, thin review count, weak rating, with filters for each.',
       'Search by US ZIP code, or by city and country worldwide with a radius.',
       'Email finder with a confidence badge, metered in credits that every plan includes.',
@@ -570,7 +570,7 @@ const D7LEADFINDER: ComparisonPage = {
     },
     {
       dimension: 'What a search returns',
-      leadzipp: 'A scored, filterable list read live from Google Places and Yelp at search time.',
+      leadzipp: 'A filterable list of local businesses with available prospecting signals.',
       competitor: 'Up to 1,200 leads per search with a wide set of contact and signal fields, per their site.',
     },
     {
@@ -607,7 +607,7 @@ const D7LEADFINDER: ComparisonPage = {
     heading: 'Choose LeadZipp if',
     items: [
       'You would rather start from a ranked shortlist than qualify a thousand rows by hand.',
-      'You want listings read live from Google Places and Yelp at the moment you search.',
+      'You want to find local business listings by area and trade.',
       'You send audit reports as door openers and want them generated from the same search.',
       'You want leads pushed into HubSpot, Pipedrive or GoHighLevel rather than exported and re-imported.',
       'You prospect in bursts and want a free tier that stays free between campaigns.',
@@ -670,9 +670,9 @@ const OUTSCRAPER: ComparisonPage = {
   leadzippPanel: {
     heading: 'What LeadZipp is built for',
     body:
-      'LeadZipp is aimed at the person who was about to extract map records and then qualify the spreadsheet by hand. You search an area and a category, and it returns live Google Places and Yelp listings already scored on need signals, with the email finder, audit reports and CRM export built into the same flow.',
+      'LeadZipp is aimed at the person who was about to extract map records and then qualify the spreadsheet by hand. You search an area and a category, and it returns local business listings with the available prospecting signals, with the email finder, audit reports and CRM export built into the same flow.',
     bullets: [
-      'Live listings from Google Places and Yelp, read at search time.',
+      'Business listings in supported search areas.',
       'Opportunity scoring on no website, thin reviews and weak rating, with filters for each.',
       'Email finder with a confidence badge, metered in credits that every plan includes.',
       'Shareable digital presence audit reports, CSV and branded PDF export, and push into HubSpot, Pipedrive or GoHighLevel.',
@@ -687,7 +687,7 @@ const OUTSCRAPER: ComparisonPage = {
     },
     {
       dimension: 'Where the data comes from',
-      leadzipp: 'Google Places and Yelp, read live at search time.',
+      leadzipp: 'Local business listings in supported regions.',
       competitor: 'Google Maps plus more than 50 other sources, per their site.',
     },
     {
@@ -736,7 +736,7 @@ const OUTSCRAPER: ComparisonPage = {
     {
       question: 'Is LeadZipp a scraper like Outscraper?',
       answer:
-        'No. LeadZipp reads live Google Places and Yelp data at search time and returns a scored, working list inside a product built for prospecting. Outscraper is an extraction platform: it hands you the records and leaves the workflow to you. If your end goal is a dataset, that is exactly what they sell. If your end goal is a pitch, the dataset is the step LeadZipp is trying to save you.',
+        'No. LeadZipp finds local businesses and returns a working list inside a product built for prospecting. Outscraper is an extraction platform: it hands you the records and leaves the workflow to you. If your end goal is a dataset, that is exactly what they sell. If your end goal is a pitch, the dataset is the step LeadZipp is trying to save you.',
     },
     {
       question: 'Which one is cheaper?',

@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'LeadZipp',
     short_name: 'LeadZipp',
     description:
-      'Find and score local business leads by ZIP code with live Google and Yelp data.',
+      'Find local business leads by ZIP code and build a prospect list.',
     start_url: '/',
     display: 'standalone',
     background_color: '#FBFAF6',

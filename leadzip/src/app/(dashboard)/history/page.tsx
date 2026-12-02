@@ -26,6 +26,7 @@ interface SearchHistoryRow {
    *  API selects '*', so prefer them the moment they exist. */
   country_code?: string | null
   radius_km?: number | null
+  exact_zip?: boolean | null
 }
 
 const ZIP_RE = /^\d{5}(-\d{4})?$/
@@ -102,6 +103,7 @@ function mapRow(h: SearchHistoryRow): SearchHistory {
     userId: h.user_id,
     zipCode,
     radius,
+    exactZip: !intl && h.exact_zip === true,
     category: h.category ?? '',
     keyword: h.keyword ?? '',
     resultCount: h.result_count ?? 0,
@@ -164,6 +166,7 @@ export default function SearchHistoryPage() {
       zip: entry.zipCode,
       radius: String(entry.radius),
       category: entry.category,
+      ...(entry.exactZip ? { exactZip: 'true' } : {}),
       ...(entry.countryCode ? { country: entry.countryCode } : {}),
       ...(entry.radiusKm != null ? { radiusKm: String(entry.radiusKm) } : {}),
       ...(entry.keyword ? { keyword: entry.keyword } : {}),
@@ -263,7 +266,7 @@ export default function SearchHistoryPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span className="text-sm text-ink-soft">{entry.category}</span>
+                        <span className="text-sm text-ink-soft">{entry.category || 'All business types'}</span>
                       </td>
                       <td className="px-4 py-3.5">
                         {/* Worldwide searches are run in km but stored in the
@@ -271,7 +274,7 @@ export default function SearchHistoryPage() {
                             as "6 mi" for a 10 km search. Show the km the user
                             actually picked instead. */}
                         <span className="text-xs bg-paper-2 text-ink-soft px-2 py-1 rounded-md font-mono font-medium border border-sand">
-                          {entry.radiusKm != null ? `${entry.radiusKm} km` : `${entry.radius} mi`}
+                          {entry.exactZip ? 'ZIP only' : entry.radiusKm != null ? `${entry.radiusKm} km` : `${entry.radius} mi`}
                         </span>
                       </td>
                       <td className="px-4 py-3.5">

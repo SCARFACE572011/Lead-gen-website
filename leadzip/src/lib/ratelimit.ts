@@ -95,6 +95,22 @@ export const searchLimiterPaid = createLimiter({
   onOutage: 'deny',
 })
 
+// The bundled catalog never calls a billable provider. A brief Redis outage
+// can use a per-process burst cap; the database still enforces plan allowance.
+export const pilotSearchLimiterFree = createLimiter({
+  limiter: Ratelimit.slidingWindow(15, '1 m'),
+  prefix: 'rl:search:catalog:free',
+  onOutage: 'local',
+  local: { limit: 15, windowMs: 60_000 },
+})
+
+export const pilotSearchLimiterPaid = createLimiter({
+  limiter: Ratelimit.slidingWindow(60, '1 m'),
+  prefix: 'rl:search:catalog:paid',
+  onOutage: 'local',
+  local: { limit: 60, windowMs: 60_000 },
+})
+
 // Anonymous (no-account) search limiters, keyed by client IP. These gate the
 // billable provider for logged-out callers: without them an anonymous user could
 // hit the paid Google Places API with no limit at all. The daily cap doubles as a
@@ -191,6 +207,15 @@ export const marketGapsLimiter = createLimiter({
   limiter: Ratelimit.slidingWindow(6, '1 h'),
   prefix: 'rl:market-gaps',
   onOutage: 'deny',
+})
+
+// Catalog-only analysis uses open data, so an Upstash outage can fall back to
+// the same local burst limit without exposing the paid-provider route.
+export const pilotMarketGapsLimiter = createLimiter({
+  limiter: Ratelimit.slidingWindow(6, '1 h'),
+  prefix: 'rl:market-gaps:catalog',
+  onOutage: 'local',
+  local: { limit: 6, windowMs: 60 * 60 * 1000 },
 })
 
 // API v1 key limiters (daily quota per plan). These ARE the billing enforcement

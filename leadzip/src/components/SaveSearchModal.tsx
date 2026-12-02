@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
-import type { SavedSearch } from '@/types/saved-search'
+import type { SavedSearch, SavedSearchOptions } from '@/types/saved-search'
 
 interface SaveSearchModalProps {
   isOpen: boolean
@@ -22,6 +22,7 @@ interface SaveSearchModalProps {
    *  because km -> integer miles -> km is lossy for 1 km and 25 km, which would
    *  otherwise re-key the saved search off the shared cache pool. */
   radiusKm?: number
+  searchOptions?: SavedSearchOptions
   savedCount: number
   isPaidUser: boolean
   onSaved: (search: SavedSearch) => void
@@ -37,6 +38,7 @@ export function SaveSearchModal({
   keyword,
   countryCode,
   radiusKm,
+  searchOptions,
   savedCount,
   isPaidUser,
   onSaved,
@@ -110,6 +112,7 @@ export function SaveSearchModal({
           radius,
           category,
           keyword,
+          searchOptions,
           ...(countryCode ? { countryCode } : {}),
           ...(radiusKm != null ? { radiusKm } : {}),
         }),

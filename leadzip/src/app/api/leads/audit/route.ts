@@ -4,6 +4,7 @@ import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { auditLimiter, checkRateLimit } from '@/lib/ratelimit'
 import { requireActiveUser } from '@/lib/requireActiveUser'
 import { buildLeadHealth, sanitizeLead } from '@/lib/auditReport'
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 import {
   featureQuotaExceededResponse,
   featureUsageUnavailableResponse,
@@ -54,6 +55,9 @@ export async function POST(request: Request) {
   // session must not reach it.
   const auth = await requireActiveUser(supabase)
   if (!auth.ok) return auth.response
+  if (isOverturePilot()) {
+    return NextResponse.json({ error: 'New shareable audits are unavailable during the pilot.' }, { status: 403 })
+  }
   const { user } = auth
 
   try {

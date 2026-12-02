@@ -2,13 +2,14 @@
 import { useState, useEffect } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { LEAD_CATEGORIES } from '@/types/lead'
+import { isOverturePilotUi } from '@/lib/providers/overturePilotCoverage'
 import { MapPin, Target, Zap, ArrowRight, CheckCircle, Bell } from 'lucide-react'
 
 const STORAGE_KEY = 'leadzip_onboarding_complete'
 
 // Only surface onboarding inside the app — never over the marketing landing,
 // auth, or legal pages (the landing hero already carries a search widget).
-const APP_PREFIXES = ['/dashboard', '/search', '/saved', '/history', '/exports', '/settings', '/admin', '/saved-searches']
+const APP_PREFIXES = ['/dashboard', '/saved', '/history', '/exports', '/settings', '/admin', '/saved-searches']
 
 interface Preset {
   id: string
@@ -25,23 +26,32 @@ const PRESETS: Preset[] = [
   { id: 'all', icon: <span className="text-2xl">🔍</span>, label: 'Show Everything', description: 'No filters, see all businesses in the area.', params: {} },
 ]
 
+const SEARCH_PRESETS: Preset[] = isOverturePilotUi() ? [
+  { id: 'all', icon: <span className="text-2xl" aria-hidden="true">🔍</span>, label: 'All businesses', description: 'Search every business type in this area.', params: {} },
+  { id: 'website_listed', icon: <span className="text-2xl" aria-hidden="true">💻</span>, label: 'Website listed', description: 'Find businesses with a website you can check.', params: { hasWebsite: 'true' } },
+  { id: 'website_unlisted', icon: <span className="text-2xl" aria-hidden="true">🔎</span>, label: 'Website unlisted', description: 'Research businesses whose listing has no website link.', params: { websiteUnlisted: 'true' } },
+] : PRESETS
+
 export function OnboardingModal() {
   const router = useRouter()
   const pathname = usePathname()
   const [visible, setVisible] = useState(false)
   const [step, setStep] = useState(0)
-  const [zipCode, setZipCode] = useState('')
+  const [location, setLocation] = useState('')
   const [category, setCategory] = useState('')
   const [selectedPreset, setSelectedPreset] = useState<string>('all')
-  const [zipError, setZipError] = useState('')
-  const [catError, setCatError] = useState('')
+  const [locationError, setLocationError] = useState('')
+  const query = location.trim()
+  const isUSZip = /^\d{5}(-\d{4})?$/.test(query)
 
   useEffect(() => {
     const inApp = APP_PREFIXES.some((p) => pathname?.startsWith(p))
+    const params = new URLSearchParams(window.location.search)
+    const hasBillingReturn = pathname === '/dashboard' && params.get('payment') === 'success'
     // Legitimate post-hydration setState: localStorage is client-only and a lazy
     // initializer would cause a hydration mismatch (modal lives in the root layout).
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (inApp && !localStorage.getItem(STORAGE_KEY)) setVisible(true)
+    setVisible(inApp && !hasBillingReturn && !localStorage.getItem(STORAGE_KEY))
   }, [pathname])
 
   function dismiss() {
@@ -50,17 +60,23 @@ export function OnboardingModal() {
   }
 
   function handleStep1Next() {
-    let valid = true
-    if (!zipCode.trim() || zipCode.trim().length < 5) { setZipError('Enter a valid 5-digit ZIP code'); valid = false } else setZipError('')
-    if (!category) { setCatError('Pick a category to continue'); valid = false } else setCatError('')
-    if (valid) setStep(1)
+    if (query.length < 2) {
+      setLocationError('Enter a ZIP code, postal code, or city.')
+      return
+    }
+    setLocationError('')
+    setStep(1)
   }
 
   function handleLaunch() {
     localStorage.setItem(STORAGE_KEY, 'true')
     setVisible(false)
-    const preset = PRESETS.find((p) => p.id === selectedPreset)
-    const params = new URLSearchParams({ zip: zipCode.trim(), category, radius: '25', ...preset?.params })
+    const preset = SEARCH_PRESETS.find((p) => p.id === selectedPreset)
+    const params = new URLSearchParams({ [isUSZip ? 'zip' : 'location']: query, category, ...preset?.params })
+    if (isUSZip) {
+      params.set('radius', '25')
+      if (isOverturePilotUi()) params.set('exactZip', 'true')
+    }
     router.push(`/search?${params.toString()}`)
   }
 
@@ -72,11 +88,11 @@ export function OnboardingModal() {
         {/* Progress bar */}
         <div className="relative flex gap-1.5 p-5 pb-0">
           {[0, 1, 2].map((i) => (
-            <div key={i} className={`h-1 flex-1 rounded-full transition-all duration-300 ${i <= step ? 'bg-signal' : 'bg-sand'}`} />
+            <div key={i} className={`h-1 flex-1 rounded-full motion-safe:transition-colors duration-300 ${i <= step ? 'bg-signal' : 'bg-sand'}`} />
           ))}
         </div>
 
-        {/* Step 1: ZIP + Category */}
+        {/* Step 1: Location + category */}
         {step === 0 && (
           <div className="relative space-y-5 p-6">
             <div>
@@ -85,29 +101,34 @@ export function OnboardingModal() {
             </div>
             <div className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-ink-soft">
-                  <MapPin className="mr-1 inline h-3.5 w-3.5 text-signal" /> Target ZIP code
+                <label htmlFor="onboarding-location" className="mb-1.5 block text-sm font-medium text-ink-soft">
+                  <MapPin className="mr-1 inline h-3.5 w-3.5 text-signal" aria-hidden="true" /> ZIP code, postal code, or city
                 </label>
                 <input
-                  type="text" inputMode="numeric" maxLength={5} value={zipCode}
-                  onChange={(e) => { setZipCode(e.target.value.replace(/\D/g, '')); setZipError('') }}
-                  placeholder="e.g. 90210"
-                  className="w-full rounded-xl border border-sand bg-white px-3 py-2.5 font-mono text-sm text-ink placeholder:text-stone/50 focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20"
+                  id="onboarding-location"
+                  aria-invalid={Boolean(locationError)}
+                  aria-describedby={locationError ? 'onboarding-location-error' : 'onboarding-location-help'}
+                  type="text" maxLength={80} value={location}
+                  onChange={(e) => { setLocation(e.target.value); setLocationError('') }}
+                  placeholder="e.g. 90012 or London, UK"
+                  className="min-h-11 w-full rounded-xl border border-sand bg-white px-3 py-2.5 text-base text-ink placeholder:text-stone focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20 sm:text-sm"
                 />
-                {zipError && <p className="mt-1 text-xs text-signal-600">{zipError}</p>}
+                {locationError
+                  ? <p id="onboarding-location-error" role="alert" className="mt-1 text-sm text-signal-600">{locationError}</p>
+                  : <p id="onboarding-location-help" className="mt-1 text-sm text-stone">Include the country for international postal codes.</p>}
               </div>
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-ink-soft">
-                  <Target className="mr-1 inline h-3.5 w-3.5 text-signal" /> Business category
+                <label htmlFor="onboarding-category" className="mb-1.5 block text-sm font-medium text-ink-soft">
+                  <Target className="mr-1 inline h-3.5 w-3.5 text-signal" aria-hidden="true" /> Business category (optional)
                 </label>
                 <select
-                  value={category} onChange={(e) => { setCategory(e.target.value); setCatError('') }}
+                  id="onboarding-category"
+                  value={category} onChange={(e) => setCategory(e.target.value)}
                   className="w-full rounded-xl border border-sand bg-white px-3 py-2.5 text-sm text-ink focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20"
                 >
-                  <option value="">Select a category…</option>
+                  <option value="">All business types</option>
                   {LEAD_CATEGORIES.filter((c) => c !== 'Custom Keyword').map((c) => (<option key={c} value={c}>{c}</option>))}
                 </select>
-                {catError && <p className="mt-1 text-xs text-signal-600">{catError}</p>}
               </div>
             </div>
             <div className="flex items-center justify-between pt-2">
@@ -127,9 +148,10 @@ export function OnboardingModal() {
               <p className="mt-1 text-sm text-stone">Pick your focus. You can always change filters later.</p>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
-              {PRESETS.map((preset) => (
+              {SEARCH_PRESETS.map((preset) => (
                 <button
                   key={preset.id} onClick={() => setSelectedPreset(preset.id)}
+                  type="button" aria-pressed={selectedPreset === preset.id}
                   className={`relative rounded-2xl border-2 p-3.5 text-left transition-all ${selectedPreset === preset.id ? 'border-signal bg-signal-50' : 'border-sand bg-white hover:border-stone/40'}`}
                 >
                   {selectedPreset === preset.id && (<CheckCircle className="absolute right-2.5 top-2.5 h-4 w-4 text-signal" />)}
@@ -161,10 +183,10 @@ export function OnboardingModal() {
               <p className="mt-1 text-sm text-stone">Here&apos;s what we&apos;ll search for:</p>
             </div>
             <div className="space-y-2 rounded-2xl border border-sand bg-paper-2 p-4 text-left">
-              {[['Category', category], ['ZIP code', zipCode], ['Radius', '25 miles'], ['Focus', PRESETS.find((p) => p.id === selectedPreset)?.label]].map(([k, v]) => (
-                <div key={k as string} className="flex items-center justify-between text-sm">
+              {[['Category', category || 'All business types'], ['Location', query], ['Search area', isUSZip ? (isOverturePilotUi() ? 'ZIP code only' : '25 miles') : (isOverturePilotUi() ? '2 km' : '10 km')], ['Focus', SEARCH_PRESETS.find((p) => p.id === selectedPreset)?.label]].map(([k, v]) => (
+                <div key={k as string} className="flex items-start justify-between gap-3 text-sm">
                   <span className="text-stone">{k}</span>
-                  <span className="font-semibold text-ink">{v}</span>
+                  <span className="min-w-0 break-words text-right font-semibold text-ink">{v}</span>
                 </div>
               ))}
             </div>

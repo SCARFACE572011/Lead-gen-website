@@ -5,6 +5,7 @@ import type { DigitalHealthDetails } from '@/types/lead'
 import { enrichHealthLimiter, checkRateLimit } from '@/lib/ratelimit'
 import { requireActiveUser } from '@/lib/requireActiveUser'
 import { safeProbe } from '@/lib/safeFetch'
+import { buildWebsiteCheckEvidence, hasMobileViewportTag } from '@/lib/leadOpportunity'
 import {
   featureQuotaExceededResponse,
   featureUsageUnavailableResponse,
@@ -73,7 +74,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  const website = (body.website ?? '').trim()
+  const website = typeof body?.website === 'string' ? body.website.trim() : ''
   if (!website) {
     return NextResponse.json({ error: 'website is required' }, { status: 400 })
   }
@@ -98,6 +99,8 @@ export async function POST(request: Request) {
   )
   let html = ''
   let fetchMs = 0
+  let finalUrl = url
+  let opportunityEvidence
   const usageGate: { reserved: boolean; response: Response | null } = {
     reserved: false,
     response: null,
@@ -130,6 +133,8 @@ export async function POST(request: Request) {
     }
     html = res.body
     fetchMs = res.elapsedMs
+    finalUrl = res.finalUrl
+    opportunityEvidence = buildWebsiteCheckEvidence(website, res, new Date().toISOString())
   } catch {
     if (usageGate.response) return usageGate.response
     // Refused by the SSRF guard, DNS failure, timeout or transport error. The
@@ -140,10 +145,8 @@ export async function POST(request: Request) {
 
   const details: DigitalHealthDetails = {
     hasWebsite: true,
-    hasHttps: url.startsWith('https://'),
-    mobileResponsive:
-      html.includes('<meta name="viewport"') ||
-      html.includes("<meta name='viewport'"),
+    hasHttps: finalUrl.startsWith('https://'),
+    mobileResponsive: hasMobileViewportTag(html),
     hasAnalytics:
       html.includes('gtag.js') ||
       html.includes('analytics.js') ||
@@ -166,5 +169,5 @@ export async function POST(request: Request) {
     fastLoad: fetchMs < 3000,
   }
 
-  return NextResponse.json({ score: computeScore(details), details })
+  return NextResponse.json({ score: computeScore(details), details, opportunityEvidence })
 }

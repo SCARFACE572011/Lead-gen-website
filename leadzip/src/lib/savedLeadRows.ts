@@ -1,4 +1,5 @@
 import type { Lead, LeadStatus, PipelineStage } from '@/types/lead'
+import { isOvertureLeadId, OVERTURE_LICENSES, OVERTURE_SOURCE } from '@/lib/providers/overturePilotCoverage'
 
 type SavedLeadRow = Record<string, unknown>
 
@@ -41,9 +42,11 @@ export function mapSavedLeadRow(row: SavedLeadRow): Lead {
   const rawStatus = text(row.status) as LeadStatus
   const rawPipelineStage = text(row.pipeline_stage) as PipelineStage
   const rawConfidence = text(row.email_confidence)
+  const id = text(row.id)
+  const website = text(row.website)
 
   return {
-    id: text(row.id),
+    id,
     businessName: text(row.business_name),
     category: text(row.category),
     address: text(row.address),
@@ -51,7 +54,12 @@ export function mapSavedLeadRow(row: SavedLeadRow): Lead {
     state: text(row.state),
     zipCode: text(row.zip_code),
     phone: text(row.phone),
-    website: text(row.website),
+    website,
+    ...(isOvertureLeadId(id) ? {
+      listingSource: OVERTURE_SOURCE,
+      sourceLicenses: OVERTURE_LICENSES,
+      websiteStatus: website ? 'listed' : 'unknown',
+    } : {}),
     rating: nullableNumber(row.rating),
     reviewCount: nullableNumber(row.review_count),
     latitude: nullableNumber(row.latitude),

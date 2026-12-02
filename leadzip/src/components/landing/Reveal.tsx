@@ -2,17 +2,15 @@
 
 import { motion, useReducedMotion } from 'motion/react'
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 
 /**
  * Scroll-triggered reveal with spring physics (natural, weighted entrance —
  * not a linear fade). Content is always in the DOM for SEO; motion only
  * affects opacity/transform.
  *
- * Framer Motion drives this spring itself (not a CSS `transition`), so the
- * blanket `prefers-reduced-motion` rule in globals.css cannot touch it —
- * that rule only mutes native CSS transitions/animations. useReducedMotion()
- * is the actual off switch, the same one HeroMap, ChatWidget, and PromoPopup
- * already use.
+ * Keep the initial markup identical when the browser prefers reduced motion.
+ * CSS shows the content immediately, and Motion disables the spring.
  */
 export function Reveal({
   children,
@@ -28,8 +26,8 @@ export function Reveal({
   const reduceMotion = useReducedMotion()
   return (
     <motion.div
-      className={className}
-      initial={reduceMotion ? false : { opacity: 0, y }}
+      className={cn('motion-reduce:opacity-100! motion-reduce:transform-none!', className)}
+      initial={{ opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-70px' }}
       transition={

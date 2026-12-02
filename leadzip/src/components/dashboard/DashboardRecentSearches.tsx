@@ -20,6 +20,7 @@ export function DashboardRecentSearches({ searches }: DashboardRecentSearchesPro
       zip: s.zipCode,
       category: s.category,
       radius: String(s.radius),
+      ...(s.exactZip ? { exactZip: 'true' } : {}),
       ...(s.countryCode ? { country: s.countryCode } : {}),
       ...(s.radiusKm != null ? { radiusKm: String(s.radiusKm) } : {}),
       ...(s.keyword ? { keyword: s.keyword } : {}),

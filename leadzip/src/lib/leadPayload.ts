@@ -1,4 +1,5 @@
 import type { Lead, LeadStatus } from '@/types/lead'
+import { normalizeWebsiteCheckEvidence } from '@/lib/leadOpportunity'
 
 export type LeadPayloadIssueReason =
   | 'invalid'
@@ -77,6 +78,8 @@ export function normalizeLeadPayload(value: unknown): Lead | null {
     rawConfidence === 'verified' || rawConfidence === 'likely' || rawConfidence === 'guessed'
       ? rawConfidence
       : undefined
+  const website = stringValue(source.website, 2_048)
+  const opportunityEvidence = normalizeWebsiteCheckEvidence(source.opportunityEvidence, website)
 
   return {
     id,
@@ -88,7 +91,7 @@ export function normalizeLeadPayload(value: unknown): Lead | null {
     zipCode: stringValue(source.zipCode, 40),
     countryCode: optionalString(source.countryCode, 2)?.toUpperCase(),
     phone: stringValue(source.phone, 100),
-    website: stringValue(source.website, 2_048),
+    website,
     rating: nullableNumber(source.rating, 0, 5),
     reviewCount: nullableInteger(source.reviewCount, 0, 10_000_000),
     latitude: nullableNumber(source.latitude, -90, 90),
@@ -108,6 +111,7 @@ export function normalizeLeadPayload(value: unknown): Lead | null {
     email: optionalString(source.email, 320),
     emailConfidence,
     digitalHealthScore: nullableInteger(source.digitalHealthScore, 0, 100) ?? undefined,
+    ...(opportunityEvidence ? { opportunityEvidence } : {}),
   }
 }
 

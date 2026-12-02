@@ -16,6 +16,13 @@ export interface Lead {
   countryCode?: string
   phone: string
   website: string
+  /** An open directory may omit a website even when the business has one. */
+  websiteStatus?: 'listed' | 'unknown'
+  /** Provenance for open business listing fields. */
+  listingSource?: 'overture_places'
+  sourceRelease?: string
+  sourceDatasets?: { dataset: string; license: string }[]
+  sourceLicenses?: Record<string, string>
   rating: number | null
   reviewCount: number | null
   latitude: number | null
@@ -37,6 +44,7 @@ export interface Lead {
   emailConfidence?: 'verified' | 'likely' | 'guessed'
   digitalHealthScore?: number
   digitalHealthDetails?: DigitalHealthDetails
+  opportunityEvidence?: import('@/lib/leadOpportunity').WebsiteCheckEvidence
   openNow?: boolean
   businessHours?: string[]
   priceLevel?: number | null
@@ -93,8 +101,14 @@ export interface SearchParams {
   minReviews?: number
   hasWebsite?: boolean
   noWebsite?: boolean
+  websiteUnlisted?: boolean
   hasPhone?: boolean
   excludeSaved?: boolean
+  /** Match postal codes instead of a circle around the ZIP, for covered US ZIPs. */
+  exactZip?: boolean
+  offset?: number
+  pageSize?: number
+  searchToken?: string
   /** Server-internal: pre-resolved geocode attached by the search API route so
    *  providers don't geocode twice. NEVER trusted from the client — the route
    *  overwrites it before use (a spoofed value could poison the shared cache). */
@@ -104,9 +118,18 @@ export interface SearchParams {
 export interface SearchResult {
   leads: Lead[]
   total: number
+  nextOffset?: number
+  searchToken?: string
+  /** Other local businesses offered when the requested criteria returned no matches. */
+  alternatives?: { leads: Lead[]; total: number }
+  fetchedAt?: string
+  stale?: boolean
   searchId?: string
   center?: { lat: number; lon: number }
   source?: string
+  /** Geographic coverage of an opt-in pilot lookup. */
+  coverage?: 'covered' | 'limited' | 'outside'
+  coverageNote?: string
   /** Normalized human name of the searched location, e.g. "Berlin, Germany". */
   locationLabel?: string
   /** True when at least one data provider ERRORED while serving this search.
@@ -128,6 +151,7 @@ export interface SearchHistory {
   zipCode: string
   /** Always integer MILES, as stored. Worldwide rows are shown in km instead. */
   radius: number
+  exactZip?: boolean
   category: string
   keyword: string
   resultCount: number

@@ -5,6 +5,7 @@ import { Loader2, Lightbulb } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Lead } from '@/types/lead'
 import type { CompetitorComparison } from '@/lib/competitorAnalysis'
+import { OVERTURE_ATTRIBUTION_URL, OVERTURE_LICENSE_TEXT_PATH } from '@/lib/providers/overturePilotCoverage'
 
 /**
  * Lazy-loaded competitor comparison for a lead. Mounted only when the user
@@ -96,12 +97,15 @@ export function CompetitorsPanel({ lead }: { lead: Lead }) {
   if (!data || data.competitors.length === 0) {
     return (
       <p className="rounded-lg bg-paper-2 p-3 text-xs text-stone">
-        No same-category competitors found nearby. This business may own its local market.
+        {data?.source === 'overture_places'
+          ? 'No same-category competitors found within the pilot area.'
+          : 'No same-category competitors found nearby.'}
       </p>
     )
   }
 
   const leadHasWebsite = Boolean(lead.website && lead.website.trim())
+  const pilot = data.source === 'overture_places'
 
   return (
     <div className="rounded-lg border border-sand bg-paper-2 p-2.5">
@@ -129,15 +133,15 @@ export function CompetitorsPanel({ lead }: { lead: Lead }) {
                 {lead.rating != null ? lead.rating.toFixed(1) : '–'}
               </td>
               <td className="px-1.5 py-1.5 text-right font-mono tabular-nums text-ink-soft">
-                {lead.reviewCount ?? 0}
+                {lead.reviewCount ?? '–'}
               </td>
               <td
                 className={cn(
                   'px-1.5 py-1.5 text-center font-bold',
-                  leadHasWebsite ? 'text-green-600' : 'text-red-500'
+                  leadHasWebsite ? 'text-green-600' : pilot ? 'text-stone' : 'text-red-500'
                 )}
               >
-                {leadHasWebsite ? '✓' : '✗'}
+                {leadHasWebsite ? '✓' : pilot ? 'Unlisted' : '✗'}
               </td>
               <td className="px-1.5 py-1.5 text-right font-mono tabular-nums text-stone">0.0</td>
             </tr>
@@ -150,15 +154,15 @@ export function CompetitorsPanel({ lead }: { lead: Lead }) {
                   {c.rating != null ? c.rating.toFixed(1) : '–'}
                 </td>
                 <td className="px-1.5 py-1.5 text-right font-mono tabular-nums text-ink-soft">
-                  {c.reviewCount ?? 0}
+                  {c.reviewCount ?? '–'}
                 </td>
                 <td
                   className={cn(
                     'px-1.5 py-1.5 text-center font-bold',
-                    c.hasWebsite ? 'text-green-600' : 'text-red-500'
+                    c.hasWebsite ? 'text-green-600' : c.websiteStatus === 'unknown' ? 'text-stone' : 'text-red-500'
                   )}
                 >
-                  {c.hasWebsite ? '✓' : '✗'}
+                  {c.hasWebsite ? '✓' : c.websiteStatus === 'unknown' ? 'Unlisted' : '✗'}
                 </td>
                 <td className="px-1.5 py-1.5 text-right font-mono tabular-nums text-stone">
                   {c.distanceMiles != null ? c.distanceMiles.toFixed(1) : '–'}
@@ -178,6 +182,12 @@ export function CompetitorsPanel({ lead }: { lead: Lead }) {
             </li>
           ))}
         </ul>
+      )}
+      {pilot && (
+        <p className="mt-2 px-1 text-xs text-stone">
+          <a className="underline underline-offset-2" href={OVERTURE_ATTRIBUTION_URL}>Overture Maps Places</a>{' · '}
+          <a className="underline underline-offset-2" href={OVERTURE_LICENSE_TEXT_PATH}>Data license</a>
+        </p>
       )}
     </div>
   )

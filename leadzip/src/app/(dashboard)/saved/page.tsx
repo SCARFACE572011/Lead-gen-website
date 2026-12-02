@@ -26,32 +26,16 @@ import { toast } from 'sonner'
 import { Lead, LeadStatus, PipelineStage, PIPELINE_STAGES, STATUS_LABELS, STATUS_COLORS } from '@/types/lead'
 import { exportAllSavedLeadsCsv, exportReturnedLeadsCsv, LeadBulkActionError } from '@/lib/leadBulkActions'
 import { cn } from '@/lib/utils'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
+import { fetchSavedLeadsPage, readDemoSavedLeads, writeDemoSavedLeads } from '@/lib/savedLeadClient'
 import PipelineBoard from '@/components/leads/PipelineBoard'
 import ProposalModal from '@/components/leads/ProposalModal'
 
-const STORAGE_KEY = 'leadzip_saved_leads'
 const VIEW_KEY = 'leadzip_saved_view'
 // Device-local stage moves, kept only while the pipeline migration is pending.
 // Shape: { [leadId]: PipelineStage }
 const STAGE_KEY = 'leadzip_pipeline_stages'
-const SAVED_PAGE_SIZE = 200
-const isSupabaseConfigured =
-  process.env.NEXT_PUBLIC_SUPABASE_URL !== 'https://placeholder.supabase.co'
-
-interface SavedLeadsResponse {
-  leads?: Lead[]
-  error?: string
-  pipelineMigrationNeeded?: boolean
-  pagination?: {
-    page: number
-    pageSize: number
-    offset: number
-    nextOffset: number
-    total: number
-    hasMore: boolean
-  }
-}
+const useServerSavedLeads = isSupabaseConfigured()
 
 async function currentUserId(): Promise<string> {
   const { data: { user } } = await createClient().auth.getUser()
@@ -84,9 +68,9 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 
 // Null-safe read of the pending-migration stage map: missing, empty, corrupt or
 // hand-edited values all collapse to an empty map instead of throwing.
-function readStageOverrides(): Record<string, PipelineStage> {
+function readStageOverrides(accountId: string): Record<string, PipelineStage> {
   try {
-    const raw = localStorage.getItem(STAGE_KEY)
+    const raw = localStorage.getItem(`${STAGE_KEY}:${accountId}`)
     if (!raw) return {}
     const parsed: unknown = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
@@ -103,13 +87,14 @@ function readStageOverrides(): Record<string, PipelineStage> {
 }
 
 // Writes the whole map, dropping the key entirely once nothing is left to replay.
-function writeStageOverrides(map: Record<string, PipelineStage>) {
+function writeStageOverrides(accountId: string, map: Record<string, PipelineStage>) {
+  const key = `${STAGE_KEY}:${accountId}`
   try {
     if (Object.keys(map).length === 0) {
-      localStorage.removeItem(STAGE_KEY)
+      localStorage.removeItem(key)
       return
     }
-    localStorage.setItem(STAGE_KEY, JSON.stringify(map))
+    localStorage.setItem(key, JSON.stringify(map))
   } catch { /* non-fatal */ }
 }
 
@@ -123,10 +108,10 @@ function exportErrorMessage(error: unknown): string {
   return 'Export did not finish. Please check your connection and try again.'
 }
 
-function writeStageOverride(id: string, stage: PipelineStage) {
-  const map = readStageOverrides()
+function writeStageOverride(accountId: string, id: string, stage: PipelineStage) {
+  const map = readStageOverrides(accountId)
   map[id] = stage
-  writeStageOverrides(map)
+  writeStageOverrides(accountId, map)
 }
 
 function ScoreBadge({ score }: { score: number }) {
@@ -228,6 +213,7 @@ function LeadRow({
       <td className="pl-4 pr-2 py-3">
         <input
           type="checkbox"
+          aria-label={`Select ${lead.businessName}`}
           checked={selected}
           onChange={(e) => onSelect(lead.id, e.target.checked)}
           className="w-4 h-4 rounded border-sand text-signal accent-signal"
@@ -249,7 +235,7 @@ function LeadRow({
             {lead.phone}
           </a>
         ) : (
-          <span className="text-xs text-stone/50">—</span>
+          <span className="text-xs text-stone">—</span>
         )}
       </td>
       <td className="px-3 py-3">
@@ -264,7 +250,7 @@ function LeadRow({
             <span className="truncate">{lead.website.replace(/^https?:\/\//, '')}</span>
           </a>
         ) : (
-          <span className="text-xs text-stone/50">No website</span>
+          <span className="text-xs text-stone">No website</span>
         )}
       </td>
       <td className="px-3 py-3">
@@ -277,7 +263,7 @@ function LeadRow({
             {lead.rating}
           </span>
         ) : (
-          <span className="text-xs text-stone/50">—</span>
+          <span className="text-xs text-stone">—</span>
         )}
       </td>
       <td className="px-3 py-3">
@@ -290,6 +276,7 @@ function LeadRow({
         {editingNotes ? (
           <div className="flex flex-col gap-1">
             <textarea
+              aria-label={`Notes for ${lead.businessName}`}
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
               className="w-full text-xs border border-signal rounded-lg px-2 py-1.5 resize-none bg-card focus:outline-none focus:ring-2 focus:ring-signal/20"
@@ -317,7 +304,7 @@ function LeadRow({
             className="group flex items-start gap-1 w-full text-left"
           >
             <span className="text-xs text-ink-soft leading-relaxed flex-1 min-h-[1.5rem]">
-              {lead.notes || <span className="text-stone/50 italic">Add note…</span>}
+              {lead.notes || <span className="text-stone italic">Add note…</span>}
             </span>
             <Pencil className="w-3 h-3 text-stone/50 group-hover:text-signal shrink-0 mt-0.5 transition-colors" />
           </button>
@@ -365,6 +352,7 @@ export default function SavedLeadsPage() {
   const [loadError, setLoadError] = useState(false)
   const [totalLeads, setTotalLeads] = useState(0)
   const [hasMore, setHasMore] = useState(false)
+  const accountIdRef = useRef<string | null>(null)
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false)
   const [view, setView] = useState<SavedView>('list')
   const [proposalLead, setProposalLead] = useState<Lead | null>(null)
@@ -375,10 +363,12 @@ export default function SavedLeadsPage() {
   const [pushResult, setPushResult] = useState<{ succeeded: number; failed: number; errors: string[] } | null>(null)
 
   useEffect(() => {
-    if (isSupabaseConfigured) {
+    if (useServerSavedLeads) {
       fetch('/api/integrations')
         .then(r => r.json())
-        .then(d => setConnectedCrms((d.integrations ?? []).map((i: { crm_type: CrmType }) => i.crm_type)))
+        .then(d => setConnectedCrms((d.integrations ?? [])
+          .filter((i: { requiresReconnect?: boolean }) => !i.requiresReconnect)
+          .map((i: { crm_type: CrmType }) => i.crm_type)))
         .catch(() => {})
     }
   }, [])
@@ -388,11 +378,11 @@ export default function SavedLeadsPage() {
   // One-time catch-up after the migration finally runs: push the stage moves
   // this device kept while the column was missing, then drop the map so it can
   // never replay. Never blocks the board and never throws.
-  const flushStageOverrides = useCallback(async (loaded: Lead[]) => {
+  const flushStageOverrides = useCallback(async (accountId: string, loaded: Lead[]) => {
     if (stageFlushRunning.current) return
     stageFlushRunning.current = true
     try {
-      const overrides = readStageOverrides()
+      const overrides = readStageOverrides(accountId)
       const pending: Record<string, PipelineStage> = {}
 
       for (const [id, stage] of Object.entries(overrides)) {
@@ -408,6 +398,7 @@ export default function SavedLeadsPage() {
       const migrated: Record<string, PipelineStage> = {}
       const failed: Record<string, PipelineStage> = {}
 
+      if (Object.keys(pending).length > 0 && await currentUserId() !== accountId) return
       for (const [id, stage] of Object.entries(pending)) {
         try {
           const res = await fetch('/api/leads/pipeline', {
@@ -431,9 +422,9 @@ export default function SavedLeadsPage() {
         Object.entries(overrides).filter(([id]) => !loaded.some((lead) => lead.id === id))
       ) as Record<string, PipelineStage>
       // Keep transient failures plus overrides whose page has not loaded yet.
-      writeStageOverrides({ ...unloaded, ...failed })
+      writeStageOverrides(accountId, { ...unloaded, ...failed })
 
-      if (Object.keys(migrated).length > 0) {
+      if (accountIdRef.current === accountId && Object.keys(migrated).length > 0) {
         setLeads((prev) =>
           prev.map((l) => (migrated[l.id] ? { ...l, pipelineStage: migrated[l.id] } : l))
         )
@@ -453,79 +444,53 @@ export default function SavedLeadsPage() {
       setLoadError(false)
     }
     try {
-      if (isSupabaseConfigured) {
-        const response = await fetch(`/api/leads/saved?offset=${offset}&pageSize=${SAVED_PAGE_SIZE}`)
-        const data = (await response.json().catch(() => ({}))) as SavedLeadsResponse
-        if (!response.ok) throw new Error(data.error ?? 'Could not load saved leads')
-
-        const serverLeads = data.leads ?? []
-        if (serverLeads.length > 0 || append) {
-          const migrationNeeded = data.pipelineMigrationNeeded === true
-          setPipelineMigrationNeeded(migrationNeeded)
-          const stageOverrides = migrationNeeded ? readStageOverrides() : {}
-          const mapped = serverLeads.map((lead) => ({
-            ...lead,
-            pipelineStage: migrationNeeded
-              ? stageOverrides[lead.id] ?? 'new'
-              : lead.pipelineStage ?? 'new',
-          }))
-
-          setLeads((previous) => {
-            const combined = append
-              ? [...previous, ...mapped.filter((lead) => !previous.some((item) => item.id === lead.id))]
-              : mapped
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(combined.slice(0, SAVED_PAGE_SIZE)))
-            } catch { /* the server remains authoritative */ }
-            return combined
-          })
-          setTotalLeads(data.pagination?.total ?? mapped.length)
-          setHasMore(data.pagination?.hasMore === true)
-
-          // Migration has run: catch the server up on anything this device
-          // staged while it was pending. Deliberately not awaited so a slow
-          // or failing flush never holds up the board.
-          if (!migrationNeeded) void flushStageOverrides(mapped)
-          return
-        }
-        // Signed in but no server-side leads yet — fall through to localStorage.
+      if (!useServerSavedLeads) {
+        const localLeads = readDemoSavedLeads()
+        setLeads(localLeads)
+        setTotalLeads(localLeads.length)
+        return
       }
 
-      // Fallback: load from localStorage (Supabase not configured / no user / empty)
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-        try {
-          const localLeads = JSON.parse(raw) as Lead[]
-          setLeads(localLeads)
-          setTotalLeads(localLeads.length)
-        } catch {
-          setLeads([])
-          setTotalLeads(0)
-        }
-      } else {
+      const data = await fetchSavedLeadsPage(offset)
+      if (append && accountIdRef.current !== data.accountId) {
+        accountIdRef.current = null
         setLeads([])
+        setSelectedIds(new Set())
         setTotalLeads(0)
+        setHasMore(false)
+        setLoadError(true)
+        return
       }
-      setHasMore(false)
+
+      accountIdRef.current = data.accountId
+      if (!append) setSelectedIds(new Set())
+      const migrationNeeded = data.pipelineMigrationNeeded
+      setPipelineMigrationNeeded(migrationNeeded)
+      const stageOverrides = migrationNeeded ? readStageOverrides(data.accountId) : {}
+      const mapped = data.leads.map((lead) => ({
+        ...lead,
+        pipelineStage: migrationNeeded
+          ? stageOverrides[lead.id] ?? 'new'
+          : lead.pipelineStage ?? 'new',
+      }))
+
+      setLeads((previous) => append
+        ? [...previous, ...mapped.filter((lead) => !previous.some((item) => item.id === lead.id))]
+        : mapped)
+      setTotalLeads(data.pagination.total)
+      setHasMore(data.pagination.hasMore)
+
+      if (!migrationNeeded) void flushStageOverrides(data.accountId, mapped)
     } catch {
       if (append) {
         toast.error('Could not load more leads. Please retry.')
         return
       }
-      // Genuine failure — try localStorage before surfacing an error so a
-      // transient network blip doesn't hide an existing pipeline
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-        try {
-          const localLeads = JSON.parse(raw) as Lead[]
-          setLeads(localLeads)
-          setTotalLeads(localLeads.length)
-          setHasMore(false)
-          return
-        } catch {
-          // corrupt cache — fall through to the error state
-        }
-      }
+      accountIdRef.current = null
+      setLeads([])
+      setSelectedIds(new Set())
+      setTotalLeads(0)
+      setHasMore(false)
       setLoadError(true)
     } finally {
       if (append) setLoadingMore(false)
@@ -551,9 +516,7 @@ export default function SavedLeadsPage() {
   }
 
   const saveToStorage = useCallback((updated: Lead[]) => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated.slice(0, SAVED_PAGE_SIZE)))
-    } catch { /* the server remains authoritative */ }
+    if (!useServerSavedLeads) writeDemoSavedLeads(updated)
     setLeads(updated)
   }, [])
 
@@ -562,7 +525,7 @@ export default function SavedLeadsPage() {
     const updated = leads.map((l) => (l.id === id ? { ...l, status } : l))
     saveToStorage(updated)
 
-    if (isSupabaseConfigured) {
+    if (useServerSavedLeads) {
       try {
         const supabase = createClient()
         const userId = await currentUserId()
@@ -586,7 +549,7 @@ export default function SavedLeadsPage() {
     const updated = leads.map((l) => (l.id === id ? { ...l, notes } : l))
     saveToStorage(updated)
 
-    if (isSupabaseConfigured) {
+    if (useServerSavedLeads) {
       try {
         const supabase = createClient()
         const userId = await currentUserId()
@@ -614,7 +577,7 @@ export default function SavedLeadsPage() {
     )
     saveToStorage(updated)
 
-    if (!isSupabaseConfigured) return
+    if (!useServerSavedLeads) return
     try {
       const res = await fetch('/api/leads/pipeline', {
         method: 'PATCH',
@@ -623,10 +586,11 @@ export default function SavedLeadsPage() {
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        if (data?.migrationRequired) {
+        const accountId = accountIdRef.current
+        if (data?.migrationRequired && accountId) {
           // Column not migrated yet: keep the move on this device so it survives
           // a reload, and surface the banner.
-          writeStageOverride(id, stage)
+          writeStageOverride(accountId, id, stage)
           setPipelineMigrationNeeded(true)
           return
         }
@@ -640,15 +604,13 @@ export default function SavedLeadsPage() {
 
   const restoreLead = useCallback(async (lead: Lead) => {
     const writeLocal = (next: Lead[]) => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next.slice(0, SAVED_PAGE_SIZE)))
-      } catch { /* the server remains authoritative */ }
+      if (!useServerSavedLeads) writeDemoSavedLeads(next)
       return next
     }
 
     setLeads((prev) => writeLocal([lead, ...prev.filter((l) => l.id !== lead.id)]))
 
-    if (!isSupabaseConfigured) {
+    if (!useServerSavedLeads) {
       setTotalLeads((previous) => previous + 1)
       return
     }
@@ -682,7 +644,7 @@ export default function SavedLeadsPage() {
     saveToStorage(leads.filter((l) => l.id !== id))
     setSelectedIds((prev) => { const s = new Set(prev); s.delete(id); return s })
 
-    if (isSupabaseConfigured) {
+    if (useServerSavedLeads) {
       try {
         const supabase = createClient()
         const userId = await currentUserId()
@@ -716,7 +678,7 @@ export default function SavedLeadsPage() {
     setSelectedIds(new Set())
     setConfirmingBulkDelete(false)
 
-    if (isSupabaseConfigured) {
+    if (useServerSavedLeads) {
       try {
         const supabase = createClient()
         const userId = await currentUserId()
@@ -750,6 +712,7 @@ export default function SavedLeadsPage() {
       address: l.address,
       city: l.city,
       state: l.state,
+      zipCode: l.zipCode,
       category: l.category,
     }))
     try {
@@ -792,7 +755,7 @@ export default function SavedLeadsPage() {
     if (totalLeads === 0) return
     try {
       const options = { filename: `leadzipp-saved-${Date.now()}` }
-      const result = isSupabaseConfigured
+      const result = useServerSavedLeads
         ? await exportAllSavedLeadsCsv(options)
         : await exportReturnedLeadsCsv(leads, options)
       toast.success(`Exported ${result.exportedCount} lead${result.exportedCount !== 1 ? 's' : ''}`)
@@ -901,7 +864,7 @@ export default function SavedLeadsPage() {
                           <span className="font-mono">{pushResult.succeeded}</span> pushed{pushResult.failed > 0 ? `, ${pushResult.failed} failed` : ''}
                         </div>
                         {pushResult.errors.slice(0, 3).map((e, i) => (
-                          <p key={i} className="text-xs text-red-600 truncate">{e}</p>
+                          <p key={i} className="max-w-xs break-words text-xs text-red-600">{e}</p>
                         ))}
                         <button onClick={() => { setCrmModal(false); setPushResult(null) }} className="text-xs text-stone hover:text-ink mt-1">Close</button>
                       </div>
@@ -990,6 +953,7 @@ export default function SavedLeadsPage() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone" />
             <input
               type="text"
+              aria-label="Search saved leads"
               placeholder="Search leads…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -997,6 +961,7 @@ export default function SavedLeadsPage() {
             />
           </div>
           <select
+            aria-label="Filter saved leads by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
             className="text-sm border border-sand rounded-full px-3 py-2 focus:outline-none focus:ring-2 focus:ring-signal/20 focus:border-signal bg-card text-ink-soft"
@@ -1008,6 +973,7 @@ export default function SavedLeadsPage() {
           <div className="flex items-center gap-2">
             <SortAsc className="w-4 h-4 text-stone" />
             <select
+              aria-label="Sort saved leads"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
               className="text-sm border border-sand rounded-full px-3 py-2 focus:outline-none focus:ring-2 focus:ring-signal/20 focus:border-signal bg-card text-ink-soft"
@@ -1044,7 +1010,7 @@ export default function SavedLeadsPage() {
               <div className="w-16 h-16 rounded-2xl bg-signal-50 flex items-center justify-center mb-4">
                 <AlertCircle className="w-8 h-8 text-signal" />
               </div>
-              <h3 className="font-display text-lg font-bold text-ink mb-1">Couldn&apos;t load your leads</h3>
+              <h2 className="font-display text-lg font-bold text-ink mb-1">Couldn&apos;t load your leads</h2>
               <p className="text-sm text-stone max-w-xs">
                 Something went wrong while loading your pipeline. Check your connection and try again.
               </p>
@@ -1063,9 +1029,9 @@ export default function SavedLeadsPage() {
               <div className="w-16 h-16 rounded-2xl bg-signal-50 flex items-center justify-center mb-4">
                 <BookmarkX className="w-8 h-8 text-signal" />
               </div>
-              <h3 className="font-display text-lg font-bold text-ink mb-1">
+              <h2 className="font-display text-lg font-bold text-ink mb-1">
                 {leads.length === 0 ? 'No saved leads yet' : 'No leads match your filters'}
-              </h3>
+              </h2>
               <p className="text-sm text-stone max-w-xs">
                 {leads.length === 0
                   ? 'Search for leads and save them to build your pipeline.'
@@ -1084,7 +1050,7 @@ export default function SavedLeadsPage() {
           </div>
         ) : view === 'board' ? (
           <div>
-            {pipelineMigrationNeeded && isSupabaseConfigured && (
+            {pipelineMigrationNeeded && useServerSavedLeads && (
               <div className="mb-4 flex items-start gap-2.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl px-4 py-3">
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                 <div className="text-sm">
@@ -1111,6 +1077,7 @@ export default function SavedLeadsPage() {
                     <th className="pl-4 pr-2 py-3 text-left">
                       <input
                         type="checkbox"
+                        aria-label="Select all shown leads"
                         checked={allSelected}
                         onChange={(e) => handleSelectAll(e.target.checked)}
                         className="w-4 h-4 rounded border-sand accent-signal"
@@ -1125,7 +1092,7 @@ export default function SavedLeadsPage() {
                     <th className="px-3 py-3 text-left readout font-semibold text-stone">Status</th>
                     <th className="px-3 py-3 text-left readout font-semibold text-stone">Notes</th>
                     <th className="px-3 py-3 text-left readout font-semibold text-stone">Saved</th>
-                    <th className="px-3 py-3 pr-4"></th>
+                    <th className="px-3 py-3 pr-4"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>

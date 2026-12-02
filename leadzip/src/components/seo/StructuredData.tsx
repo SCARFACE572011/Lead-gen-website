@@ -19,7 +19,7 @@ const organizationSchema = {
     height: 180,
   },
   description:
-    "LeadZipp finds local business leads by ZIP code from live Google Places and Yelp data, then scores, enriches, and exports them.",
+    "LeadZipp helps you find local business leads by ZIP code, build prospect lists, and export available business details.",
 };
 
 const websiteSchema = {

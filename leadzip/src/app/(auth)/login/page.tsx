@@ -7,22 +7,9 @@ import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { safeAuthRedirect } from "@/lib/authRedirect";
 import { friendlyAuthError } from "../authErrors";
-
-// Only allow same-origin relative paths (single leading '/'); anything else
-// (absolute URLs, protocol-relative '//', '/\' tricks) falls back to /dashboard.
-function safeRedirect(target: string | null): string {
-  if (!target || !target.startsWith("/") || target.startsWith("//") || target.startsWith("/\\")) {
-    return "/dashboard";
-  }
-  try {
-    const resolved = new URL(target, window.location.origin);
-    if (resolved.origin !== window.location.origin) return "/dashboard";
-    return resolved.pathname + resolved.search + resolved.hash;
-  } catch {
-    return "/dashboard";
-  }
-}
+import { AuthFlowLink } from "../AuthFlowLink";
 
 function DeactivatedNotice() {
   const searchParams = useSearchParams()
@@ -95,7 +82,7 @@ export default function LoginPage() {
     }
 
     const params = new URLSearchParams(window.location.search);
-    const redirectTo = safeRedirect(params.get("redirectTo"));
+    const redirectTo = safeAuthRedirect(params.get("redirectTo")) ?? "/dashboard";
     router.push(redirectTo);
   }
 
@@ -230,12 +217,12 @@ export default function LoginPage() {
       {/* Sign up link */}
       <p className="text-center text-sm text-ink-soft">
         Don&apos;t have an account?{" "}
-        <Link
+        <AuthFlowLink
           href="/signup"
           className="font-semibold text-signal hover:text-signal-600 transition-colors"
         >
           Create an account
-        </Link>
+        </AuthFlowLink>
       </p>
 
       {/* Compliance */}

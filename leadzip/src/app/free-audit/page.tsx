@@ -6,6 +6,7 @@ import { SiteFooter, SiteHeader } from '@/components/marketing/MarketingChrome'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
 import { SITE_URL } from '@/components/seo/site'
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
 const TITLE = 'Free Local Business Website Audit'
 const DESCRIPTION =
@@ -73,6 +74,7 @@ const PILLARS = [
 ]
 
 export default function FreeAuditPage() {
+  const pilot = isOverturePilot()
   return (
     <div className="grain relative min-h-screen bg-paper text-ink">
       <SiteHeader />
@@ -82,7 +84,7 @@ export default function FreeAuditPage() {
           { name: 'Free website audit', url: URL },
         ]}
       />
-      <FaqSchema items={FAQS} />
+      {!pilot && <FaqSchema items={FAQS} />}
 
       <main id="main-content">
         {/* HERO */}
@@ -92,12 +94,12 @@ export default function FreeAuditPage() {
               <BadgeCheck className="h-3.5 w-3.5" /> Free tool · no signup
             </span>
             <h1 className="mt-6 max-w-3xl font-display text-[2.4rem] font-extrabold leading-[1.02] tracking-tight sm:text-[3.4rem]">
-              Run a free website audit on any local business.
+              {pilot ? 'Run a free website audit in the pilot areas.' : 'Run a free website audit on any local business.'}
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/75">
-              Enter a business and its city or ZIP code. LeadZipp scores its Google profile,
-              website, and conversion signals out of 100, with every point explained and a live
-              check of the site itself.
+              {pilot
+                ? 'Enter the exact business name and ZIP code. LeadZipp checks the business’s listed website for security, a working domain, and availability.'
+                : 'Enter a business and its city or ZIP code. LeadZipp scores its Google profile, website, and conversion signals out of 100, with every point explained and a live check of the site itself.'}
             </p>
             <p className="readout mt-6 text-white/60">
               No signup · 3 checks a day · results in seconds
@@ -107,11 +109,11 @@ export default function FreeAuditPage() {
 
         {/* CHECKER */}
         <section className="mx-auto max-w-3xl px-5 py-12 sm:py-14">
-          <FreeAuditChecker />
+          <FreeAuditChecker pilot={pilot} />
         </section>
 
         {/* WHAT IS SCORED */}
-        <section className="border-t border-sand bg-paper-2">
+        {!pilot && <section className="border-t border-sand bg-paper-2">
           <div className="mx-auto max-w-6xl px-5 py-14">
             <h2 className="font-display text-2xl font-bold sm:text-3xl">What the score covers</h2>
             <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-soft">
@@ -139,10 +141,10 @@ export default function FreeAuditPage() {
               </Link>
             </p>
           </div>
-        </section>
+        </section>}
 
         {/* FAQ */}
-        <section className="mx-auto max-w-3xl px-5 py-14">
+        {!pilot && <section className="mx-auto max-w-3xl px-5 py-14">
           <h2 className="font-display text-2xl font-bold sm:text-3xl">Free audit FAQ</h2>
           <div className="mt-6 space-y-4">
             {FAQS.map((faq) => (
@@ -152,7 +154,7 @@ export default function FreeAuditPage() {
               </div>
             ))}
           </div>
-        </section>
+        </section>}
       </main>
 
       <SiteFooter />

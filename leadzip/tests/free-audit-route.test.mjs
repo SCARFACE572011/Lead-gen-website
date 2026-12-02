@@ -12,8 +12,10 @@ const route = await loadTypeScriptModule(modulePath('src/app/api/free-audit/rout
   '@/lib/clientIp': modulePath('src/lib/clientIp.ts'),
   '@/lib/ratelimit': modulePath('tests/helpers/stubs/free-audit-ratelimit.ts'),
   '@/lib/businessLookup': modulePath('tests/helpers/stubs/free-audit-business-lookup.ts'),
+  '@/lib/providers/overturePlacesProvider': modulePath('tests/helpers/stubs/free-audit-business-lookup.ts'),
   '@/lib/auditReport': modulePath('src/lib/auditReport.ts'),
   '@/lib/healthScore': modulePath('src/lib/healthScore.ts'),
+  '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts'),
 })
 
 const IP = '203.0.113.9'
@@ -40,8 +42,8 @@ function installLimiters(overrides = {}) {
   return state
 }
 
-function installLookup(result = SNAPSHOT) {
-  const state = { calls: [], result }
+function installLookup(result = SNAPSHOT, locationError) {
+  const state = { calls: [], result, locationError }
   globalThis.__freeAuditLookupState = state
   return state
 }
@@ -139,4 +141,33 @@ test('input too short is rejected before any limiter or Places work', async () =
   assert.equal(res.status, 400)
   assert.equal(limiters.calls.length, 0)
   assert.equal(lookup.calls.length, 0)
+})
+
+test('pilot checks adjacent ZIPs and distinguishes unsupported coverage from an unavailable catalog', async (t) => {
+  const originalMode = process.env.LEADZIPP_DATA_MODE
+  process.env.LEADZIPP_DATA_MODE = 'overture-pilot'
+  t.after(() => {
+    if (originalMode === undefined) delete process.env.LEADZIPP_DATA_MODE
+    else process.env.LEADZIPP_DATA_MODE = originalMode
+  })
+  t.mock.method(console, 'error', () => {})
+
+  const limiters = installLimiters()
+  const outside = installLookup(SNAPSHOT, 'outside')
+  const noCoverage = await route.POST(post({ ...VALID_BODY, location: '90210' }))
+  assert.equal(noCoverage.status, 422)
+  assert.equal((await noCoverage.json()).coverage, 'outside')
+  assert.deepEqual(outside.calls, [])
+  assert.deepEqual(limiters.calls, [])
+
+  const missingCatalog = installLookup(SNAPSHOT, new Error('Catalog unavailable'))
+  const unavailable = await route.POST(post({ ...VALID_BODY, location: '90026' }))
+  assert.equal(unavailable.status, 503)
+  assert.deepEqual(missingCatalog.calls, [])
+  assert.deepEqual(limiters.calls, [])
+
+  const covered = installLookup({ ...SNAPSHOT, listingSource: 'overture_places' })
+  const adjacent = await route.POST(post({ ...VALID_BODY, location: '90026' }))
+  assert.equal(adjacent.status, 200)
+  assert.deepEqual(covered.calls, [{ businessName: 'Rossi Plumbing', location: '90026' }])
 })

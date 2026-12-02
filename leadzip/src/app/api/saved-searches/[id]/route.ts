@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import type { SavedSearch } from '@/types/saved-search'
+import { readSavedSearchOptions, type SavedSearch } from '@/types/saved-search'
 import { savedSearchesLimiter, checkRateLimit } from '@/lib/ratelimit'
 import { requireActiveUser } from '@/lib/requireActiveUser'
 import { getPlanPolicy } from '@/lib/planPolicy'
@@ -30,6 +30,7 @@ function toSavedSearch(row: Record<string, unknown>): SavedSearch {
     keyword: (row.keyword as string | null) ?? undefined,
     countryCode: ((row.country_code as string | null | undefined) ?? '') || undefined,
     radiusKm: (row.radius_km as number | null | undefined) ?? undefined,
+    searchOptions: readSavedSearchOptions(row.search_options),
     alertEnabled: row.alert_enabled as boolean,
     lastPlaceIds: row.last_place_ids as string[],
     lastRunAt: (row.last_run_at as string | null) ?? undefined,

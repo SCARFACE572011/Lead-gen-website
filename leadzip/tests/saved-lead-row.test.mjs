@@ -3,7 +3,8 @@ import test from 'node:test'
 import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-module.mjs'
 
 const { mapSavedLeadRow } = await loadTypeScriptModule(
-  modulePath('src/lib/savedLeadRows.ts')
+  modulePath('src/lib/savedLeadRows.ts'),
+  { '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts') }
 )
 
 test('saved database rows retain enrichment and pipeline fields across pagination/export', () => {

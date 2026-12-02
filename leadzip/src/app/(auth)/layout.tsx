@@ -10,16 +10,15 @@ export const metadata: Metadata = {
 };
 
 const BRAND_BULLETS = [
-  "Search any ZIP by category and radius",
-  "Every lead scored 0–100 automatically",
-  "Real phones, websites & owner emails",
-  "Export to CSV or straight into your CRM",
+  "Search by ZIP, category, and radius",
+  "Compare businesses using available information",
+  "Find phone numbers and websites when listed",
+  "Save leads and export your shortlist",
 ];
 
-// Live-data readouts (honest capability tiles, not invented vanity numbers)
 const READOUTS = [
-  { value: "Live", label: "Google + Yelp data" },
-  { value: "0–100", label: "Opportunity scoring" },
+  { value: "ZIP", label: "Territory search" },
+  { value: "Map", label: "Local listings" },
   { value: "CSV", label: "+ CRM export" },
 ];
 
@@ -92,9 +91,8 @@ export default function AuthLayout({
             Fill your <span className="text-lime">pipeline.</span>
           </p>
           <p className="mb-8 max-w-sm text-base leading-relaxed text-white/70">
-            LeadZipp turns any ZIP code into a scored list of real local
-            businesses, built from live Google and Yelp data. Spend your time
-            on outreach, not research.
+            Find local businesses in supported areas. Save prospects you want
+            to pitch and take your list into your outreach workflow.
           </p>
 
           <ul className="space-y-3">
@@ -108,7 +106,6 @@ export default function AuthLayout({
             ))}
           </ul>
 
-          {/* Live-data readouts */}
           <div className="mt-10 grid grid-cols-3 gap-4 border-t border-white/10 pt-8">
             {READOUTS.map((r) => (
               <div key={r.label}>

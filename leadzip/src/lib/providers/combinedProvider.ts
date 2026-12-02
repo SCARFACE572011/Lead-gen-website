@@ -53,6 +53,16 @@ const PROVIDERS: ProviderAttempt[] = [
 ]
 
 export async function searchLeadsCombined(params: SearchParams): Promise<SearchResult> {
+  if (process.env.LEADZIPP_DATA_MODE === 'overture-pilot') {
+    try {
+      const { searchLeadsOverture } = await import('./overturePlacesProvider')
+      return await searchLeadsOverture(params)
+    } catch (err) {
+      console.error('[combinedProvider] Overture search unavailable:', err)
+      return { leads: [], total: 0, source: 'overture_places', degraded: true, providerErrors: ['overture_places'] }
+    }
+  }
+
   const providerErrors: string[] = []
   /** Providers that answered normally and simply had nothing for this query. */
   const healthyEmptyProviders: string[] = []

@@ -3,10 +3,6 @@
 import type { Lead } from '@/types/lead'
 import { BULK_SAVE_CLIENT_BATCH_SIZE } from '@/lib/leadEntitlements'
 
-const SAVED_IDS_KEY = 'leadzip_saved'
-const SAVED_LEADS_KEY = 'leadzip_saved_leads'
-const MAX_LOCAL_SAVED_LEAD_DETAILS = 200
-
 export interface BulkSaveIssue {
   index: number
   id?: string
@@ -122,57 +118,6 @@ async function downloadCsvResponse(response: Response, fallbackFilename: string)
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-/** Keep the existing offline/local dashboard cache in sync with confirmed DB saves. */
-export function cacheConfirmedSavedLeads(leads: Lead[], savedIds: Iterable<string>): void {
-  if (typeof window === 'undefined') return
-  const confirmed = new Set(savedIds)
-  if (confirmed.size === 0) return
-
-  try {
-    let storedIds: string[] = []
-    let storedLeads: Lead[] = []
-    try {
-      storedIds = JSON.parse(localStorage.getItem(SAVED_IDS_KEY) ?? '[]') as string[]
-    } catch { /* use empty cache */ }
-    try {
-      storedLeads = JSON.parse(localStorage.getItem(SAVED_LEADS_KEY) ?? '[]') as Lead[]
-    } catch { /* use empty cache */ }
-
-    const idSet = new Set(storedIds.filter((id) => typeof id === 'string'))
-    confirmed.forEach((id) => idSet.add(id))
-
-    const leadMap = new Map(
-      storedLeads
-        .filter((lead) => lead && typeof lead.id === 'string')
-        .map((lead) => [lead.id, lead])
-    )
-    const now = new Date().toISOString()
-    for (const lead of leads) {
-      if (!confirmed.has(lead.id)) continue
-      const previous = leadMap.get(lead.id)
-      leadMap.set(lead.id, {
-        ...lead,
-        // Do not overwrite pipeline work when a result is saved again.
-        status: previous?.status ?? lead.status,
-        notes: previous?.notes ?? lead.notes,
-        pipelineStage: previous?.pipelineStage ?? lead.pipelineStage,
-        stageUpdatedAt: previous?.stageUpdatedAt ?? lead.stageUpdatedAt,
-        savedAt: previous?.savedAt ?? lead.savedAt ?? now,
-      })
-    }
-
-    localStorage.setItem(SAVED_IDS_KEY, JSON.stringify([...idSet]))
-    // The database is authoritative. Keep only a compact offline preview so a
-    // high-volume Agency save cannot exhaust the browser's localStorage quota.
-    localStorage.setItem(
-      SAVED_LEADS_KEY,
-      JSON.stringify([...leadMap.values()].slice(-MAX_LOCAL_SAVED_LEAD_DETAILS))
-    )
-  } catch {
-    // Local cache is a convenience; the server save is authoritative.
-  }
-}
-
 /**
  * Save selected/all already-returned results. Requests are sequential 200-row
  * chunks, so this never starts searches, website probes, or AI/enrichment work.
@@ -252,7 +197,6 @@ export async function saveReturnedLeads(
   aggregate.insertedIds = [...new Set(aggregate.insertedIds)]
   aggregate.alreadySavedIds = [...new Set(aggregate.alreadySavedIds)]
   aggregate.failedIds = [...new Set(aggregate.failedIds)]
-  cacheConfirmedSavedLeads(leads, aggregate.savedIds)
   return aggregate
 }
 

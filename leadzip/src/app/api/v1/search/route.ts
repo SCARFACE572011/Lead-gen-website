@@ -12,9 +12,13 @@ import {
   apiKeyLimiterAgency,
   checkRateLimit,
 } from '@/lib/ratelimit'
-import type { SearchParams, Lead } from '@/types/lead'
+import type { SearchParams, SearchResult, Lead } from '@/types/lead'
 import { buildCacheKey, CACHE_TTL_MS } from '@/lib/leadsCache'
 import { reserveLiveSearch } from '@/lib/searchUsage'
+import { isOverturePilot, overtureCoverageFromSource } from '@/lib/providers/overturePilotCoverage'
+import { createSearchContinuation, hasSearchContinuation } from '@/lib/searchContinuation'
+
+export const maxDuration = 60
 
 // Cache key + TTL come from src/lib/leadsCache.ts, shared with the interactive
 // search route, market-gaps and both crons, so v1 and the app hit the same rows.
@@ -119,28 +123,86 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   }
 
-  if (!body.zipCode || body.zipCode.length < 5) {
+  const pilot = isOverturePilot()
+  const rawZip = typeof body?.zipCode === 'string' ? body.zipCode.trim().slice(0, 160) : ''
+  const rawLocation = pilot && typeof body?.location === 'string' ? body.location.trim().slice(0, 160) : ''
+  const countryCode = pilot && typeof body?.countryCode === 'string' ? body.countryCode.trim().toUpperCase() : ''
+  const usZip = (!countryCode || countryCode === 'US') && /^\d{5}(?:-\d{4})?$/.test(rawZip)
+  if (!body || (!pilot && rawZip.length < 5) || (pilot && !rawLocation && !rawZip)) {
     return NextResponse.json({ error: 'zipCode (5-digit) is required' }, { status: 400 })
   }
-  if (!body.category) {
+  if (body.category != null && typeof body.category !== 'string') {
+    return NextResponse.json({ error: 'category must be a string' }, { status: 400 })
+  }
+  if (!pilot && !body.category) {
     return NextResponse.json({ error: 'category is required' }, { status: 400 })
   }
 
   const params: SearchParams = {
-    zipCode: body.zipCode,
-    radiusMiles: body.radiusMiles ?? 10,
-    category: body.category,
-    keyword: body.keyword,
+    zipCode: pilot ? (usZip && !rawLocation ? rawZip.slice(0, 5) : '') : body.zipCode!,
+    radiusMiles: typeof body.radiusMiles === 'number' && Number.isFinite(body.radiusMiles) && body.radiusMiles > 0
+      ? body.radiusMiles : 10,
+    category: (pilot ? body.category?.trim() : body.category) ?? '',
+    keyword: typeof body.keyword === 'string' ? body.keyword : undefined,
     minRating: body.minRating,
     hasWebsite: body.hasWebsite,
     hasPhone: body.hasPhone,
+    ...(pilot ? {
+      location: rawLocation || (!usZip ? rawZip : undefined),
+      countryCode: countryCode || undefined,
+      radiusKm: typeof body.radiusKm === 'number' && Number.isFinite(body.radiusKm) && body.radiusKm > 0
+        ? body.radiusKm : undefined,
+      minReviews: body.minReviews,
+      noWebsite: body.noWebsite,
+      websiteUnlisted: body.websiteUnlisted,
+      offset: Number.isSafeInteger(body.offset) && body.offset! > 0 ? body.offset : 0,
+      pageSize: body.pageSize,
+      exactZip: usZip && !rawLocation && body.exactZip === true,
+      searchToken: typeof body.searchToken === 'string' ? body.searchToken : undefined,
+    } : {}),
+  }
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const continuationSubject = `api:${validated.userId}:${validated.quotaSubjectUserId}`
+  const continuedSearch = Boolean(pilot && serviceRoleKey && hasSearchContinuation(params, continuationSubject, serviceRoleKey))
+  let catalogResult: SearchResult | undefined
+  if (pilot) {
+    if (params.noWebsite === true || Number(params.minRating) > 0 || Number(params.minReviews) > 0) {
+      return NextResponse.json({
+        error: 'This area’s catalog doesn’t verify missing websites or include reviews.', code: 'unsupported_filters',
+      }, { status: 422, headers: legacyHeaders })
+    }
+    if (params.offset && !continuedSearch) {
+      return NextResponse.json({
+        error: 'This search session expired. Rerun the search to continue.', code: 'search_session_expired',
+      }, { status: 409, headers: legacyHeaders })
+    }
+    try {
+      const { searchLeadsOverture } = await import('@/lib/providers/overturePlacesProvider')
+      // The local catalog has no upstream spend. Resolve it before reserving
+      // allowance so unsupported ZIPs and unreadable releases never cost one.
+      catalogResult = await searchLeadsOverture(params)
+      if (catalogResult.coverage === 'outside') {
+        return NextResponse.json({ error: 'This postal code or city could not be located. Check the country or try a nearby city.', code: 'invalid_location' }, { status: 422, headers: legacyHeaders })
+      }
+      if (catalogResult.degraded && catalogResult.leads.length === 0) {
+        return NextResponse.json(
+          { error: 'Search data is temporarily unavailable. Please try again in a moment.', retryAfter: 30 },
+          { status: 503, headers: { ...legacyHeaders, 'Retry-After': '30' } }
+        )
+      }
+    } catch (error) {
+      console.error('[v1/search] business catalog unavailable', error)
+      return NextResponse.json(
+        { error: 'Search data is temporarily unavailable. Please try again in a moment.', retryAfter: 30 },
+        { status: 503, headers: { ...legacyHeaders, 'Retry-After': '30' } }
+      )
+    }
   }
 
   // ── Shared leads_cache: read-then-write, same pattern as the interactive route ──
   // v1 has no user session, so use the service-role client for both cache read and
   // write (leads_cache is service-role-write under RLS).
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
   const cacheEnabled = !!(
     supabaseUrl && supabaseUrl !== 'https://placeholder.supabase.co' && serviceRoleKey
   )
@@ -156,7 +218,7 @@ export async function POST(request: NextRequest) {
 
   // Cache read — an empty cached pool is treated as a MISS (a transient provider
   // failure shouldn't pin "0 results" for the whole TTL).
-  if (admin) {
+  if (admin && !catalogResult) {
     try {
       const { data: cached } = await admin
         .from('leads_cache')
@@ -177,6 +239,7 @@ export async function POST(request: NextRequest) {
               category: params.category,
               plan: validated.plan,
               fromCache: true,
+              coverage: overtureCoverageFromSource(cached.source),
             },
           },
           { headers: legacyHeaders }
@@ -188,10 +251,10 @@ export async function POST(request: NextRequest) {
   }
 
 
-  // Cache misses reach a paid provider and therefore share the Agency
-  // workspace's 300 monthly live-search allowance. API request quota and live
-  // data quota are deliberately separate: cached API reads cost no search.
-  if (admin) {
+  // A new catalog search or a legacy cache miss uses the workspace's live
+  // search allowance. The daily API request limit also applies to cached
+  // requests and catalog continuations.
+  if (admin && !continuedSearch) {
     // Pass the actor, not the pooled owner. The RPC resolves the shared billing
     // subject itself while preserving that an admin-owner's teammate is a normal
     // Agency seat (only the actual platform admin is exempt).
@@ -229,11 +292,35 @@ export async function POST(request: NextRequest) {
         reservation.status === 'error' ? reservation.message : ''
       )
     }
-  } else {
+  } else if (!admin) {
     // No Supabase service credentials: the live-search allowance cannot be
     // metered here, and the daily API quota above remains the only bound. This
     // matches the behaviour before allowances existed.
     console.warn('[v1/search] Supabase is not configured, live-search allowance not metered')
+  }
+
+  if (catalogResult) {
+    const searchToken = admin && serviceRoleKey
+      ? continuedSearch ? params.searchToken : createSearchContinuation(params, continuationSubject, serviceRoleKey)
+      : undefined
+    return NextResponse.json({
+      leads: catalogResult.leads,
+      total: catalogResult.total,
+      nextOffset: catalogResult.nextOffset,
+      searchToken,
+      meta: {
+        zipCode: params.zipCode,
+        location: params.location,
+        countryCode: params.countryCode,
+        radiusMiles: params.radiusMiles,
+        category: params.category,
+        exactZip: params.exactZip,
+        plan: validated.plan,
+        coverage: catalogResult.coverage,
+        coverageNote: catalogResult.coverageNote,
+        ...(catalogResult.degraded ? { degraded: true } : {}),
+      },
+    }, { headers: legacyHeaders })
   }
 
   try {
@@ -242,6 +329,7 @@ export async function POST(request: NextRequest) {
     // cost), so withholding them costs nothing and keeps the cached pool raw.
     const providerParams: SearchParams = {
       ...params,
+      keyword: params.category === 'Custom Keyword' ? params.keyword : undefined,
       minRating: undefined,
       hasWebsite: undefined,
       hasPhone: undefined,
@@ -252,8 +340,15 @@ export async function POST(request: NextRequest) {
     // so later requests (app or API) can refine it any way they like.
     const poolLeads = results.leads
 
-    // Cache write — skip EMPTY pools (never pin "0 results" for the TTL).
-    if (admin && poolLeads.length > 0) {
+    if (results.degraded && poolLeads.length === 0) {
+      return NextResponse.json(
+        { error: 'Search data is temporarily unavailable. Please try again in a moment.', retryAfter: 30 },
+        { status: 503, headers: { ...legacyHeaders, 'Retry-After': '30' } }
+      )
+    }
+
+    // The shared cache does not record degradation, so only cache healthy pools.
+    if (admin && !results.degraded && poolLeads.length > 0) {
       try {
         await admin.from('leads_cache').upsert({
           cache_key: cacheKey,
@@ -279,6 +374,8 @@ export async function POST(request: NextRequest) {
           radiusMiles: params.radiusMiles,
           category: params.category,
           plan: validated.plan,
+          coverage: results.coverage,
+          ...(results.degraded ? { degraded: true } : {}),
         },
       },
       { headers: legacyHeaders }

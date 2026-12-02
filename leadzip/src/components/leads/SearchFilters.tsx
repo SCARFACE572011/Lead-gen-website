@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Search, Loader2, SlidersHorizontal, X, Zap, ChevronDown, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SearchParams, LEAD_CATEGORIES } from '@/types/lead'
 import { COUNTRIES, POPULAR_COUNTRIES, matchesCountry, countryName } from '@/lib/countries'
+import { isOverturePilotUi } from '@/lib/providers/overturePilotCoverage'
 
 interface SearchFiltersProps {
   onSearch: (params: SearchParams) => void
@@ -33,8 +34,20 @@ const RADIUS_KM_OPTIONS = [
   { value: 25, label: '25 km' },
   { value: 50, label: '50 km' },
 ]
+const PILOT_RADIUS_KM_OPTIONS = [1, 2, 5, 10].map((value) => ({ value, label: `${value} km` }))
 
 const COUNTRY_STORAGE_KEY = 'leadzip_country'
+const US_ZIP_RE = /^\d{5}(-\d{4})?$/
+const LOCATION_EXAMPLES: Record<string, string> = {
+  AU: '2000 or Sydney',
+  CA: 'M5V 2T6 or Toronto',
+  DE: '10117 or Berlin',
+  FR: '75001 or Paris',
+  GB: 'SW1A 1AA or London',
+  IN: '110001 or New Delhi',
+  JP: '100-0001 or Tokyo',
+  US: '90012 or Los Angeles',
+}
 
 const MIN_RATING_OPTIONS = [
   { value: 0, label: 'Any Rating' },
@@ -53,7 +66,9 @@ const MIN_REVIEWS_OPTIONS = [
   { value: 100, label: '100+' },
 ]
 
-type WebsiteFilter = 'any' | 'has' | 'none'
+type WebsiteFilter = 'any' | 'has' | 'none' | 'unlisted'
+
+const pilot = isOverturePilotUi()
 
 interface Preset {
   id: string
@@ -103,6 +118,21 @@ const PRESETS: Preset[] = [
   },
 ]
 
+const PILOT_PRESETS: Preset[] = [
+  {
+    id: 'unlisted',
+    label: 'Website unlisted',
+    description: 'Research businesses whose listing has no website link',
+    apply: () => ({ websiteFilter: 'unlisted' }),
+  },
+  {
+    id: 'has',
+    label: 'Website listed',
+    description: 'Find websites you can check for a redesign opportunity',
+    apply: () => ({ websiteFilter: 'has' }),
+  },
+]
+
 const inputClass =
   'w-full rounded-xl border border-sand bg-card px-3 py-2 text-sm text-ink placeholder:text-stone focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20 transition-all'
 
@@ -145,9 +175,12 @@ function Toggle({ checked, onChange, label }: ToggleProps) {
 // Compact searchable country dropdown. Popular markets pinned on top, then the
 // full ISO list. Selection biases geocoding and persists in localStorage.
 function CountrySelect({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  const panelId = useId()
+  const searchId = useId()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const wrapRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -169,68 +202,91 @@ function CountrySelect({ value, onChange }: { value: string; onChange: (code: st
     onChange(code)
     setOpen(false)
     setQuery('')
+    buttonRef.current?.focus()
   }
 
   const optionClass = (code: string) =>
     cn(
-      'flex w-full items-center justify-between px-3 py-1.5 text-left text-sm transition-colors hover:bg-paper-2',
+      'flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-paper-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-signal',
       code === value ? 'font-semibold text-signal' : 'text-ink-soft'
     )
+  const displayValue = value ? countryName(value) : 'Any country'
 
   return (
-    <div ref={wrapRef} className="relative shrink-0">
+    <div ref={wrapRef} className="relative min-w-0" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+    }} onKeyDown={(event) => {
+      if (event.key !== 'Escape' || !open) return
+      event.preventDefault()
+      setOpen(false)
+      buttonRef.current?.focus()
+    }}>
+      <span className={labelClass}>Country</span>
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Country: ${countryName(value)}`}
-        title={countryName(value)}
-        className="flex h-full items-center gap-1 rounded-xl border border-sand bg-card px-2.5 py-2 text-sm font-mono font-medium text-ink hover:bg-paper-2 focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20 transition-all"
+        aria-controls={open ? panelId : undefined}
+        aria-label={`Country, ${displayValue}`}
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-sand bg-card px-3 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-paper-2 focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20"
       >
-        {value}
-        <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-stone transition-transform', open && 'rotate-180')} />
+        <span className="truncate">{displayValue}</span>
+        <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-stone motion-safe:transition-transform', open && 'rotate-180')} aria-hidden="true" />
       </button>
 
       {open && (
         <div
-          role="listbox"
-          aria-label="Country"
-          className="absolute right-0 top-full z-30 mt-1 w-64 rounded-xl border border-sand bg-card shadow-lg"
+          id={panelId}
+          className="absolute right-0 top-full z-30 mt-1 w-64 max-w-[calc(100vw-4rem)] rounded-xl border border-sand bg-card shadow-lg"
         >
           <div className="border-b border-sand p-2">
+            <label htmlFor={searchId} className="sr-only">Search countries</label>
             <input
+              id={searchId}
               ref={searchRef}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return
+                event.preventDefault()
+                const onlyMatch = [...popular, ...rest]
+                if (onlyMatch.length === 1) select(onlyMatch[0].code)
+              }}
               placeholder="Search countries"
-              className="w-full rounded-lg border border-sand bg-card px-2.5 py-1.5 text-sm text-ink placeholder:text-stone focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20"
+              className="min-h-11 w-full rounded-lg border border-sand bg-card px-2.5 py-1.5 text-base text-ink placeholder:text-stone focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20 sm:text-sm"
             />
           </div>
           <div className="max-h-64 overflow-y-auto py-1">
+            {!q && (
+              <button type="button" aria-pressed={!value} onClick={() => select('')} className={optionClass('')}>
+                Any country
+                {!value && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+              </button>
+            )}
             {popular.length > 0 && (
               <>
-                <p className="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-stone">
+                <p className="px-3 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-stone">
                   Popular
                 </p>
                 {popular.map((c) => (
-                  <button key={`p_${c.code}`} type="button" role="option" aria-selected={c.code === value} onClick={() => select(c.code)} className={optionClass(c.code)}>
-                    <span className="truncate">{c.name}</span>
-                    {c.code === value && <Check className="h-3.5 w-3.5 shrink-0" />}
+                  <button key={c.code} type="button" aria-pressed={c.code === value} onClick={() => select(c.code)} className={optionClass(c.code)}>
+                    <span>{c.name}</span>
+                    {c.code === value && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                   </button>
                 ))}
               </>
             )}
             {rest.length > 0 && (
               <>
-                <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-stone">
+                <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-stone">
                   All countries
                 </p>
                 {rest.map((c) => (
-                  <button key={c.code} type="button" role="option" aria-selected={c.code === value} onClick={() => select(c.code)} className={optionClass(c.code)}>
-                    <span className="truncate">{c.name}</span>
-                    {c.code === value && <Check className="h-3.5 w-3.5 shrink-0" />}
+                  <button key={c.code} type="button" aria-pressed={c.code === value} onClick={() => select(c.code)} className={optionClass(c.code)}>
+                    <span>{c.name}</span>
+                    {c.code === value && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                   </button>
                 ))}
               </>
@@ -259,30 +315,36 @@ export function SearchFilters({
     initialValues?.location ?? initialValues?.zipCode ?? ''
   )
   const [locationError, setLocationError] = useState('')
-  const [country, setCountry] = useState((initialValues?.countryCode ?? 'US').toUpperCase())
+  const [country, setCountry] = useState(initialValues?.countryCode?.toUpperCase() ?? (initialValues?.location || (pilot && !initialValues?.zipCode) ? '' : 'US'))
   const [bulkZips, setBulkZips] = useState<string[]>([])
   const [bulkInput, setBulkInput] = useState('')
   const [bulkZipError, setBulkZipError] = useState('')
 
   const [radiusMiles, setRadiusMiles] = useState(initialValues?.radiusMiles ?? 25)
-  const [radiusKm, setRadiusKm] = useState(initialValues?.radiusKm ?? 10)
+  const [exactZip, setExactZip] = useState(initialValues?.exactZip ?? pilot)
+  const [radiusKm, setRadiusKm] = useState(initialValues?.radiusKm ?? (pilot ? 2 : 10))
   const [category, setCategory] = useState(initialValues?.category ?? '')
   const [keyword, setKeyword] = useState(initialValues?.keyword ?? '')
-  const [minRating, setMinRating] = useState(initialValues?.minRating ?? 0)
-  const [minReviews, setMinReviews] = useState(0)
-  const [websiteFilter, setWebsiteFilter] = useState<WebsiteFilter>('any')
-  const [hasPhone, setHasPhone] = useState(false)
-  const [excludeSaved, setExcludeSaved] = useState(false)
+  const [keywordError, setKeywordError] = useState('')
+  const [minRating, setMinRating] = useState(pilot ? 0 : initialValues?.minRating ?? 0)
+  const [minReviews, setMinReviews] = useState(pilot ? 0 : initialValues?.minReviews ?? 0)
+  const [websiteFilter, setWebsiteFilter] = useState<WebsiteFilter>(() => {
+    if (initialValues?.hasWebsite) return 'has'
+    if (pilot && (initialValues?.websiteUnlisted || initialValues?.noWebsite)) return 'unlisted'
+    if (initialValues?.noWebsite) return 'none'
+    return 'any'
+  })
+  const [hasPhone, setHasPhone] = useState(initialValues?.hasPhone ?? false)
+  const [excludeSaved, setExcludeSaved] = useState(initialValues?.excludeSaved ?? false)
   const [activePreset, setActivePreset] = useState<string | null>(null)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(Boolean(initialValues?.keyword || initialValues?.excludeSaved || initialValues?.hasPhone))
 
-  // Restore the last-used country (defaults to US). Read in an effect so the
-  // server-rendered markup stays hydration-safe.
+  // An explicit search link takes precedence over the last-used country.
   useEffect(() => {
-    if (initialValues?.countryCode) return
+    if (initialValues?.countryCode || initialValues?.zipCode || initialValues?.location) return
     try {
       const stored = localStorage.getItem(COUNTRY_STORAGE_KEY)
-      if (stored && /^[A-Z]{2}$/.test(stored)) {
+      if (stored !== null && /^(?:[A-Z]{2})?$/.test(stored)) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setCountry(stored)
       }
@@ -292,17 +354,18 @@ export function SearchFilters({
 
   function handleCountryChange(code: string) {
     setCountry(code)
+    setLocationError('')
     try { localStorage.setItem(COUNTRY_STORAGE_KEY, code) } catch { /* ignore */ }
   }
 
-  // ZIP mode: country is US and the input is empty or digits (a ZIP being
-  // typed). Any text, or any non-US country, switches to worldwide mode with a
-  // km radius. "10117" with Germany selected is a Berlin postal code, not a ZIP.
   const trimmedLocation = locationInput.trim()
-  const zipStyle = country === 'US' && /^[\d-]*$/.test(trimmedLocation)
+  const isUSZip = (country === 'US' || !country) && US_ZIP_RE.test(trimmedLocation)
+  const zipStyle = isUSZip || (country === 'US' && /^[\d-]*$/.test(trimmedLocation))
+  const locationExample = LOCATION_EXAMPLES[country] ?? (!country ? 'SW1A 1AA or London' : '')
+  const radiusKmOptions = pilot ? PILOT_RADIUS_KM_OPTIONS : RADIUS_KM_OPTIONS
 
   function applyPreset(preset: Preset) {
-    if (activePreset === preset.id) {
+    if (pilot ? websiteFilter === preset.id : activePreset === preset.id) {
       // Deselect
       setActivePreset(null)
       setMinRating(0)
@@ -319,10 +382,11 @@ export function SearchFilters({
 
   function buildFilterParams(): Partial<SearchParams> {
     return {
-      minRating: minRating > 0 ? minRating : undefined,
-      minReviews: minReviews > 0 ? minReviews : undefined,
+      minRating: !pilot && minRating > 0 ? minRating : undefined,
+      minReviews: !pilot && minReviews > 0 ? minReviews : undefined,
       hasWebsite: websiteFilter === 'has' ? true : undefined,
-      noWebsite: websiteFilter === 'none' ? true : undefined,
+      noWebsite: !pilot && websiteFilter === 'none' ? true : undefined,
+      websiteUnlisted: websiteFilter === 'unlisted' ? true : undefined,
       hasPhone: hasPhone || undefined,
       excludeSaved: excludeSaved || undefined,
     }
@@ -351,34 +415,39 @@ export function SearchFilters({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const filters = buildFilterParams()
+    if (category === 'Custom Keyword' && !keyword.trim()) {
+      setAdvancedOpen(true)
+      setKeywordError('Enter a business name or service to search for.')
+      return
+    }
 
     if (searchMode === 'bulk') {
       if (bulkZips.length === 0) { setBulkZipError('Add at least one ZIP code'); return }
-      onBulkSearch?.({ radiusMiles, category, keyword: keyword.trim() || undefined, ...filters }, bulkZips)
+      onBulkSearch?.({ radiusMiles, exactZip: pilot && exactZip || undefined, category, keyword: keyword.trim() || undefined, ...filters }, bulkZips)
       return
     }
 
     const input = trimmedLocation
-    if (!input) { setLocationError('Enter a ZIP code or a city'); return }
+    if (!input) { setLocationError('Enter a postal code or a city'); return }
 
     // US ZIP fast path — identical params to the original ZIP-only search
-    if (country === 'US' && /^\d{5}(-\d{4})?$/.test(input)) {
+    if (isUSZip) {
       setLocationError('')
-      onSearch({ zipCode: input, radiusMiles, category, keyword: keyword.trim() || undefined, ...filters })
+      onSearch({ zipCode: input.slice(0, 5), radiusMiles, exactZip: pilot && exactZip || undefined, category, keyword: keyword.trim() || undefined, ...filters })
       return
     }
 
     if (country === 'US' && /^[\d-]+$/.test(input)) {
-      setLocationError('Enter a valid 5-digit ZIP code, or a city like London, UK')
+      setLocationError('Enter a valid 5-digit ZIP code or a city name')
       return
     }
-    if (input.length < 2) { setLocationError('Enter a location, like Berlin, Germany'); return }
+    if (input.length < 2) { setLocationError('Enter a postal code or a city, such as Berlin'); return }
 
     setLocationError('')
     onSearch({
       zipCode: '',
       location: input,
-      countryCode: country,
+      countryCode: country || undefined,
       radiusKm,
       radiusMiles: Math.round(radiusKm * 0.621371 * 100) / 100,
       category,
@@ -404,10 +473,7 @@ export function SearchFilters({
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-signal-50 text-signal">
               <Search className="h-4 w-4" aria-hidden="true" />
             </span>
-            <div>
-              <p className="font-display text-sm font-bold text-ink">Build a lead search</p>
-              <p className="hidden text-xs text-stone sm:block">Choose a territory, then narrow the opportunity</p>
-            </div>
+            <p className="font-display text-sm font-bold text-ink">Search businesses</p>
           </div>
 
           <div className="ml-auto flex items-center rounded-xl border border-sand bg-paper-2 p-1" aria-label="Search mode">
@@ -444,28 +510,31 @@ export function SearchFilters({
         <div className="space-y-4 p-4 sm:p-5">
           <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-2 xl:grid-cols-12">
             {searchMode === 'single' ? (
-              <div className="md:col-span-2 xl:col-span-4">
-                <label htmlFor="locationInput" className={labelClass}>
-                  Territory <span className="text-signal">*</span>
-                </label>
-                <div className="flex gap-1.5">
+              <div className="grid min-w-0 items-end gap-3 md:col-span-2 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:col-span-5">
+                <div className="min-w-0">
+                  <label htmlFor="locationInput" className={labelClass}>
+                    {country === 'US' ? 'ZIP code or city' : 'Postal code or city'}
+                  </label>
                   <input
                     id="locationInput"
                     type="text"
+                    required
+                    aria-invalid={Boolean(locationError)}
+                    aria-describedby={locationError ? 'location-input-error' : undefined}
                     value={locationInput}
                     onChange={(e) => { setLocationInput(e.target.value); if (locationError) setLocationError('') }}
-                    placeholder={country === 'US' ? 'City or ZIP, e.g. Austin or 78701' : `City in ${countryName(country)}`}
+                    placeholder={locationExample ? `e.g. ${locationExample}` : undefined}
                     maxLength={80}
-                    className={cn(inputClass, 'min-w-0 flex-1 py-2.5', zipStyle && 'font-mono tracking-wider', locationError && 'border-red-400 ring-2 ring-red-400/20')}
+                    className={cn(inputClass, 'min-h-11 min-w-0 py-2.5 text-base sm:text-sm', zipStyle && 'font-mono tracking-wider', locationError && 'border-red-400 ring-2 ring-red-400/20')}
                   />
-                  <CountrySelect value={country} onChange={handleCountryChange} />
                 </div>
-                {locationError && <p role="alert" className="mt-1 text-xs text-red-600">{locationError}</p>}
+                <CountrySelect value={country} onChange={handleCountryChange} />
+                {locationError && <p id="location-input-error" role="alert" className="text-sm text-red-700 md:col-span-2">{locationError}</p>}
               </div>
             ) : (
-              <div className="md:col-span-2 xl:col-span-4">
+              <div className="md:col-span-2 xl:col-span-5">
                 <label htmlFor="bulkZipInput" className={labelClass}>
-                  ZIP territories <span className="text-signal">*</span>
+                  U.S. ZIP codes <span className="text-signal">*</span>
                 </label>
                 <div
                   className={cn(
@@ -493,16 +562,19 @@ export function SearchFilters({
                     placeholder={bulkZips.length === 0 ? 'Type ZIP, press Enter' : ''}
                     className="min-w-[140px] flex-1 border-none bg-transparent text-sm font-mono text-ink outline-none placeholder:font-sans placeholder:text-stone"
                   />
-                  <span className="ml-auto shrink-0 px-1 font-mono text-[10px] text-stone">{bulkZips.length}/{maxBulkZips}</span>
+                  <span className="ml-auto shrink-0 px-1 font-mono text-xs text-stone">{bulkZips.length}/{maxBulkZips}</span>
                 </div>
                 {bulkZipError && <p role="alert" className="mt-1 text-xs text-red-600">{bulkZipError}</p>}
               </div>
             )}
 
             <div className="xl:col-span-3">
-              <label htmlFor="category" className={labelClass}>Business type</label>
+              <label htmlFor="category" className={labelClass}>Business type <span className="normal-case tracking-normal">(optional)</span></label>
               <div className="relative">
-                <select id="category" value={category} onChange={(e) => setCategory(e.target.value)} className={cn(selectClass, 'py-2.5')}>
+                <select id="category" value={category} onChange={(e) => {
+                  setCategory(e.target.value)
+                  if (e.target.value === 'Custom Keyword') setAdvancedOpen(true)
+                }} className={cn(selectClass, 'py-2.5')}>
                   <option value="">All business types</option>
                   {LEAD_CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
                 </select>
@@ -511,15 +583,22 @@ export function SearchFilters({
             </div>
 
             <div className="xl:col-span-2">
-              <label htmlFor="radius" className={labelClass}>Radius</label>
+              <label htmlFor="radius" className={labelClass}>{pilot && (zipStyle || searchMode === 'bulk') ? 'Search area' : 'Radius'}</label>
               <div className="relative">
                 {zipStyle || searchMode === 'bulk' ? (
-                  <select id="radius" value={radiusMiles} onChange={(e) => setRadiusMiles(Number(e.target.value))} className={cn(selectClass, 'py-2.5')}>
+                  <select id="radius" value={pilot && exactZip ? 'zip' : radiusMiles} onChange={(e) => {
+                    const selected = e.target.value
+                    setExactZip(selected === 'zip')
+                    if (selected !== 'zip') setRadiusMiles(Number(selected))
+                  }} className={cn(selectClass, 'min-h-11 py-2.5')}>
+                    {pilot && <option value="zip">ZIP code only</option>}
                     {RADIUS_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    {!RADIUS_OPTIONS.some((opt) => opt.value === radiusMiles) && <option value={radiusMiles}>{radiusMiles} miles</option>}
                   </select>
                 ) : (
-                  <select id="radius" value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value))} className={cn(selectClass, 'py-2.5')}>
-                    {RADIUS_KM_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                  <select id="radius" value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value))} className={cn(selectClass, 'min-h-11 py-2.5')}>
+                    {radiusKmOptions.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    {!radiusKmOptions.some((opt) => opt.value === radiusKm) && <option value={radiusKm}>{radiusKm} km</option>}
                   </select>
                 )}
                 <ChevronIcon />
@@ -529,10 +608,10 @@ export function SearchFilters({
             <button
               type="submit"
               disabled={isLoading}
-              className="flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-signal px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-signal-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 md:col-span-2 xl:col-span-3"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-signal px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-signal-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 md:col-span-2 xl:col-span-2"
             >
               {isLoading ? (
-                <><Loader2 className="h-4 w-4 shrink-0 animate-spin" />Searching…</>
+                <><Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />Searching…</>
               ) : (
                 <><Search className="h-4 w-4 shrink-0" />{searchMode === 'bulk' ? `Search ${bulkZips.length || ''} ZIP${bulkZips.length === 1 ? '' : 's'}` : 'Find leads'}</>
               )}
@@ -540,20 +619,20 @@ export function SearchFilters({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-t border-sand pt-4">
-            <span className="mr-1 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-stone">
+            {!pilot && <span className="mr-1 inline-flex items-center gap-1 text-xs font-semibold text-stone">
               <Zap className="h-3 w-3 text-signal" aria-hidden="true" />
-              Opportunity presets
-            </span>
-            {PRESETS.map((preset) => (
+              Quick filters
+            </span>}
+            {(pilot ? PILOT_PRESETS : PRESETS).map((preset) => (
               <button
                 key={preset.id}
                 type="button"
                 title={preset.description}
-                aria-pressed={activePreset === preset.id}
+                  aria-pressed={pilot ? websiteFilter === preset.id : activePreset === preset.id}
                 onClick={() => applyPreset(preset)}
                 className={cn(
-                  'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
-                  activePreset === preset.id
+                  'min-h-11 rounded-full border px-3 text-xs font-medium transition-colors sm:min-h-9',
+                  (pilot ? websiteFilter === preset.id : activePreset === preset.id)
                     ? 'border-signal bg-signal text-white'
                     : 'border-sand bg-card text-ink-soft hover:border-signal hover:text-signal'
                 )}
@@ -566,14 +645,14 @@ export function SearchFilters({
               onClick={() => setAdvancedOpen((open) => !open)}
               aria-expanded={advancedOpen}
               aria-controls="advanced-lead-filters"
-              className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-sand bg-paper-2 px-3 py-1.5 text-xs font-semibold text-ink-soft transition-colors hover:border-signal hover:text-signal"
+              className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-sand bg-paper-2 px-3 text-xs font-semibold text-ink-soft transition-colors hover:border-signal hover:text-signal sm:min-h-9"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               More filters
               {advancedFilterCount > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-signal px-1 font-mono text-[10px] text-white">{advancedFilterCount}</span>
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-signal px-1 font-mono text-xs text-white">{advancedFilterCount}</span>
               )}
-              <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', advancedOpen && 'rotate-180')} aria-hidden="true" />
+              <ChevronDown className={cn('h-3.5 w-3.5 motion-safe:transition-transform', advancedOpen && 'rotate-180')} aria-hidden="true" />
             </button>
           </div>
 
@@ -581,9 +660,10 @@ export function SearchFilters({
             <div id="advanced-lead-filters" className="grid grid-cols-1 gap-4 rounded-2xl border border-sand bg-paper-2 p-4 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label htmlFor="keyword" className={labelClass}>Keyword <span className="font-normal normal-case text-stone">(optional)</span></label>
-                <input id="keyword" type="text" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="e.g. pizza, roofing" className={inputClass} />
+                <input id="keyword" type="text" value={keyword} onChange={(e) => { setKeyword(e.target.value); setKeywordError('') }} placeholder="e.g. business name or service" className={inputClass} aria-invalid={Boolean(keywordError)} aria-describedby={keywordError ? 'lead-keyword-error' : undefined} />
+                {keywordError && <p id="lead-keyword-error" role="alert" className="mt-1 text-sm text-red-700">{keywordError}</p>}
               </div>
-              <div>
+              {!pilot && <><div>
                 <label htmlFor="minRating" className={labelClass}>Minimum rating</label>
                 <div className="relative">
                   <select id="minRating" value={minRating} onChange={(e) => { setMinRating(Number(e.target.value)); setActivePreset(null) }} className={selectClass}>
@@ -600,21 +680,22 @@ export function SearchFilters({
                   </select>
                   <ChevronIcon />
                 </div>
-              </div>
+              </div></>}
               <div>
                 <p className={labelClass}>Website</p>
                 <div className="flex overflow-hidden rounded-xl border border-sand bg-card text-xs font-medium">
-                  {(['any', 'has', 'none'] as WebsiteFilter[]).map((opt) => (
+                  {(pilot ? ['any', 'has', 'unlisted'] as const : ['any', 'has', 'none'] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
+                      aria-pressed={websiteFilter === opt}
                       onClick={() => { setWebsiteFilter(opt); setActivePreset(null) }}
                       className={cn(
                         'flex-1 px-2 py-2 transition-colors',
                         websiteFilter === opt ? 'bg-signal text-white' : 'text-stone hover:bg-paper'
                       )}
                     >
-                      {opt === 'any' ? 'Any' : opt === 'has' ? 'Has one' : 'No site'}
+                      {opt === 'any' ? 'Any' : opt === 'has' ? 'Listed' : opt === 'unlisted' ? 'Unlisted' : 'No site'}
                     </button>
                   ))}
                 </div>

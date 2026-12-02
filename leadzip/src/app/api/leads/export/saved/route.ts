@@ -100,6 +100,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'No saved leads to export.' }, { status: 400 })
     }
 
+    // Choose the CSV schema once for every streamed page, even if the first
+    // page only contains leads saved before the Overture pilot.
+    const { data: overtureRows, error: provenanceError } = await supabase
+      .from('leads')
+      .select('id')
+      .eq('user_id', auth.user.id)
+      .like('id', 'overture\\_%')
+      .limit(1)
+    // In the oldest schema IDs were UUIDs. That shape cannot contain an
+    // Overture ID or use the string prefix operator.
+    if (provenanceError && provenanceError.code !== '42883') {
+      return NextResponse.json({ error: 'Could not verify data licenses for export.' }, { status: 503 })
+    }
+    const includeDataLicense = Boolean(overtureRows?.length)
+
     const planCapped = exportCount < totalSaved
     const upgradeNotice = planCapped
       ? `Upgrade to Pro to export more than ${entitlement.maxExportRows} saved leads.`
@@ -136,7 +151,7 @@ export async function POST(request: NextRequest) {
           return
         }
 
-        let csv = buildLeadsCsv(leads, preferences.fields)
+        let csv = buildLeadsCsv(leads, preferences.fields, includeDataLicense)
         if (!firstPage) {
           const headerEnd = csv.indexOf('\n')
           csv = headerEnd >= 0 ? csv.slice(headerEnd + 1) : ''

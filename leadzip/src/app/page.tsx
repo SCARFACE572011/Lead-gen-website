@@ -23,19 +23,19 @@ const STEPS = [
   },
   {
     n: '02', icon: Target, title: 'We map the block',
-    body: 'Every real business in that area, pulled live from Google & Yelp, then scored by how badly they need what you sell.',
+    body: 'See businesses in your search area and sort them by signals such as missing website listings or few reviews.',
   },
   {
     n: '03', icon: Send, title: 'Reach out first',
-    body: 'Find the decision-maker’s email, tap to call, and export straight to your CRM. You’re talking to them before competitors even know they exist.',
+    body: 'Save the businesses you want to pitch, look up available contact details, and export your list.',
   },
 ]
 
 const FEATURES = [
-  { icon: Database, title: 'Real businesses, not scraped junk', body: 'Live data from Google Places & Yelp, with verified names, addresses, phones, and websites. Every lead is a business you can actually call today.' },
+  { icon: Database, title: 'Local business listings', body: 'See business names and addresses, with phone numbers and website links when they are available.' },
   { icon: Gauge, title: 'Lead scoring that finds the gaps', body: 'We rank every result by opportunity. No website? Low reviews? Those float to the top. Every lead also carries a Digital Health Score you can turn into a shareable audit report and send straight to the owner.' },
-  { icon: Mail, title: 'Decision-maker email finder', body: 'One tap surfaces the best contact email for any business with a domain, with a confidence badge so you know what you’re working with.' },
-  { icon: Download, title: 'Export anywhere in one click', body: 'CSV, branded PDF, or straight into HubSpot, Pipedrive & GoHighLevel. Your pipeline, your format. No copy-paste.' },
+  { icon: Mail, title: 'Business email finder', body: 'Look up email addresses for a business domain and see the confidence level when a match is available.' },
+  { icon: Download, title: 'Export your lead list', body: 'Download selected leads as a CSV or a branded PDF for your outreach workflow.' },
   { icon: MapIcon, title: 'Own the whole territory', body: 'Flip to map view and watch your leads light up across the neighborhood. Follow a ZIP and get emailed when new businesses open in your area, so you can reach out while they’re brand new.' },
   { icon: SlidersHorizontal, title: 'Filter down to your buyer', body: 'Radius, rating, review count, has-website, category. Dial in exactly the businesses that fit before you spend a minute reaching out.' },
 ]
@@ -47,13 +47,6 @@ const SHOWCASE = [
   { img: '/img/cafe.jpg', name: 'Poppy & Rye Café', cat: 'Restaurant · 90012', score: 89, tag: 'No website' },
 ]
 
-const STATS = [
-  { v: '42', l: 'industries covered' },
-  { v: '41k+', l: 'US ZIP codes' },
-  { v: 'Live', l: 'Google & Yelp data' },
-  { v: '<10s', l: 'to a full lead list' },
-]
-
 // Feature lines mirror the shipped code and the full pricing page. Anything
 // listed here is live today, not planned.
 const PLANS = [
@@ -63,21 +56,41 @@ const PLANS = [
 ]
 
 const FAQS = [
-  { q: 'Where does the lead data come from?', a: 'LeadZipp pulls live business listings from Google Places and Yelp: real names, addresses, phone numbers, ratings, and websites. It is not a static scraped database. Every search runs against current data.' },
+  { q: 'What information is in a listing?', a: 'Listings include a business name and location. Phone numbers, websites, and ratings appear when included by the data source.' },
   { q: 'What makes a lead “high-scoring”?', a: 'We rank each business by how likely it is to need your services. Signals like having no website, few reviews, or a low rating push a business up your list, because those are the owners most open to help.' },
-  { q: 'Can I find email addresses?', a: 'Yes. For any business with a website, one tap runs the email finder and returns the best contact address with a confidence badge (verified, likely, or pattern-based).' },
-  { q: 'How do exports work?', a: 'Export any result set to CSV or a branded PDF, or push leads directly into HubSpot, Pipedrive, or GoHighLevel. Email, phone, score, and every field come along.' },
+  { q: 'Can I find email addresses?', a: 'You can look up email addresses for businesses with a website. Results depend on the domain, and matches include a confidence level.' },
+  { q: 'How do exports work?', a: 'Pro and Agency users can export lead lists as a CSV or branded PDF. Available contact details are included.' },
   { q: 'Do I need a credit card to start?', a: 'No. Free includes 25 new live territory searches and 5 welcome email credits. Upgrade to Pro for more live data, bulk ZIP search, full exports, and email alerts when new businesses open in your patch. Pro and Agency start with a 7-day free trial, which does need a card and charges nothing if you cancel before day 7.' },
 ]
 
 export default function Home() {
+  const pilot = process.env.LEADZIPP_DATA_MODE === 'overture-pilot'
+  const steps = pilot ? [
+    { ...STEPS[0], body: 'Choose a country and enter a postal code or city. Add a category to focus your list.' },
+    { ...STEPS[1], body: 'Browse local listings and check listed websites for issues you could help fix.' },
+    STEPS[2],
+  ] : STEPS
+  const features = pilot ? [
+    FEATURES[0],
+    { icon: Gauge, title: 'Website checks', body: 'See observed issues on checked pages, with the date each check ran.' },
+    FEATURES[2],
+    FEATURES[3],
+    { icon: MapIcon, title: 'Work a territory', body: 'View listings on a map and save a search to revisit its results.' },
+    { icon: SlidersHorizontal, title: 'Filter down to your buyer', body: 'Search by ZIP, postal code or city, then refine by category, website or listed phone.' },
+  ] : FEATURES
+  const faqs = pilot ? [
+    { q: 'What information is in a listing?', a: 'Listings include business names and available addresses, public phone numbers and websites. Coverage and available details vary by location.' },
+    { q: 'How do I find marketing opportunities?', a: 'Check listed websites to surface observations such as missing page titles or pages served over HTTP. Each observation includes its check date.' },
+    ...FAQS.slice(2),
+  ] : FAQS
   return (
     <div className="grain relative min-h-screen bg-paper text-ink">
+      <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       {/* SEO: JSON-LD scoped to the landing page. FAQ items come from the
           same FAQS constant the visible section renders, so the markup
           always matches on-page content. */}
       <SoftwareApplicationSchema />
-      <FaqSchema items={FAQS.map((f) => ({ question: f.q, answer: f.a }))} />
+      <FaqSchema items={faqs.map((f) => ({ question: f.q, answer: f.a }))} />
 
       {/* ================= NAV ================= */}
       <SiteHeader />
@@ -100,13 +113,18 @@ export default function Home() {
               </span>
             </h1>
             <p className="mt-6 max-w-md text-lg leading-relaxed text-white/75">
-              Find and score every local business in any US ZIP code, with real
-              phones, websites, and decision-maker emails. Live Google &amp; Yelp data at
-              search time. The businesses that need you most, first.
+              {pilot ? 'Find businesses by ZIP, postal code or city.' : 'Find local businesses by ZIP code and category.'} Build a shortlist
+              with available contact details and see which businesses could use
+              your services.
             </p>
             <div className="mt-8">
               <HeroSearchWidget />
             </div>
+            {pilot && (
+              <p className="mt-3 text-center text-sm text-white/75 sm:text-left">
+                <Link href="/search" className="underline underline-offset-4 hover:text-white">Browse preloaded ZIPs or search another area</Link>.
+              </p>
+            )}
             {/* Reassurance under the form, where the offer actually gets read.
                 Lime stays on the single strongest phrase so it keeps its job as
                 the rare accent rather than becoming a second badge. */}
@@ -164,7 +182,7 @@ export default function Home() {
           </h2>
         </Reveal>
         <div className="mt-14 grid gap-6 md:grid-cols-3">
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <Reveal key={s.n} delay={i * 0.1}>
               <div className="relative h-full rounded-3xl border border-sand bg-white p-7 card-lift">
                 <span className="font-mono text-sm font-bold text-signal">{s.n}</span>
@@ -189,7 +207,7 @@ export default function Home() {
             </h2>
           </Reveal>
           <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((f, i) => (
+            {features.map((f, i) => (
               <Reveal key={f.title} delay={(i % 3) * 0.08}>
                 <div className="group h-full rounded-2xl border border-sand bg-white p-6 transition-colors hover:border-signal/40">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-forest text-lime transition-colors group-hover:bg-signal group-hover:text-white">
@@ -205,6 +223,7 @@ export default function Home() {
       </section>
 
       {/* ================= SHOWCASE ================= */}
+      {!pilot && (
       <section className="mx-auto max-w-6xl px-5 py-20 sm:py-28">
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <Reveal>
@@ -246,18 +265,7 @@ export default function Home() {
           </div>
         </div>
       </section>
-
-      {/* ================= STATS BAND ================= */}
-      <section className="topo relative overflow-hidden py-16 text-white">
-        <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-5 md:grid-cols-4">
-          {STATS.map((s) => (
-            <div key={s.l} className="text-center">
-              <p className="font-display text-4xl font-extrabold text-lime sm:text-5xl">{s.v}</p>
-              <p className="readout mt-2 text-white/60">{s.l}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      )}
 
       {/* ================= PRICING PREVIEW ================= */}
       <section className="mx-auto max-w-6xl px-5 py-20 sm:py-28">
@@ -288,7 +296,7 @@ export default function Home() {
                   <span className={`text-sm ${p.highlight ? 'text-white/60' : 'text-stone'}`}>{p.per}</span>
                 </div>
                 <ul className="mt-6 flex-1 space-y-2.5">
-                  {p.feats.map((f) => (
+                  {(pilot ? p.feats.filter((f) => !['Shareable audits + outreach tools', 'Lead scoring + health scores', 'Every search filter'].includes(f)) : p.feats).map((f) => (
                     <li key={f} className="flex items-start gap-2 text-sm">
                       <Check className={`mt-0.5 h-4 w-4 flex-shrink-0 ${p.highlight ? 'text-lime' : 'text-signal'}`} />
                       <span className={p.highlight ? 'text-white/90' : 'text-ink-soft'}>{f}</span>
@@ -317,7 +325,7 @@ export default function Home() {
             </h2>
           </Reveal>
           <div className="mt-12 divide-y divide-sand rounded-3xl border border-sand bg-white">
-            {FAQS.map((f) => (
+            {faqs.map((f) => (
               <details key={f.q} className="group px-6 py-5 [&_svg]:open:rotate-45">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
                   <span className="font-display text-lg font-semibold">{f.q}</span>

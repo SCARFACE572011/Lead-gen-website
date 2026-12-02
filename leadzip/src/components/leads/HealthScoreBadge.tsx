@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Lead } from '@/types/lead'
+import { isOvertureLeadId } from '@/lib/providers/overturePilotCoverage'
 import {
   computeHealthScore,
   getHealthGrade,
@@ -53,6 +54,8 @@ export function HealthScoreBadge({ lead, size = 'md' }: { lead: Lead; size?: 'sm
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [open])
+
+  if (isOvertureLeadId(lead.id)) return null
 
   const grade = getHealthGrade(result.total)
 

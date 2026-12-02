@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   Download,
   FileText,
@@ -18,11 +18,13 @@ import {
 import { toast } from 'sonner'
 import { Lead } from '@/types/lead'
 import { exportToBrandedPDF, LEAD_EXPORT_FIELDS } from '@/lib/export'
-import { exportReturnedLeadsCsv } from '@/lib/leadBulkActions'
+import { exportAllSavedLeadsCsv, exportReturnedLeadsCsv } from '@/lib/leadBulkActions'
+import { fetchSavedLeadsByIds, fetchSavedLeadsPage, readDemoSavedLeads } from '@/lib/savedLeadClient'
+import { isSupabaseConfigured } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 
-const STORAGE_KEY = 'leadzip_saved_leads'
 const EXPORT_HISTORY_KEY = 'leadzip_export_history'
+const useServerSavedLeads = isSupabaseConfigured()
 
 type FormatKey = 'csv' | 'excel_csv' | 'branded_pdf'
 
@@ -36,6 +38,7 @@ interface ExportRecord {
   // guessing from the current saved list.
   formatKey?: FormatKey
   leadIds?: string[]
+  allSaved?: boolean
   fields: string[]
   createdAt: string
 }
@@ -54,6 +57,15 @@ function newExportRecord(data: Omit<ExportRecord, 'id' | 'createdAt'>): ExportRe
     ...data,
     id: `exp-${Date.now()}`,
     createdAt: new Date().toISOString(),
+  }
+}
+
+function readExportHistory(key: string): ExportRecord[] {
+  try {
+    const history: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    return Array.isArray(history) ? history : []
+  } catch {
+    return []
   }
 }
 
@@ -77,28 +89,73 @@ export default function ExportsPage() {
   const [format, setFormat] = useState<FormatKey>('csv')
   const [exportHistory, setExportHistory] = useState<ExportRecord[]>([])
   const [mounted, setMounted] = useState(false)
+  const [loadingLeads, setLoadingLeads] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [totalLeads, setTotalLeads] = useState(0)
+  const [nextOffset, setNextOffset] = useState<number | null>(null)
   const [exporting, setExporting] = useState(false)
   const [userPlan, setUserPlan] = useState<'free' | 'pro' | 'agency'>('free')
+  const accountId = useRef<string | null>(null)
+
+  const loadLeads = useCallback(async (offset = 0) => {
+    setLoadingLeads(true)
+    setLoadError(false)
+    try {
+      if (useServerSavedLeads) {
+        const page = await fetchSavedLeadsPage(offset)
+        if (offset > 0 && accountId.current !== page.accountId) {
+          throw new Error('Your account changed. Refresh and try again.')
+        }
+        if (offset === 0) {
+          accountId.current = page.accountId
+          setSelectedLeadIds(new Set())
+          setExportHistory(readExportHistory(`${EXPORT_HISTORY_KEY}:${page.accountId}`))
+        }
+        setLeads((current) => offset === 0
+          ? page.leads
+          : [...new Map([...current, ...page.leads].map((lead) => [lead.id, lead])).values()])
+        setTotalLeads(page.pagination.total)
+        setNextOffset(page.pagination.hasMore ? page.pagination.nextOffset : null)
+      } else {
+        const demoLeads = readDemoSavedLeads()
+        setLeads(demoLeads)
+        setTotalLeads(demoLeads.length)
+        setExportHistory(readExportHistory(EXPORT_HISTORY_KEY))
+      }
+    } catch {
+      accountId.current = null
+      setLeads([])
+      setSelectedLeadIds(new Set())
+      setExportHistory([])
+      setTotalLeads(0)
+      setNextOffset(null)
+      setLoadError(true)
+    } finally {
+      setLoadingLeads(false)
+    }
+  }, [])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true)
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      try { setLeads(JSON.parse(raw)) } catch { /* noop */ }
-    }
-    const histRaw = localStorage.getItem(EXPORT_HISTORY_KEY)
-    if (histRaw) {
-      try { setExportHistory(JSON.parse(histRaw)) } catch { /* noop */ }
-    }
-
+    void loadLeads()
     fetch('/api/usage', { cache: 'no-store' })
       .then((response) => response.ok ? response.json() : null)
       .then((data) => {
         if (data?.plan === 'pro' || data?.plan === 'agency') setUserPlan(data.plan)
       })
       .catch(() => {})
-  }, [])
+  }, [loadLeads])
+
+  const recordExport = (record: ExportRecord) => {
+    const key = useServerSavedLeads
+      ? accountId.current && `${EXPORT_HISTORY_KEY}:${accountId.current}`
+      : EXPORT_HISTORY_KEY
+    if (!key) return
+    const updated = [record, ...exportHistory]
+    setExportHistory(updated)
+    try { localStorage.setItem(key, JSON.stringify(updated)) } catch { /* download already finished */ }
+  }
 
   const toggleLeadSelect = (id: string) => {
     setSelectedLeadIds((prev) => {
@@ -128,8 +185,8 @@ export default function ExportsPage() {
   const previewLeads = selectedLeads.slice(0, 5)
   const isPaid = userPlan === 'pro' || userPlan === 'agency'
 
-  const handleExport = async () => {
-    if (selectedLeads.length === 0 || exporting) return
+  const handleExport = async (allSaved = false) => {
+    if (exporting || (allSaved ? totalLeads === 0 : selectedLeads.length === 0)) return
     const filename = newExportFilename()
     const leadIds = selectedLeads.map((l) => l.id)
 
@@ -141,42 +198,43 @@ export default function ExportsPage() {
           return
         }
         await exportToBrandedPDF(selectedLeads)
-        const record = newExportRecord({
+        recordExport(newExportRecord({
           filename: `${filename}.pdf`,
           leadCount: selectedLeads.length,
           format: 'Branded PDF',
           formatKey: 'branded_pdf',
           leadIds,
           fields: ['All fields'],
-        })
-        const updated = [record, ...exportHistory]
-        setExportHistory(updated)
-        localStorage.setItem(EXPORT_HISTORY_KEY, JSON.stringify(updated))
+        }))
         toast.success(`Exported ${selectedLeads.length} lead${selectedLeads.length !== 1 ? 's' : ''} as Branded PDF`)
         return
       }
 
-      const exportResult = await exportReturnedLeadsCsv(selectedLeads, {
+      const options = {
         filename,
         fields: Array.from(selectedFields),
         bom: format === 'excel_csv',
-      })
+      }
+      const exportResult = allSaved
+        ? await exportAllSavedLeadsCsv(options)
+        : await exportReturnedLeadsCsv(selectedLeads, options)
 
       // Record export
-      const record = newExportRecord({
+      recordExport(newExportRecord({
         filename: `${filename}.csv`,
         leadCount: exportResult.exportedCount,
         format: format === 'excel_csv' ? 'Excel CSV' : 'CSV',
         formatKey: format,
-        leadIds: leadIds.slice(0, exportResult.exportedCount),
+        leadIds: allSaved ? undefined : leadIds.slice(0, exportResult.exportedCount),
+        allSaved,
         fields: Array.from(selectedFields),
-      })
-      const updated = [record, ...exportHistory]
-      setExportHistory(updated)
-      localStorage.setItem(EXPORT_HISTORY_KEY, JSON.stringify(updated))
+      }))
       toast.success(`Exported ${exportResult.exportedCount} lead${exportResult.exportedCount !== 1 ? 's' : ''}`)
       if (exportResult.planCapped && exportResult.upgradeNotice) {
         toast.info(exportResult.upgradeNotice)
+      }
+      if (exportResult.requestCapped) {
+        toast.info('Only part of this selection was exported. Try Export all saved leads or split your selection.')
       }
     } catch {
       toast.error('Export failed. Please try again.')
@@ -186,20 +244,6 @@ export default function ExportsPage() {
   }
 
   const handleDownloadAgain = async (record: ExportRecord) => {
-    // Re-export exactly the leads captured at export time. Fall back to the
-    // legacy "first N saved" behavior only for old records saved before we
-    // persisted lead IDs.
-    const relevantLeads = record.leadIds && record.leadIds.length > 0
-      ? record.leadIds
-          .map((id) => leads.find((l) => l.id === id))
-          .filter((l): l is Lead => Boolean(l))
-      : leads.slice(0, record.leadCount)
-
-    if (relevantLeads.length === 0) {
-      toast.error('Those leads are no longer in your saved list')
-      return
-    }
-
     // Derive the format for old records that predate formatKey
     const formatKey: FormatKey = record.formatKey
       ?? (record.format === 'Excel CSV'
@@ -209,6 +253,35 @@ export default function ExportsPage() {
           : 'csv')
 
     try {
+      const validKeys = new Set(ALL_FIELDS.map((f) => f.key))
+      const fields = record.fields.filter((f) => validKeys.has(f))
+      const options = {
+        filename: record.filename,
+        fields: fields.length > 0 ? fields : undefined,
+        bom: formatKey === 'excel_csv',
+      }
+
+      if (record.allSaved) {
+        const result = await exportAllSavedLeadsCsv(options)
+        toast.success(`Exported ${result.exportedCount} lead${result.exportedCount !== 1 ? 's' : ''} from your current saved list`)
+        if (result.planCapped && result.upgradeNotice) toast.info(result.upgradeNotice)
+        return
+      }
+
+      const owner = accountId.current
+      const relevantLeads = record.leadIds && record.leadIds.length > 0
+        ? owner
+          ? await fetchSavedLeadsByIds(owner, record.leadIds)
+          : record.leadIds.flatMap((id) => leads.filter((lead) => lead.id === id))
+        : leads.slice(0, record.leadCount)
+      if (relevantLeads.length === 0) {
+        toast.error('Those leads are no longer in your saved list')
+        return
+      }
+      if (record.leadIds && relevantLeads.length < record.leadIds.length) {
+        toast.info('Some leads are no longer saved. The download includes the remaining leads.')
+      }
+
       if (formatKey === 'branded_pdf') {
         if (!isPaid) {
           toast.info('Branded PDF export is included with Pro and Agency.')
@@ -219,13 +292,7 @@ export default function ExportsPage() {
         return
       }
 
-      const validKeys = new Set(ALL_FIELDS.map((f) => f.key))
-      const fields = record.fields.filter((f) => validKeys.has(f))
-      const exportResult = await exportReturnedLeadsCsv(relevantLeads, {
-        filename: record.filename,
-        fields: fields.length > 0 ? fields : undefined,
-        bom: formatKey === 'excel_csv',
-      })
+      const exportResult = await exportReturnedLeadsCsv(relevantLeads, options)
       toast.success(`Re-exported ${exportResult.exportedCount} lead${exportResult.exportedCount !== 1 ? 's' : ''}`)
       if (exportResult.planCapped && exportResult.upgradeNotice) {
         toast.info(exportResult.upgradeNotice)
@@ -271,23 +338,34 @@ export default function ExportsPage() {
             <div className="lg:col-span-2 space-y-4">
               {/* Lead selection card */}
               <div className="bg-card border border-sand rounded-2xl overflow-hidden">
-                <div className="px-4 py-3 border-b border-sand flex items-center justify-between">
+                <div className="px-4 py-3 border-b border-sand flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display text-sm font-bold text-ink flex items-center gap-2">
                     <CheckSquare className="w-4 h-4 text-signal" />
                     Select Leads
                   </h2>
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs text-stone"><span className="font-mono">{selectedLeadIds.size}</span> of <span className="font-mono">{leads.length}</span> selected</span>
-                    <button
-                      onClick={() => handleSelectAllLeads(selectedLeadIds.size !== leads.length)}
-                      className="text-xs text-signal hover:text-signal-600 font-semibold"
-                    >
-                      {selectedLeadIds.size === leads.length ? 'Deselect all' : 'Select all'}
-                    </button>
-                  </div>
+                  {leads.length > 0 && (
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs text-stone"><span className="font-mono">{selectedLeadIds.size}</span> of <span className="font-mono">{leads.length}</span> selected</span>
+                      <button
+                        onClick={() => handleSelectAllLeads(selectedLeadIds.size !== leads.length)}
+                        className="text-xs text-signal hover:text-signal-600 font-semibold"
+                      >
+                        {selectedLeadIds.size === leads.length ? 'Deselect all' : nextOffset !== null ? 'Select loaded' : 'Select all'}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {leads.length === 0 ? (
+                {loadError ? (
+                  <div className="px-4 py-8 text-center">
+                    <p role="alert" className="text-sm text-ink-soft">Could not load your saved leads.</p>
+                    <button type="button" onClick={() => void loadLeads()} className="mt-2 min-h-11 text-sm font-semibold text-signal hover:text-signal-600">
+                      Retry
+                    </button>
+                  </div>
+                ) : loadingLeads && leads.length === 0 ? (
+                  <p role="status" className="px-4 py-8 text-center text-sm text-stone">Loading saved leads…</p>
+                ) : leads.length === 0 ? (
                   <div className="py-12 text-center">
                     <div className="w-14 h-14 rounded-2xl bg-signal-50 flex items-center justify-center mx-auto mb-3">
                       <Package className="w-7 h-7 text-signal" />
@@ -326,6 +404,14 @@ export default function ExportsPage() {
                         </div>
                       </label>
                     ))}
+                  </div>
+                )}
+                {nextOffset !== null && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sand px-4 py-2">
+                    <p className="text-xs text-stone">{leads.length.toLocaleString()} of {totalLeads.toLocaleString()} saved leads loaded</p>
+                    <button type="button" onClick={() => void loadLeads(nextOffset)} disabled={loadingLeads} className="min-h-11 text-sm font-semibold text-signal hover:text-signal-600 disabled:opacity-60">
+                      {loadingLeads ? 'Loading…' : 'Load more leads'}
+                    </button>
                   </div>
                 )}
               </div>
@@ -468,7 +554,7 @@ export default function ExportsPage() {
 
               {/* Export Button */}
               <button
-                onClick={handleExport}
+                onClick={() => void handleExport()}
                 disabled={exporting || selectedLeads.length === 0 || (format !== 'branded_pdf' && selectedFields.size === 0)}
                 className="w-full inline-flex items-center justify-center gap-2 bg-signal text-white text-sm font-semibold px-4 py-3 rounded-full hover:bg-signal-600 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
               >
@@ -485,7 +571,18 @@ export default function ExportsPage() {
                 )}
               </button>
 
-              {selectedLeads.length === 0 ? (
+              {useServerSavedLeads && totalLeads > 0 && format !== 'branded_pdf' && (
+                <button
+                  type="button"
+                  onClick={() => void handleExport(true)}
+                  disabled={exporting || selectedFields.size === 0}
+                  className="w-full min-h-11 rounded-full border border-sand bg-card px-4 py-2 text-sm font-semibold text-ink hover:border-signal disabled:opacity-60"
+                >
+                  Export all saved leads
+                </button>
+              )}
+
+              {selectedLeads.length === 0 && !(useServerSavedLeads && totalLeads > 0 && format !== 'branded_pdf') ? (
                 <p className="text-xs text-stone text-center">Select at least one lead to export</p>
               ) : format !== 'branded_pdf' && selectedFields.size === 0 ? (
                 <p className="text-xs text-stone text-center">Select at least one field to export</p>
@@ -561,7 +658,7 @@ export default function ExportsPage() {
                               className="inline-flex items-center gap-1.5 text-xs font-semibold border border-signal text-signal px-3 py-1.5 rounded-full hover:bg-signal hover:text-white transition-all"
                             >
                               <Download className="w-3 h-3" />
-                              Download
+                              {record.allSaved ? 'Export current list' : 'Download'}
                             </button>
                           </td>
                         </tr>

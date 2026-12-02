@@ -77,6 +77,8 @@ export interface CacheKeyParams {
  * legacy ZIP namespace.
  */
 export function buildCacheKey(params: CacheKeyParams): string {
+  // The opt-in pilot must never read or publish to legacy provider cache rows.
+  const namespace = process.env.LEADZIPP_DATA_MODE === 'overture-pilot' ? 'overture-pilot-v1:' : ''
   const cat = (params.category || '').trim()
   const kwSuffix =
     cat === 'Custom Keyword' ? `|${(params.keyword || '').trim().toLowerCase()}` : ''
@@ -86,10 +88,10 @@ export function buildCacheKey(params: CacheKeyParams): string {
     const norm = location.toLowerCase().replace(/\s+/g, ' ').replace(/\s*,\s*/g, ',')
     const cc = (params.countryCode ?? '').trim().toLowerCase()
     const km = params.radiusKm ?? Math.round((params.radiusMiles ?? 25) * 1.60934)
-    return `intl:${cc}:${norm}|${cat}|${km}km${kwSuffix}`
+    return `${namespace}intl:${cc}:${norm}|${cat}|${km}km${kwSuffix}`
   }
 
   const zip = (params.zipCode ?? '').trim()
   const radius = params.radiusMiles ?? 25
-  return `${zip}|${cat}|${radius}${kwSuffix}`
+  return `${namespace}${zip}|${cat}|${radius}${kwSuffix}`
 }

@@ -7,7 +7,9 @@ import { Eye, EyeOff, ArrowRight, Loader2, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { safeAuthRedirect } from "@/lib/authRedirect";
 import { friendlyAuthError } from "../authErrors";
+import { AuthFlowLink } from "../AuthFlowLink";
 import { track, readGclid } from "@/lib/analytics";
 
 /**
@@ -151,12 +153,17 @@ export default function SignupPage() {
       return;
     }
 
+    const params = new URLSearchParams(window.location.search);
+    const redirectTo = safeAuthRedirect(params.get("redirectTo"));
+    const callbackUrl = new URL("/auth/callback", window.location.origin);
+    if (redirectTo) callbackUrl.searchParams.set("next", redirectTo);
+
     const { data, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: { full_name: fullName },
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: callbackUrl.toString(),
       },
     });
 
@@ -219,7 +226,7 @@ export default function SignupPage() {
           );
         }
       }
-      router.push("/dashboard");
+      router.push(redirectTo ?? "/dashboard");
       return;
     }
 
@@ -260,9 +267,9 @@ export default function SignupPage() {
         </div>
         <p className="mt-5 text-center text-sm text-ink-soft">
           Already have an account?{" "}
-          <Link href="/login" className="font-semibold text-signal hover:text-signal-600 transition-colors">
+          <AuthFlowLink href="/login" className="font-semibold text-signal hover:text-signal-600 transition-colors">
             Sign in
-          </Link>
+          </AuthFlowLink>
         </p>
       </div>
     );
@@ -451,9 +458,9 @@ export default function SignupPage() {
       {/* Sign in link */}
       <p className="mt-5 text-center text-sm text-ink-soft">
         Already have an account?{" "}
-        <Link href="/login" className="font-semibold text-signal hover:text-signal-600 transition-colors">
+        <AuthFlowLink href="/login" className="font-semibold text-signal hover:text-signal-600 transition-colors">
           Sign in
-        </Link>
+        </AuthFlowLink>
       </p>
     </div>
   );

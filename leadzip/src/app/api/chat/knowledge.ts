@@ -13,18 +13,29 @@
 
 export const SUPPORT_EMAIL = 'support@leadzipp.com'
 
+const pilot = process.env.LEADZIPP_DATA_MODE === 'overture-pilot'
+const coverageNote = pilot
+  ? 'Find Leads searches Overture Places near a ZIP, postal code or city. Choose the country for numeric postal codes. Coverage varies by location. Ratings and review counts are unavailable in this pilot.'
+  : 'Search coverage and listing fields vary by area.'
+const opportunityNote = pilot
+  ? 'Check listed websites to see observed issues and their check dates in Marketing opportunities.'
+  : 'Opportunity scoring ranks listings using available website and review signals.'
+const searchAllowanceNote = pilot
+  ? 'Starting a new covered search uses one search from your allowance. Refining or paging within that search uses the same allowance.'
+  : 'A fresh provider search uses one search from your allowance. Opening cached results and refining them does not use another search.'
+
 export const PRODUCT_FACTS = `
-LeadZipp (leadzipp.com) is a B2B local lead generation SaaS. A user types a US ZIP code and a business category (plumbers, dentists, roofers, salons, HVAC, law firms, and 40+ more), sets a radius, and gets a scored list of real local businesses pulled live from Google Places and Yelp. Results include business name, address, phone, website, and rating. It is live data, not a static scraped database.
+LeadZipp (leadzipp.com) is a B2B local lead generation SaaS. Start with a ZIP code and optionally select a category to find listings with available contact details. ${coverageNote}
 
 Core features:
-- Lead scoring: every business gets a 0 to 100 opportunity score. Signals like no website, few reviews, or a low rating push a business up the list because those owners are most likely to need help.
+- Marketing opportunities: ${opportunityNote}
 - Email finder: for any business with a website, one tap returns the best contact email with a confidence badge (verified, likely, or pattern-based). It is metered in credits and every plan includes some. A credit is only spent on a successful new lookup, so cached results, failed lookups and pattern-based guesses cost nothing.
 - Exports: CSV, branded PDF, or push leads directly into HubSpot, Pipedrive, or GoHighLevel.
 - Map view: see leads plotted across the neighborhood, claim a ZIP, and get emailed when new businesses open in that area.
-- Filters: radius, rating, review count, has-website, category.
+- Filters: ${pilot ? 'ZIP or radius, category, listed phone, and website availability.' : 'radius, rating, review count, has-website, category.'}
 - Saved leads with notes and status tracking, plus search history on paid plans.
 
-What counts as a search: a "live search" is a new search that reaches the data providers, in other words a cache miss. Rerunning a search that is already cached, or refining filters on a result set you already pulled, does not consume any live-search allowance.
+What counts as a search: ${searchAllowanceNote}
 
 Plans and pricing (monthly, or about 20% less with annual billing):
 - Free: $0 forever. 25 new live searches per month and up to 25 per day, 25 saved leads, 3 saved searches, 5 lifetime email credits, lead scoring, lead details and contact info, and CSV export of the first 25 rows. No credit card required. Anonymous visitors can also run 5 free searches per day before creating an account.
@@ -105,14 +116,12 @@ const FAQ_ENTRIES: FaqEntry[] = [
   {
     id: 'lead-search',
     keywords: ['find leads', 'search leads', 'how does it work', 'how it works', 'get leads', 'lead search', 'zip code', 'zip', 'radius', 'generate leads', 'find businesses', 'search'],
-    answer:
-      'Type a ZIP code, pick a business category like plumbers or dentists, set your radius, and LeadZipp pulls every matching real business live from Google Places and Yelp. Each result is scored 0 to 100 by how much it likely needs your services, with phone, website, and address included. You can try your first searches free at leadzipp.com/signup.',
+    answer: `Enter a ZIP code and optionally pick a business category to see available listings. ${coverageNote} ${opportunityNote} You can start free at leadzipp.com/signup.`,
   },
   {
     id: 'lead-scoring',
     keywords: ['score', 'scoring', 'scored', 'ranked', 'ranking', '0-100', 'high scoring', 'opportunity'],
-    answer:
-      'Every business gets a 0 to 100 opportunity score. Signals like having no website, few reviews, or a low rating push a lead up your list, because those owners are the most likely to say yes to your services. Scoring is on every plan, including Free.',
+    answer: opportunityNote,
   },
   {
     id: 'email-finder',
@@ -136,7 +145,7 @@ const FAQ_ENTRIES: FaqEntry[] = [
     id: 'data-sources',
     keywords: ['data', 'data source', 'where does', 'google', 'yelp', 'accurate', 'real businesses', 'scraped', 'up to date', 'fresh'],
     answer:
-      'LeadZipp pulls live business listings from Google Places and Yelp: real names, addresses, phone numbers, ratings, and websites. It is not a static scraped database; every search runs against current data, so the leads are businesses you can call today.',
+      'LeadZipp uses local business listings. Names and addresses come from available sources, and phone numbers, websites, and ratings are shown when the source includes them.',
   },
   {
     id: 'map-view',

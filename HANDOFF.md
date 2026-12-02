@@ -1,10 +1,29 @@
-# HANDOFF — LeadZipp search returns 0 results in production
+# LeadZipp search release and incident history
 
-**Written for:** an AI coding agent (Codex) picking this up cold, with repo access.
-**Last verified:** 2026-11-30. **Status: PRODUCTION IS BROKEN RIGHT NOW.**
-**Repo is PUBLIC — never commit secrets. Env var NAMES only, never values.**
+## Production release on 2026-12-01
+
+Find Leads and Market Gaps now serve live results from Overture Maps Places.
+Signed-in tests on leadzipp.com returned exact ZIP results in Los Angeles,
+Doylestown, and Austin, postcode results in London and Berlin, and results in
+all six Market Gaps categories in Berlin.
+
+The first working Vercel deployment was `dpl_CY6aJ1eKjVakwWoC75xaQrWzA3NX`.
+The locally versioned `release/leadzipp-search` branch carries the scoped search
+source. It defaults to Overture for the browser and server. From `leadzip`, use
+`npm run prepare:catalog` with `uvx` installed to generate the catalog from
+Overture's latest release. The production build stops if the generated archive
+is missing. Keep the archive out of public Git history and include it in the
+staged Vercel upload. The Vercel project expects `leadzip` under its deployment
+root.
+`20261130_live_search_receipts.sql` and `20261201_search_query_options.sql` are
+already installed in production.
+
+This repository is public. Refer to environment variables by name and keep
+their values out of version control.
 
 ---
+
+## Historical incident recorded on 2026-11-30
 
 ## 1. TL;DR
 

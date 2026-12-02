@@ -1,4 +1,5 @@
 import { LocationNotFoundError, resolveSearchLocation } from '@/lib/geocode'
+import { isOverturePilot, OVERTURE_OUTSIDE_COVERAGE } from '@/lib/providers/overturePilotCoverage'
 
 /**
  * COMPETITOR ANALYSIS — top nearby same-category businesses for a lead.
@@ -53,6 +54,7 @@ export interface CompetitorRow {
   rating: number | null
   reviewCount: number | null
   hasWebsite: boolean
+  websiteStatus?: 'listed' | 'unknown'
   https: boolean
   hasPhone: boolean
   distanceMiles: number | null
@@ -62,6 +64,8 @@ export interface CompetitorRow {
 export interface CompetitorComparison {
   competitors: CompetitorRow[]
   insights: string[]
+  source?: 'overture_places'
+  sourceLicenses?: Record<string, string>
 }
 
 interface GooglePlaceLite {
@@ -101,6 +105,13 @@ export class CompetitorLookupError extends Error {
 }
 
 export async function findCompetitors(input: CompetitorInput): Promise<CompetitorComparison> {
+  if (isOverturePilot()) {
+    const { findOvertureCompetitors } = await import('@/lib/providers/overturePlacesProvider')
+    const comparison = await findOvertureCompetitors(input)
+    if (!comparison) throw new CompetitorLookupError(OVERTURE_OUTSIDE_COVERAGE, 'no_location')
+    return comparison
+  }
+
   const apiKey = process.env.GOOGLE_PLACES_API_KEY
   if (!apiKey) {
     throw new CompetitorLookupError('GOOGLE_PLACES_API_KEY not configured', 'not_configured')

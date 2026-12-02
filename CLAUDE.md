@@ -4,12 +4,11 @@ Read this first. It is also what OpenAI Codex loads as its instruction file
 (`~/.codex/config.toml` sets `project_doc_fallback_filenames = ["CLAUDE.md"]`),
 so it must stay accurate for both Claude Code and Codex.
 
-## ⚠️ Current production incident
+## Production search release
 
-**Lead search has returned ~0 results since 2026-09-02 and is still broken.**
-Before touching search, provider, or audit code, read **[HANDOFF.md](HANDOFF.md)**
-— it has the evidence, the root cause, what is already fixed, and the ordered
-task list. Do not start debugging from scratch.
+Find Leads and Market Gaps moved to the Overture catalog on 2026-12-01.
+Read the release and historical incident notes in [HANDOFF.md](HANDOFF.md)
+before changing the search provider or deploying from Git.
 
 ## What this repo actually is
 

@@ -65,7 +65,7 @@ export function RecentSearches({ searches, onRerun }: RecentSearchesProps) {
                 )}
                 <span className="inline-flex items-center gap-1 text-xs text-stone">
                   <Compass className="h-2.5 w-2.5 shrink-0" />
-                  {search.radius} mi
+                  {search.exactZip ? 'ZIP only' : `${search.radius} mi`}
                 </span>
               </div>
               <div className="mt-0.5 flex items-center gap-2">

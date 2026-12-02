@@ -28,7 +28,7 @@ export function calculateLeadScore(lead: Partial<Lead>, params?: Partial<SearchP
   // WEBSITE — the dominant opportunity signal. No website = the strongest
   // "needs you" flag an agency can find, so it earns the biggest single boost.
   if (!lead.website || lead.website.trim() === '') {
-    score += 35 // No website = prime opportunity for a web-design/marketing pitch
+    if (lead.websiteStatus !== 'unknown') score += 35 // No website = prime opportunity for a web-design/marketing pitch
   } else {
     score += 5 // Already has a site — still reachable, but far less to sell
   }
@@ -38,18 +38,20 @@ export function calculateLeadScore(lead: Partial<Lead>, params?: Partial<SearchP
   // reviews mean an established operation that needs little, so it adds almost
   // nothing. A missing count is treated as thin (opportunity), not neutral.
   const reviews = lead.reviewCount ?? 0
-  if (reviews < 5) score += 20 // barely any footprint = wide-open opportunity
-  else if (reviews < 15) score += 15
-  else if (reviews < 40) score += 10
-  else if (reviews < 100) score += 5
-  else score += 2 // established — needs the least help
+  if (lead.listingSource !== 'overture_places' || lead.reviewCount != null) {
+    if (reviews < 5) score += 20 // barely any footprint = wide-open opportunity
+    else if (reviews < 15) score += 15
+    else if (reviews < 40) score += 10
+    else if (reviews < 100) score += 5
+    else score += 2 // established — needs the least help
+  }
 
   // RATING as reputation gap: a low/middling rating is a fixable reputation
   // problem (they need help); a stellar rating means they're already thriving.
   // Missing rating is neutral opportunity. Guard the very bottom so 1-star
   // spam / defunct listings don't rocket to the top of the list.
   if (!lead.rating) {
-    score += 10 // no/unknown rating — neutral opportunity
+    if (lead.listingSource !== 'overture_places') score += 10 // no/unknown rating — neutral opportunity
   } else if (lead.rating < 2.0) {
     score += 5 // likely spam or defunct — not a real opportunity
   } else if (lead.rating < 3.0) {

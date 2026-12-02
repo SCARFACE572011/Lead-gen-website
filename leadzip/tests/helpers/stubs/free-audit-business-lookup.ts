@@ -19,12 +19,20 @@ export class BusinessLookupError extends Error {
 interface LookupState {
   calls: Array<{ businessName: string; location: string }>
   result: unknown
+  locationError?: Error | 'outside'
 }
 
 function state(): LookupState {
   const g = globalThis as { __freeAuditLookupState?: LookupState }
   g.__freeAuditLookupState ??= { calls: [], result: null }
   return g.__freeAuditLookupState
+}
+
+export async function resolveOvertureSearchLocation() {
+  const { locationError } = state()
+  if (locationError === 'outside') return null
+  if (locationError) throw locationError
+  return { lat: 1, lon: 1 }
 }
 
 export async function findBusiness(businessName: string, location: string): Promise<unknown> {

@@ -38,7 +38,7 @@ ${GA4_ID && !GTM_ID ? `if(granted){w.__leadzipGa4Configured=true;w.gtag('js',new
 const SITE_TITLE =
   "Local Business Leads by ZIP Code | LeadZipp";
 const SITE_DESCRIPTION =
-  "Find and score local business leads by ZIP code or city with live Google and Yelp data. Get phones, websites and emails, then export to your CRM.";
+  "Find and score local business leads by ZIP code or city. Build a prospect list with available phone numbers, websites, and email addresses.";
 const OG_IMAGE = "/og?title=Find+local+business+leads.&subtitle=Scored+prospects+by+ZIP+code,+city,+category,+and+radius";
 
 export const metadata: Metadata = {
@@ -59,8 +59,6 @@ export const metadata: Metadata = {
     "B2B leads",
     "sales prospecting",
     "local lead finder",
-    "Google Places leads",
-    "Yelp business data",
     "email finder",
     "lead scoring",
     "CSV lead export",
@@ -115,7 +113,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-full flex flex-col font-sans overflow-x-hidden">
         <a
           href="#main-content"

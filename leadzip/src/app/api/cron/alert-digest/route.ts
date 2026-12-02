@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import nodemailer from 'nodemailer'
+import { createLeadZippMailer } from '@/lib/leadZippMail'
 import { searchLeadsCombined } from '@/lib/providers/combinedProvider'
 import { buildCacheKey, CACHE_TTL_MS } from '@/lib/leadsCache'
 import { isUsZip } from '@/lib/geocode'
@@ -8,6 +8,8 @@ import type { SearchParams, SearchResult, Lead } from '@/types/lead'
 import { SITE_URL } from '@/lib/siteUrl'
 import { resolveProductAccess } from '@/lib/productAccess'
 import { getPlanPolicy } from '@/lib/planPolicy'
+import { isOvertureLeadId, isOverturePilot, OVERTURE_SOURCE } from '@/lib/providers/overturePilotCoverage'
+import { readSavedSearchOptions, savedSearchUrl } from '@/types/saved-search'
 
 const siteUrl = SITE_URL
 
@@ -70,13 +72,16 @@ function paramsForSavedSearch(row: Record<string, unknown>): SearchParams {
   const radiusKm = typeof rawKm === 'number' && rawKm > 0 ? Math.round(rawKm) : undefined
   const keyword = (row.keyword as string | null) ?? undefined
   const category = (row.category as string | null) ?? ''
+  const options = readSavedSearchOptions(row.search_options)
 
   // US ZIP fast path — byte-for-byte the legacy params (no radiusKm, no country),
   // so the legacy cache key `{zip}|{category}|{miles}` is reproduced exactly.
   if (usIntent && isUsZip(locationText)) {
-    return { zipCode: locationText, radiusMiles, category, keyword }
+    return { zipCode: locationText, radiusMiles, category, keyword, ...options }
   }
   return {
+    ...options,
+    exactZip: undefined,
     zipCode: '',
     location: locationText,
     countryCode: countryCode || undefined,
@@ -94,8 +99,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
-    console.error('alert-digest: GMAIL credentials not configured')
+  const mailer = createLeadZippMailer()
+  if (!mailer) {
+    console.error('alert-digest: LeadZipp mail is not configured')
     return NextResponse.json({ error: 'Email not configured' }, { status: 503 })
   }
 
@@ -105,14 +111,6 @@ export async function GET(request: NextRequest) {
     console.error('alert-digest: Supabase URL/service role key not configured')
     return NextResponse.json({ error: 'Supabase not configured' }, { status: 503 })
   }
-
-  const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user: process.env.GMAIL_USER,
-      pass: process.env.GMAIL_APP_PASSWORD,
-    },
-  })
 
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
@@ -133,7 +131,22 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ processed: 0, emailed: 0 })
   }
 
-  const userIds = [...new Set(savedSearches.map((s) => s.user_id as string))]
+  const candidateIds = [...new Set(savedSearches.map((s) => s.user_id as string))]
+  const { data: preferences, error: preferencesError } = await supabase
+    .from('notification_preferences')
+    .select('user_id')
+    .eq('email_leads_found', false)
+    .in('user_id', candidateIds)
+  // During rollout an unmigrated project still honors the existing per-search
+  // opt-in. A failed lookup on a migrated project cannot override an opt-out.
+  if (preferencesError && !['PGRST205', '42P01'].includes(preferencesError.code)) {
+    console.error('alert-digest: preference lookup failed', preferencesError.code)
+    return NextResponse.json({ error: 'Alert preferences are unavailable' }, { status: 503 })
+  }
+  const optedOut = new Set((preferences ?? []).map((row) => row.user_id as string))
+  const userIds = candidateIds.filter((id) => !optedOut.has(id))
+  if (userIds.length === 0) return NextResponse.json({ processed: 0, emailed: 0 })
+
   const { data: profiles, error: profilesError } = await supabase
     .from('users_profile')
     .select('id, email, full_name')
@@ -169,10 +182,13 @@ export async function GET(request: NextRequest) {
   let emailed = 0
   let quotaSkipped = 0
   let entitlementSkipped = 0
+  let providerSkipped = 0
+  let coverageSkipped = 0
   const processedBySubject = new Map<string, number>()
   const refreshedBySubject = new Map<string, number>()
 
   for (const row of savedSearches) {
+    if (optedOut.has(row.user_id as string)) continue
     const access = alertAccess.get(row.user_id as string)
     const alreadyProcessed = access
       ? processedBySubject.get(access.subjectUserId) ?? 0
@@ -185,57 +201,112 @@ export async function GET(request: NextRequest) {
 
     try {
       const params = paramsForSavedSearch(row as Record<string, unknown>)
+      const pilot = isOverturePilot()
+      const canTrackSource = 'last_result_source' in row
+      if (pilot && !canTrackSource) {
+        // A pilot alert needs a durable seed marker to stop it comparing
+        // unrelated provider snapshots. Legacy alerts can use the old shape.
+        providerSkipped++
+        continue
+      }
+      // Keep the previous snapshot when changing sources makes the saved
+      // criteria unavailable. A broader substitute would generate false alerts.
+      if (pilot ? params.minRating || params.minReviews || params.noWebsite : params.exactZip || params.websiteUnlisted) {
+        coverageSkipped++
+        continue
+      }
 
-      // Route through leads_cache first (same key / service-role pattern as the
-      // search route). Only fetch live on a MISS, then write the pool back so the
-      // next alert run — and interactive searches — reuse it instead of re-billing.
-      const cacheKey = buildCacheKey(params)
       let result: SearchResult
-      const { data: cached } = await supabase
-        .from('leads_cache')
-        .select('leads, total, source')
-        .eq('cache_key', cacheKey)
-        .gt('expires_at', new Date().toISOString())
-        .maybeSingle()
-
-      // Empty cached pools are treated as a MISS (transient provider failures
-      // must not pin "0 results" for the TTL) — same rule as the search route.
-      if (cached && ((cached.leads as Lead[])?.length ?? 0) > 0) {
-        const cachedLeads = (cached.leads as Lead[]) ?? []
-        result = {
-          leads: cachedLeads,
-          total: (cached.total as number | null) ?? cachedLeads.length,
-          source: (cached.source as string | null) ?? undefined,
-        }
-      } else {
-        // Billable refresh: charge the alert budget described at the top of
-        // this file, never the customer's interactive live-search allowance.
-        // Cached alert checks never reach here, so they stay free.
-        const refreshBudget = access.limit ?? ADMIN_ALERT_REFRESH_CAP_PER_RUN
-        const refreshesUsed = refreshedBySubject.get(access.subjectUserId) ?? 0
-        if (refreshesUsed >= refreshBudget) {
-          quotaSkipped++
-          continue
-        }
-        refreshedBySubject.set(access.subjectUserId, refreshesUsed + 1)
-
+      if (pilot) {
+        // Pilot refinements query the local dataset directly. The old cache
+        // contains a capped pool without these saved-filter choices.
         result = await searchLeadsCombined(params)
-        // Write-through to the cache (service-role client bypasses RLS).
-        // Never cache an empty pool — see the empty-MISS rule above.
-        if (result.leads.length > 0) {
-          await supabase.from('leads_cache').upsert({
-            cache_key: cacheKey,
-            leads: result.leads,
-            total: result.total,
-            source: result.source ?? 'osm',
-            expires_at: new Date(Date.now() + CACHE_TTL_MS).toISOString(),
-          })
+      } else {
+        const cacheKey = buildCacheKey(params)
+        const { data: cached } = await supabase
+          .from('leads_cache')
+          .select('leads, total, source')
+          .eq('cache_key', cacheKey)
+          .gt('expires_at', new Date().toISOString())
+          .maybeSingle()
+
+        const cachedLeads = (cached?.leads as Lead[] | null) ?? []
+        if (cachedLeads.length > 0) {
+          result = {
+            leads: cachedLeads,
+            total: (cached?.total as number | null) ?? cachedLeads.length,
+            source: (cached?.source as string | null) ?? undefined,
+          }
+        } else {
+          // Legacy provider refreshes are capped without spending the user's
+          // interactive search allowance.
+          const refreshBudget = access.limit ?? ADMIN_ALERT_REFRESH_CAP_PER_RUN
+          const refreshesUsed = refreshedBySubject.get(access.subjectUserId) ?? 0
+          if (refreshesUsed >= refreshBudget) {
+            quotaSkipped++
+            continue
+          }
+          refreshedBySubject.set(access.subjectUserId, refreshesUsed + 1)
+
+          const poolParams = {
+            ...params,
+            keyword: params.category === 'Custom Keyword' ? params.keyword : undefined,
+            hasWebsite: undefined,
+            noWebsite: undefined,
+            websiteUnlisted: undefined,
+            hasPhone: undefined,
+            minRating: undefined,
+            minReviews: undefined,
+          }
+          result = await searchLeadsCombined(poolParams)
+          if (!result.degraded && result.leads.length > 0) {
+            await supabase.from('leads_cache').upsert({
+              cache_key: cacheKey,
+              leads: result.leads,
+              total: result.total,
+              source: result.source ?? 'osm',
+              expires_at: new Date(Date.now() + CACHE_TTL_MS).toISOString(),
+            })
+          }
         }
       }
 
-      const newIds = result.leads.map((l) => l.id)
+      if (result.coverage === 'outside') {
+        coverageSkipped++
+        continue
+      }
+      if (result.degraded) {
+        // Preserve the last successful snapshot so recovery does not re-alert old leads.
+        providerSkipped++
+        console.warn('alert-digest: data provider unavailable', result.providerErrors)
+        continue
+      }
+
+      if (pilot && result.total > result.leads.length) {
+        // Diffing a changing top-N can confuse a previously unshown business
+        // with a new one. Wait for a saved search with complete results.
+        coverageSkipped++
+        continue
+      }
+
+      const keyword = pilot || params.category === 'Custom Keyword' ? '' : params.keyword?.trim().toLowerCase() ?? ''
+      const matchingLeads = result.leads.filter((lead) => (
+        (!keyword || lead.businessName.toLowerCase().includes(keyword)) &&
+        (!params.hasWebsite || Boolean(lead.website)) &&
+        (!params.noWebsite || (!lead.website && lead.websiteStatus !== 'unknown')) &&
+        (!params.websiteUnlisted || lead.websiteStatus === 'unknown') &&
+        (!params.hasPhone || Boolean(lead.phone)) &&
+        (!params.minRating || (lead.rating != null && lead.rating >= params.minRating)) &&
+        (!params.minReviews || (lead.reviewCount != null && lead.reviewCount >= params.minReviews))
+      ))
+      const newIds = matchingLeads.map((l) => l.id)
       const lastIds: string[] = (row.last_place_ids as string[]) ?? []
-      const newLeads = result.leads.filter((l) => !lastIds.includes(l.id))
+      const switchedProvider = newIds.length > 0 && lastIds.length > 0 &&
+        newIds.some(isOvertureLeadId) !== lastIds.some(isOvertureLeadId)
+      // Provider-specific IDs cannot be compared. Seed the replacement snapshot
+      // silently so the first pilot run does not alert on every existing business.
+      const seedPilotSnapshot = pilot && (row.last_result_source !== OVERTURE_SOURCE || !row.last_run_at)
+      const newLeads = switchedProvider || seedPilotSnapshot ? [] : matchingLeads.filter((l) => !lastIds.includes(l.id))
 
       if (newLeads.length > 0) {
         const profile = profileMap.get(row.user_id as string)
@@ -247,19 +318,15 @@ export async function GET(request: NextRequest) {
 
         const firstName = profile.full_name?.split(' ')[0] ?? 'there'
         const n = newLeads.length
-        // The /search page accepts an international location string in ?zip plus
-        // ?country and ?radiusKm hints, so pass both through when the row carries
-        // them — otherwise the rerun link resolves to a different place (or a
-        // different radius, and so a different cache pool) than the alert itself.
-        const searchUrl = [
-          `${siteUrl}/search`,
-          `?zip=${encodeURIComponent(row.zip as string)}`,
-          `&radius=${row.radius}`,
-          `&category=${encodeURIComponent(row.category as string)}`,
-          params.countryCode ? `&country=${encodeURIComponent(params.countryCode)}` : '',
-          params.radiusKm != null ? `&radiusKm=${params.radiusKm}` : '',
-          row.keyword ? `&keyword=${encodeURIComponent(row.keyword as string)}` : '',
-        ].join('')
+        const searchUrl = siteUrl + savedSearchUrl({
+          zip: row.zip as string,
+          radius: params.radiusMiles,
+          category: params.category,
+          keyword: params.keyword,
+          countryCode: params.countryCode,
+          radiusKm: params.radiusKm,
+          searchOptions: readSavedSearchOptions(row.search_options),
+        })
 
         const subject = `${n} new lead${n === 1 ? '' : 's'} for "${row.name}"`
         const businessList = newLeads.map((l) => l.businessName).join('\n')
@@ -278,8 +345,8 @@ export async function GET(request: NextRequest) {
           '- LeadZipp',
         ].join('\n')
 
-        await transporter.sendMail({
-          from: `"LeadZipp" <${process.env.GMAIL_USER}>`,
+        await mailer.transporter.sendMail({
+          from: mailer.from,
           to: profile.email,
           subject,
           text,
@@ -289,13 +356,15 @@ export async function GET(request: NextRequest) {
       }
 
       // Update snapshot after successful email (or when no new leads)
-      await supabase
+      const snapshot = await supabase
         .from('saved_searches')
         .update({
           last_place_ids: newIds,
           last_run_at: new Date().toISOString(),
+          ...(canTrackSource && { last_result_source: pilot ? OVERTURE_SOURCE : result.source ?? null }),
         })
         .eq('id', row.id as string)
+      if (snapshot.error) throw snapshot.error
 
       processed++
     } catch (err) {
@@ -303,5 +372,5 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ processed, emailed, quotaSkipped, entitlementSkipped })
+  return NextResponse.json({ processed, emailed, quotaSkipped, entitlementSkipped, providerSkipped, coverageSkipped })
 }

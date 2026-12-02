@@ -18,6 +18,12 @@ const DELAY_MS = 8_000
 // flow is off-limits (a logged-in owner shouldn't be pitched a signup discount).
 const APP_ROUTE_PREFIXES = [
   '/dashboard',
+  '/search',
+  '/market-gaps',
+  '/saved',
+  '/saved-searches',
+  '/history',
+  '/exports',
   '/admin',
   '/login',
   '/signup',
@@ -134,7 +140,7 @@ export function PromoPopup() {
 
   // Only surface on a marketing route. If the timer fired while the visitor was
   // deeper in the app, it waits and appears when they return to a public page.
-  const shouldShow = ready && !dismissed && !isAppRoute(pathname)
+  const shouldShow = ready && !dismissed && !isAppRoute(pathname) && !looksLoggedIn()
 
   // Visibility is DERIVED from shouldShow, never mirrored into a second piece
   // of state. An earlier version kept an `open` state and set it from an effect

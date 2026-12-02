@@ -22,22 +22,29 @@ import {
   ChevronDown,
   MoreHorizontal,
 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn, formatDistance, type DistanceUnit } from '@/lib/utils'
 import { Lead, DigitalHealthDetails } from '@/types/lead'
+import { isOvertureLeadId, isOverturePilotUi } from '@/lib/providers/overturePilotCoverage'
 import { LeadScore } from './LeadScore'
 import { HealthScoreBadge } from './HealthScoreBadge'
 import { CompetitorsPanel } from './CompetitorsPanel'
+import type { LeadEmailFound } from '@/lib/leadEmail'
+import { hasCurrentWebsiteCheck, requestWebsiteCheck, type WebsiteCheckResult } from '@/lib/leadOpportunity'
+import { WebsiteCheckSummary } from './WebsiteCheckSummary'
 
 interface LeadCardProps {
   lead: Lead
   onSave: (lead: Lead) => void
+  onEmailFound: LeadEmailFound
+  onWebsiteCheck?: (lead: Lead, result: WebsiteCheckResult) => void
   isSaved?: boolean
   isSelected?: boolean
   onSelect?: (id: string) => void
+  distanceUnit?: DistanceUnit
 }
 
 function StarRating({ rating, reviewCount }: { rating: number | null; reviewCount: number | null }) {
-  if (rating === null) return <span className="text-xs text-stone">No reviews</span>
+  if (rating === null) return <span className="text-xs text-stone">Reviews unavailable</span>
 
   const full = Math.floor(rating)
   const partial = rating % 1
@@ -78,14 +85,20 @@ function formatWebsite(url: string): string {
 export function LeadCard({
   lead,
   onSave,
+  onEmailFound,
+  onWebsiteCheck,
   isSaved = false,
   isSelected = false,
   onSelect,
+  distanceUnit = 'mi',
 }: LeadCardProps) {
   const [noteOpen, setNoteOpen] = useState(false)
   const [moreActionsOpen, setMoreActionsOpen] = useState(false)
   const [noteDraft, setNoteDraft] = useState(lead.notes ?? '')
   const hasWebsite = Boolean(lead.website && lead.website.trim() !== '')
+  const distance = lead.distanceMiles != null && lead.distanceMiles >= 0.05
+    ? formatDistance(lead.distanceMiles, distanceUnit) : ''
+  const { email: foundEmail, emailConfidence } = lead
 
   // "Not found" is a claim about the prospect, so it is reserved for a lookup
   // that actually ran. Credit exhaustion, outages and rate limits each get
@@ -93,15 +106,12 @@ export function LeadCard({
   type EmailState =
     | 'idle'
     | 'loading'
-    | 'found'
     | 'not_found'
     | 'upgrade'
     | 'rate_limited'
     | 'unavailable'
   const [emailState, setEmailState] = useState<EmailState>('idle')
-  const [foundEmail, setFoundEmail] = useState<string>('')
   const [emailNote, setEmailNote] = useState<string>('')
-  const [emailConfidence, setEmailConfidence] = useState<'verified' | 'likely' | 'guessed'>('guessed')
 
   async function handleFindEmail() {
     if (!lead.website) return
@@ -111,7 +121,7 @@ export function LeadCard({
       const res = await fetch('/api/leads/enrich/email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domain: lead.website }),
+        body: JSON.stringify({ domain: lead.website, leadId: lead.id }),
       })
       let data: {
         email?: string
@@ -127,9 +137,8 @@ export function LeadCard({
       }
 
       if (res.ok && data.email) {
-        setFoundEmail(data.email)
-        setEmailConfidence(data.confidence ?? 'guessed')
-        setEmailState('found')
+        onEmailFound(lead, { email: data.email, emailConfidence: data.confidence ?? 'guessed' })
+        setEmailState('idle')
         return
       }
       if (res.ok) {
@@ -172,56 +181,44 @@ export function LeadCard({
     verified: 'bg-green-50 text-green-700',
     likely: 'bg-amber-50 text-amber-700',
     guessed: 'bg-paper-2 text-stone',
-  }[emailConfidence]
+  }[emailConfidence ?? 'guessed']
 
-  type HealthState = 'idle' | 'loading' | 'found' | 'unreachable'
-  const [localHealthState, setLocalHealthState] = useState<HealthState>('idle')
-  const [localHealthScore, setLocalHealthScore] = useState<number | null>(null)
-  const [localHealthDetails, setLocalHealthDetails] = useState<DigitalHealthDetails | null>(null)
+  const [checkingWebsite, setCheckingWebsite] = useState(false)
+  const [checkUnavailable, setCheckUnavailable] = useState(false)
+  const [localCheck, setLocalCheck] = useState<{ website: string; result: WebsiteCheckResult } | null>(null)
   const [breakdownOpen, setBreakdownOpen] = useState(false)
   const [hoursOpen, setHoursOpen] = useState(false)
 
-  // Merge local state with lead prop (batch health check updates lead prop)
-  const healthScore = localHealthScore ?? lead.digitalHealthScore ?? 0
-  const healthDetails = localHealthDetails ?? lead.digitalHealthDetails ?? null
-  const healthState: HealthState = localHealthState !== 'idle'
-    ? localHealthState
-    : lead.digitalHealthScore !== undefined ? 'found' : 'idle'
+  const checkResult = localCheck?.website === lead.website ? localCheck.result : undefined
+  const checkedLead = checkResult
+    ? {
+        ...lead,
+        digitalHealthScore: checkResult.score,
+        digitalHealthDetails: checkResult.details,
+        opportunityEvidence: checkResult.opportunityEvidence,
+      }
+    : lead
+  const healthScore = checkedLead.digitalHealthScore
+  const healthDetails = checkedLead.digitalHealthDetails
+  const completedCheck = hasCurrentWebsiteCheck(checkedLead)
 
   async function handleCheckHealth() {
-    if (!lead.website) return
-    setLocalHealthState('loading')
-    try {
-      const res = await fetch('/api/leads/enrich/health', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ website: lead.website }),
-      })
-      const data = await res.json()
-      if (res.ok && typeof data.score === 'number') {
-        setLocalHealthScore(data.score)
-        setLocalHealthDetails(data.details ?? null)
-        setLocalHealthState('found')
-      } else {
-        setLocalHealthState('unreachable')
-      }
-    } catch {
-      setLocalHealthState('unreachable')
-    }
+    if (!lead.website || checkingWebsite) return
+    setCheckingWebsite(true)
+    setCheckUnavailable(false)
+    const result = await requestWebsiteCheck(lead.website)
+    setCheckingWebsite(false)
+    if (!result?.opportunityEvidence) setCheckUnavailable(true)
+    if (!result) return
+    setLocalCheck({ website: lead.website, result })
+    onWebsiteCheck?.(lead, result)
   }
 
-  // Merge Find Email / health results into the lead on save so the
-  // enrichment data reaches localStorage, Supabase, and exports instead of
-  // living only in component state
+  // Health results created in this card are included when saving the lead.
   function handleSaveClick() {
     onSave({
-      ...lead,
+      ...checkedLead,
       notes: noteDraft,
-      ...(emailState === 'found' && foundEmail
-        ? { email: foundEmail, emailConfidence }
-        : {}),
-      ...(localHealthScore != null ? { digitalHealthScore: localHealthScore } : {}),
-      ...(localHealthDetails ? { digitalHealthDetails: localHealthDetails } : {}),
     })
   }
 
@@ -282,13 +279,13 @@ export function LeadCard({
 
   const VISIBLE_SIGNALS: { key: keyof DigitalHealthDetails; label: string; pts: number; caveat?: string }[] = [
     { key: 'hasHttps', label: 'SSL / HTTPS', pts: 5 },
-    { key: 'mobileResponsive', label: 'Mobile-friendly', pts: 10 },
+    { key: 'mobileResponsive', label: 'Mobile viewport tag', pts: 10 },
     { key: 'hasAnalytics', label: 'Google Analytics', pts: 10 },
     { key: 'hasGoogleAds', label: 'Google Ads', pts: 15 },
     { key: 'hasFacebookAds', label: 'Facebook Ads', pts: 15 },
-    { key: 'hasGBP', label: 'Google Business Profile', pts: 15, caveat: 'detected from site' },
-    { key: 'hasContactForm', label: 'Contact form / email', pts: 10 },
-    { key: 'fastLoad', label: 'Fast server response', pts: 10 },
+    { key: 'hasGBP', label: 'Google Maps link', pts: 15, caveat: 'detected from site' },
+    { key: 'hasContactForm', label: 'Form or email in page source', pts: 10 },
+    { key: 'fastLoad', label: 'Check completed in under 3 seconds', pts: 10 },
   ]
 
   return (
@@ -329,17 +326,18 @@ export function LeadCard({
           <div className="flex-1 min-w-0">
             <h3 className="truncate text-[15px] font-semibold font-display text-ink leading-snug">{lead.businessName}</h3>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+              {lead.category && <span className="text-xs font-medium text-ink-soft">{lead.category}</span>}
               {lead.rating !== null && (
                 <span className="text-xs text-amber-600 font-medium font-mono">
                   ★ {lead.rating?.toFixed(1)}
                   {lead.reviewCount != null && <span className="text-stone"> ({lead.reviewCount})</span>}
                 </span>
               )}
-              {lead.distanceMiles !== null && lead.distanceMiles !== undefined && (
-                <span className="text-xs text-stone font-mono">· {lead.distanceMiles.toFixed(1)} mi</span>
+              {distance && (
+                <span className="text-xs text-stone font-mono">· {distance}</span>
               )}
               {!lead.website && (
-                <span className="rounded-full bg-signal-50 px-2 py-0.5 text-xs font-semibold text-signal-600">No website</span>
+                <span className="rounded-full bg-paper-2 px-2 py-0.5 text-xs font-medium text-ink-soft">Website unlisted</span>
               )}
               {lead.openNow === false && (
                 <span className="rounded-full bg-paper-2 px-2 py-0.5 text-xs font-medium text-stone">Closed now</span>
@@ -353,7 +351,7 @@ export function LeadCard({
               </p>
             )}
           </div>
-          <LeadScore score={lead.leadScore} size="sm" />
+          {!isOvertureLeadId(lead.id) && <LeadScore score={lead.leadScore} size="sm" />}
         </div>
 
         <div className="mt-3 flex items-center gap-2">
@@ -387,8 +385,8 @@ export function LeadCard({
               <Globe className="h-4 w-4" />
             </a>
           )}
-          {hasWebsite && (
-            emailState === 'found' ? (
+          {(hasWebsite || foundEmail) && (
+            foundEmail ? (
               <a
                 href={`mailto:${foundEmail}`}
                 title={foundEmail}
@@ -458,7 +456,7 @@ export function LeadCard({
           </div>
         </div>
         <div className="flex flex-col items-end gap-1.5">
-          <LeadScore score={lead.leadScore} size="sm" />
+          {!isOvertureLeadId(lead.id) && <LeadScore score={lead.leadScore} size="sm" />}
           <HealthScoreBadge lead={lead} />
         </div>
       </div>
@@ -470,10 +468,10 @@ export function LeadCard({
       <div className="flex items-start gap-1.5 text-xs text-stone">
         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal" />
         <span className="leading-relaxed">
-          {lead.address}, {lead.city}, {lead.state} {lead.zipCode}
-          {lead.distanceMiles !== null && (
+          {[lead.address, lead.city, [lead.state, lead.zipCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
+          {distance && (
             <span className="ml-1 font-medium font-mono text-ink-soft">
-              · {lead.distanceMiles.toFixed(1)} mi
+              · {distance}
             </span>
           )}
           {lead.nearbyCompetitorCount != null && lead.nearbyCompetitorCount > 0 && (
@@ -532,9 +530,9 @@ export function LeadCard({
           {formatWebsite(lead.website)}
         </a>
       ) : (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-signal-50 px-2.5 py-0.5 text-xs font-semibold text-signal-600 w-fit">
+        <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-paper-2 px-2.5 py-0.5 text-xs font-medium text-ink-soft">
           <AlertCircle className="h-3 w-3 shrink-0" />
-          No Website — High Opportunity
+          Website unlisted
         </span>
       )}
 
@@ -611,9 +609,9 @@ export function LeadCard({
           {isSaved ? 'Saved' : 'Save'}
         </button>
 
-        {hasWebsite && (
+        {(hasWebsite || foundEmail) && (
           <>
-            {emailState === 'idle' && (
+            {emailState === 'idle' && !foundEmail && (
               <button
                 onClick={handleFindEmail}
                 aria-label="Find email"
@@ -631,7 +629,7 @@ export function LeadCard({
               </span>
             )}
 
-            {emailState === 'found' && (
+            {foundEmail && (
               <div className="flex items-center gap-1.5">
                 <a
                   href={`mailto:${foundEmail}`}
@@ -639,9 +637,11 @@ export function LeadCard({
                 >
                   {foundEmail}
                 </a>
-                <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold', confidenceBadgeClass)}>
-                  {emailConfidence}
-                </span>
+                {emailConfidence && (
+                  <span className={cn('rounded-full px-1.5 py-0.5 text-xs font-semibold', confidenceBadgeClass)}>
+                    {emailConfidence}
+                  </span>
+                )}
               </div>
             )}
 
@@ -697,7 +697,7 @@ export function LeadCard({
             {noteOpen ? 'Hide note' : 'Add note'}
           </button>
 
-          {(auditState === 'idle' || auditState === 'error') && (
+          {!isOverturePilotUi() && (auditState === 'idle' || auditState === 'error') && (
             <button onClick={handleGenerateAudit} className="flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1.5 text-xs font-medium text-ink-soft hover:text-ink">
               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
               Create audit
@@ -731,17 +731,7 @@ export function LeadCard({
             Competitors
           </button>
 
-          {hasWebsite && healthState === 'idle' && (
-            <button onClick={handleCheckHealth} className="flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1.5 text-xs font-medium text-green-700 hover:text-green-800">
-              <Zap className="h-3.5 w-3.5" aria-hidden="true" />Check website
-            </button>
-          )}
-          {hasWebsite && healthState === 'loading' && (
-            <span className="flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1.5 text-xs text-stone">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />Checking…
-            </span>
-          )}
-          {hasWebsite && healthState === 'found' && (
+          {hasWebsite && healthScore !== undefined && !isOvertureLeadId(lead.id) && (
             <span className={cn('rounded-full bg-card px-2.5 py-1.5 font-mono text-xs font-bold', healthColor(healthScore).label)}>
               Website {healthScore}/100
             </span>
@@ -757,7 +747,7 @@ export function LeadCard({
       {competitorsOpen && <CompetitorsPanel lead={lead} />}
 
       {/* Health result */}
-      {hasWebsite && healthState === 'found' && (
+      {hasWebsite && healthScore !== undefined && !isOvertureLeadId(lead.id) && (
         <div className="mt-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className={cn('text-sm font-bold font-mono tabular-nums', healthColor(healthScore).label)}>
@@ -769,11 +759,6 @@ export function LeadCard({
                 style={{ width: `${healthScore}%` }}
               />
             </div>
-            {healthScore <= 30 && (
-              <span className="rounded-full bg-signal-50 px-2 py-0.5 text-[10px] font-semibold text-signal-600">
-                High opportunity
-              </span>
-            )}
             <button
               onClick={() => setBreakdownOpen((o) => !o)}
               className="text-xs text-stone hover:text-ink-soft transition-colors"
@@ -822,10 +807,6 @@ export function LeadCard({
         </div>
       )}
 
-      {hasWebsite && healthState === 'unreachable' && (
-        <p className="mt-1 text-xs text-stone">⚠ Couldn&apos;t reach site</p>
-      )}
-
       {/* Note area */}
       {noteOpen && (
         <textarea
@@ -837,6 +818,29 @@ export function LeadCard({
         />
       )}
       </div>{/* end full layout */}
+      {hasWebsite && (
+        <div className="border-t border-sand pt-2">
+          {completedCheck ? (
+            <WebsiteCheckSummary lead={checkedLead} />
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-2">
+              <button
+                type="button"
+                onClick={handleCheckHealth}
+                disabled={checkingWebsite}
+                aria-label={`${checkUnavailable ? 'Retry website check' : 'Check website'} for ${lead.businessName}`}
+                className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-signal hover:text-signal-600 disabled:text-stone lg:min-h-8"
+              >
+                {checkingWebsite
+                  ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />
+                  : <Zap className="h-3.5 w-3.5" aria-hidden="true" />}
+                {checkingWebsite ? 'Checking website…' : checkUnavailable ? 'Retry website check' : 'Check website'}
+              </button>
+              {checkUnavailable && <span role="status" className="text-xs text-stone">Website check inconclusive</span>}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

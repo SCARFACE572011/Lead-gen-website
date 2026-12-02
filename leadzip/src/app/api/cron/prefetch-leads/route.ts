@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { searchLeadsCombined } from '@/lib/providers/combinedProvider'
 import { buildCacheKey, CACHE_TTL_MS } from '@/lib/leadsCache'
 import { isUsZip } from '@/lib/geocode'
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 import type { SearchParams } from '@/types/lead'
 
 // Vercel Cron: runs nightly at 3am UTC (see vercel.json)
@@ -18,6 +19,31 @@ import type { SearchParams } from '@/types/lead'
 // reported itself as 12 hours newer than it actually was. It now uses the shared
 // CACHE_TTL_MS, which makes that derivation correct again.
 
+const PILOT_CHECKS = [
+  { zipCode: '18901', category: 'Restaurants', minimum: 100 },
+  { zipCode: '90012', category: 'Restaurants', minimum: 100 },
+] as const
+
+async function checkPilotCatalog() {
+  // Both markets comfortably clear the floor in the validated archive. Count
+  // changes are expected with each release; a missing or severely reduced
+  // market signals a data incident. Read the uncached provider so a legacy
+  // cached result can't make an unavailable archive look healthy.
+  const checks = await Promise.all(PILOT_CHECKS.map(async ({ zipCode, category, minimum }) => {
+    try {
+      const result = await searchLeadsCombined({ zipCode, category, radiusMiles: 25, pageSize: 1 })
+      const healthy = !result.degraded && result.coverage !== 'outside' && result.leads.length > 0 && result.total >= minimum
+      return { zipCode, category, minimum, total: result.total, healthy }
+    } catch (error) {
+      console.error('[prefetch-leads] pilot catalog query failed', zipCode, error)
+      return { zipCode, category, minimum, total: null, healthy: false }
+    }
+  }))
+  const healthy = checks.every((check) => check.healthy)
+  if (!healthy) console.error('[prefetch-leads] pilot catalog below expected availability', checks)
+  return NextResponse.json({ healthy, checks }, { status: healthy ? 200 : 503 })
+}
+
 export async function GET(request: NextRequest) {
   // Verify the request is from Vercel Cron (or manual trigger with the secret)
   const authHeader = request.headers.get('authorization')
@@ -25,6 +51,8 @@ export async function GET(request: NextRequest) {
   if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+
+  if (isOverturePilot()) return checkPilotCatalog()
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -109,6 +137,7 @@ export async function GET(request: NextRequest) {
   let prefetched = 0
   let errors = 0
   let skipped = 0
+  let skippedCoverage = 0
 
   for (const { zipCode, category } of top20) {
     try {
@@ -119,6 +148,16 @@ export async function GET(request: NextRequest) {
       }
 
       const result = await searchLeadsCombined(params)
+
+      if (result.coverage === 'outside') {
+        skippedCoverage++
+        continue
+      }
+      if (result.degraded) {
+        console.warn('prefetch-leads: data provider unavailable', result.providerErrors)
+        errors++
+        continue
+      }
 
       // Never cache an EMPTY pool: an empty result is usually a transient provider
       // failure, and caching it would pin "0 results" on this key for the full TTL.
@@ -153,5 +192,5 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ prefetched, errors, skipped, skippedNonZip, total: top20.length })
+  return NextResponse.json({ prefetched, errors, skipped, skippedNonZip, skippedCoverage, total: top20.length })
 }

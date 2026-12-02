@@ -9,6 +9,7 @@ export interface LiveSearchReservation {
   monthlyLimit?: number | null
   dailyUsed?: number
   dailyLimit?: number | null
+  receiptId?: string
 }
 
 export type ReserveLiveSearchResult =
@@ -16,10 +17,10 @@ export type ReserveLiveSearchResult =
   | { status: 'migration_missing' }
   | { status: 'error'; message: string }
 
-function isMissingFunction(error: { code?: string; message?: string }): boolean {
+function isMissingFunction(error: { code?: string; message?: string }, name: string): boolean {
   if (error.code === '42883' || error.code === 'PGRST202') return true
   const message = (error.message ?? '').toLowerCase()
-  return message.includes('reserve_live_search') && (
+  return message.includes(name) && (
     message.includes('does not exist') || message.includes('schema cache')
   )
 }
@@ -53,10 +54,47 @@ export async function reserveLiveSearch(
   const { data, error } = await supabase.rpc('reserve_live_search', { uid: userId })
 
   if (error) {
-    if (isMissingFunction(error)) return { status: 'migration_missing' }
+    if (isMissingFunction(error, 'reserve_live_search')) return { status: 'migration_missing' }
     return { status: 'error', message: error.message }
   }
 
+  return parseReservation(data)
+}
+
+/** Keep earlier database migrations usable until the receipt migration lands. */
+export async function reserveRefundableLiveSearch(
+  supabase: SupabaseClient,
+  admin: SupabaseClient,
+  userId: string
+): Promise<ReserveLiveSearchResult> {
+  const receiptId = crypto.randomUUID()
+  const rpc = 'reserve_refundable_live_search'
+  const { data, error } = await admin.rpc(rpc, { uid: userId, p_receipt_id: receiptId })
+  if (error) {
+    if (isMissingFunction(error, rpc)) return reserveLiveSearch(supabase, userId)
+    return { status: 'error', message: error.message }
+  }
+
+  const result = parseReservation(data)
+  if (result.status === 'reserved' && result.reservation.allowed
+    && result.reservation.monthlyLimit !== null && result.reservation.receiptId !== receiptId) {
+    return { status: 'error', message: 'Missing refundable search receipt' }
+  }
+  return result
+}
+
+/** A partial transport failure can be retried without returning two searches. */
+export async function releaseLiveSearch(admin: SupabaseClient, receiptId: string): Promise<void> {
+  const release = () => admin.rpc('release_live_search', { p_receipt_id: receiptId })
+    .abortSignal(AbortSignal.timeout(2500))
+  let result = await release()
+  if (result.error) result = await release()
+  if (result.error || result.data !== true) {
+    throw new Error(result.error?.message ?? 'No matching search receipt to restore')
+  }
+}
+
+function parseReservation(data: unknown): ReserveLiveSearchResult {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return { status: 'error', message: 'Invalid search reservation response' }
   }
@@ -88,6 +126,7 @@ export async function reserveLiveSearch(
         typeof value.dailyLimit === 'number' || value.dailyLimit === null
           ? value.dailyLimit
           : undefined,
+      receiptId: typeof value.receiptId === 'string' ? value.receiptId : undefined,
     },
   }
 }

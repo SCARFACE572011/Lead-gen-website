@@ -1,16 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { searchLeads } from '@/lib/providers/leadDataProvider'
 import {
+  isOverturePilot,
+  overtureCoverageFromSource,
+} from '@/lib/providers/overturePilotCoverage'
+import {
   isUsZip,
   resolveSearchLocation,
   LocationNotFoundError,
   effectiveRadiusMiles,
 } from '@/lib/geocode'
-import type { SearchParams, Lead } from '@/types/lead'
+import type { SearchParams, SearchResult, Lead } from '@/types/lead'
 import { buildCacheKey, CACHE_TTL_MS } from '@/lib/leadsCache'
+import { createSearchContinuation, hasSearchContinuation } from '@/lib/searchContinuation'
 import {
   searchLimiterFree,
   searchLimiterPaid,
+  pilotSearchLimiterFree,
+  pilotSearchLimiterPaid,
   anonSearchLimiter,
   anonSearchBurstLimiter,
   checkRateLimit,
@@ -18,8 +25,29 @@ import {
 
 import { getClientIp } from '@/lib/clientIp'
 import { requireActiveUser, type RequireActiveUserResult } from '@/lib/requireActiveUser'
-import { reserveLiveSearch, reserveLiveSearchLegacy } from '@/lib/searchUsage'
+import { releaseLiveSearch, reserveRefundableLiveSearch, reserveLiveSearchLegacy } from '@/lib/searchUsage'
 import { resolveProductAccess } from '@/lib/productAccess'
+
+export const maxDuration = 60
+
+function searchError(error: string, code: string, status: number, retryAfter?: number) {
+  return NextResponse.json({ error, code, retryAfter }, {
+    status,
+    headers: retryAfter != null ? { 'Retry-After': String(retryAfter) } : undefined,
+  })
+}
+
+function tooManyRequests(retryAfter: number) {
+  return searchError('Too many requests. Give it a moment, then try again.', 'rate_limited', 429, retryAfter)
+}
+
+function searchUnavailable() {
+  return searchError('Business data is temporarily unavailable. Try again in a moment.', 'search_unavailable', 503, 60)
+}
+
+function cacheAlternatives(leads: Lead[], filtered: Lead[]) {
+  return !filtered.length && leads.length > 0 ? { leads: leads.slice(0, 12), total: leads.length } : undefined
+}
 
 // Cache key + TTL now live in src/lib/leadsCache.ts so every reader and writer of
 // leads_cache (this route, /api/v1/search, market-gaps, and both crons) agrees on
@@ -39,7 +67,10 @@ import { resolveProductAccess } from '@/lib/productAccess'
 function applyPoolFilters(leads: Lead[], params: SearchParams): Lead[] {
   let out = leads
   if (params.noWebsite === true) {
-    out = out.filter((l) => !l.website)
+    out = out.filter((l) => !l.website && l.websiteStatus !== 'unknown')
+  }
+  if (params.websiteUnlisted === true) {
+    out = out.filter((l) => !l.website && l.websiteStatus === 'unknown')
   }
   if (params.hasWebsite === true) {
     out = out.filter((l) => !!l.website)
@@ -73,7 +104,20 @@ function applyPoolFilters(leads: Lead[], params: SearchParams): Lead[] {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as SearchParams
+    const parsed: unknown = await request.json().catch(() => null)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return searchError('Enter a ZIP code or city to start.', 'invalid_location', 400)
+    }
+    const body = parsed as SearchParams
+    const pilot = isOverturePilot()
+    const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
+    const addressText = (value: unknown) => typeof value === 'string' ? value.trim().slice(0, 160) : ''
+    body.category = addressText(body.category)
+    body.keyword = addressText(body.keyword) || undefined
+    body.searchToken = addressText(body.searchToken) || undefined
+    body.offset = Number.isSafeInteger(body.offset) && body.offset! > 0 ? body.offset : 0
+    body.pageSize = Number.isSafeInteger(body.pageSize) && body.pageSize! > 0
+      ? Math.min(100, body.pageSize!) : undefined
     // NEVER trust a client-supplied resolved location: the cache key comes from
     // the location text, so spoofed coordinates could poison the shared pool.
     body.resolved = undefined
@@ -83,11 +127,13 @@ export async function POST(request: NextRequest) {
     // the existing US ZIP fast path; anything else is a worldwide free-text
     // search ("Berlin, Germany", "Dubai", a UK postcode, ...). A 5-digit input
     // with a non-US country selected (e.g. "10117" + Germany) is free text.
-    const rawZip = (body.zipCode ?? '').trim()
-    const rawLocation = (body.location ?? '').trim()
-    const countryCode = (body.countryCode ?? '').trim().toUpperCase()
+    const rawZip = addressText(body.zipCode)
+    const rawLocation = addressText(body.location)
+    const countryCode = addressText(body.countryCode).toUpperCase()
+    body.countryCode = countryCode || undefined
     const usIntent = countryCode === '' || countryCode === 'US'
-    const zipInput = isUsZip(rawZip) ? rawZip : isUsZip(rawLocation) ? rawLocation : ''
+    const postalCode = (value: string) => pilot && /^\d{5}-\d{4}$/.test(value) ? value.slice(0, 5) : value
+    const zipInput = [postalCode(rawZip), postalCode(rawLocation)].find(isUsZip) ?? ''
 
     if (usIntent && zipInput) {
       // ZIP fast path — normalize so cache keys and history match legacy rows
@@ -97,16 +143,10 @@ export async function POST(request: NextRequest) {
     } else {
       const locationText = rawLocation || rawZip
       if (!locationText) {
-        return NextResponse.json(
-          { error: 'Enter a ZIP code or a city, like "London, UK"' },
-          { status: 400 }
-        )
+        return searchError('Enter a ZIP code or a city.', 'invalid_location', 400)
       }
       if (usIntent && /^\d+$/.test(locationText)) {
-        return NextResponse.json(
-          { error: 'Enter a valid 5-digit US ZIP code, or a city like "London, UK"' },
-          { status: 400 }
-        )
+        return searchError('Enter a valid 5-digit US ZIP code or a city.', 'invalid_location', 400)
       }
       body.location = locationText
       body.zipCode = ''
@@ -121,6 +161,13 @@ export async function POST(request: NextRequest) {
       body.radiusMiles =
         body.radiusKm != null ? Math.round(body.radiusKm * 0.621371 * 100) / 100 : 25
     }
+    body.exactZip = pilot && Boolean(body.zipCode) && body.exactZip === true
+    if (pilot) {
+      body.radiusMiles = Math.min(100, Math.max(1, body.radiusMiles || 25))
+      if (body.noWebsite === true || Number(body.minRating) > 0 || Number(body.minReviews) > 0) {
+        return searchError('This area’s catalog doesn’t verify missing websites or include reviews. Clear those filters to continue.', 'unsupported_filters', 422)
+      }
+    }
 
     const isSupabaseConfigured =
       process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -134,7 +181,11 @@ export async function POST(request: NextRequest) {
       plan: string
       role: string
     } | null = null
+    let searchReceipt: string | undefined
     let anonymousAllowanceConsumed = false
+    let continuationSubject: string | undefined
+    let continuedSearch = false
+    let lastOpenMapResults: (SearchResult & { fromCache: true }) | undefined
 
     // ── Cache check ───────────────────────────────────────────────────────────
     // Guarded by its own anonymous throttle. A cache HIT costs nothing at the
@@ -143,7 +194,7 @@ export async function POST(request: NextRequest) {
     // leads_cache policy allows anon SELECT, so an unguarded hit path let a
     // logged-out client walk every warm key and drain the corpus without an
     // account, never reaching the limits further down. Cheap, so it runs first.
-    if (isSupabaseConfigured) {
+    if (isSupabaseConfigured && !pilot) {
       try {
         const { createClient } = await import('@/lib/supabase/server')
         const supabase = await createClient()
@@ -161,15 +212,12 @@ export async function POST(request: NextRequest) {
           try {
             const burst = await checkRateLimit(anonSearchBurstLimiter, ip)
             if (!burst.success) {
-              return NextResponse.json(
-                { error: 'Too many requests', retryAfter: burst.retryAfter },
-                { status: 429, headers: { 'Retry-After': String(burst.retryAfter) } }
-              )
+              return tooManyRequests(burst.retryAfter)
             }
             const daily = await checkRateLimit(anonSearchLimiter, ip)
             if (!daily.success) {
               return NextResponse.json(
-                { error: 'Create a free account to keep searching', signupRequired: true },
+                { error: 'Create a free account to keep searching', code: 'signup_required', signupRequired: true },
                 { status: 401 }
               )
             }
@@ -177,10 +225,7 @@ export async function POST(request: NextRequest) {
           } catch (err) {
             // Fail closed: an unmetered cache path is a scraping hole.
             console.warn('[search] anon cache-read limiter error, failing closed', err)
-            return NextResponse.json(
-              { error: 'Too many requests', retryAfter: 60 },
-              { status: 429, headers: { 'Retry-After': '60' } }
-            )
+            return searchUnavailable()
           }
         }
 
@@ -190,7 +235,7 @@ export async function POST(request: NextRequest) {
           .from('leads_cache')
           .select('leads, total, source, expires_at')
           .eq('cache_key', cacheKey)
-          .gt('expires_at', new Date().toISOString())
+          .gt('expires_at', new Date(Date.now() - CACHE_TTL_MS).toISOString())
           .maybeSingle()
 
         // An empty cached pool is treated as a MISS: empty results usually mean
@@ -230,19 +275,28 @@ export async function POST(request: NextRequest) {
           const fetchedAt = cached.expires_at
             ? new Date(new Date(cached.expires_at as string).getTime() - CACHE_TTL_MS).toISOString()
             : new Date().toISOString()
-          return NextResponse.json({
+          const cacheResponse = {
             leads,
             total: leads.length,
-            fromCache: true,
+            alternatives: cacheAlternatives(pool, leads),
+            fromCache: true as const,
             source: cached.source,
+            coverage: overtureCoverageFromSource(cached.source),
             fetchedAt,
-            center: firstWithCoords
+            center: firstWithCoords?.latitude != null && firstWithCoords.longitude != null
               ? { lat: firstWithCoords.latitude, lon: firstWithCoords.longitude }
               : undefined,
             // Cache rows don't store a normalized label; echo the searched text
             // so the results header can still say "42 leads in Berlin, Germany".
             locationLabel: body.location || undefined,
-          })
+          }
+          if (Date.parse(cached.expires_at) > Date.now()) return NextResponse.json(cacheResponse)
+
+          // The last OpenStreetMap result can bridge a brief outage. Expired
+          // commercial listing caches are ineligible for this extension.
+          if (cached.source === 'osm' && (leads.length || cacheResponse.alternatives)) {
+            lastOpenMapResults = { ...cacheResponse, stale: true, degraded: true }
+          }
         }
       } catch {
         // Cache read failed — proceed to live fetch
@@ -286,6 +340,11 @@ export async function POST(request: NextRequest) {
         // outage) we DENY rather than fall through to the billable path — reopening
         // that hole is exactly what this fix prevents.
         const ip = getClientIp(request)
+        continuationSubject = `ip:${ip}`
+        continuedSearch = Boolean(pilot && secret && hasSearchContinuation(body, continuationSubject, secret))
+        if (pilot && body.offset && !continuedSearch) {
+          return searchError('This search session expired. Rerun the search to continue.', 'search_session_expired', 409)
+        }
         try {
           if (!anonymousAllowanceConsumed) {
             // The pre-cache gate may already have charged this anonymous
@@ -293,36 +352,26 @@ export async function POST(request: NextRequest) {
             // Burst guard first — blocks rapid-fire scraping within the daily allowance.
             const burst = await checkRateLimit(anonSearchBurstLimiter, ip)
             if (!burst.success) {
-              return NextResponse.json(
-                { error: 'Too many requests', retryAfter: burst.retryAfter },
-                { status: 429, headers: { 'Retry-After': String(burst.retryAfter) } }
-              )
+              return tooManyRequests(burst.retryAfter)
             }
             // Daily allowance — once spent, prompt account creation (conversion win).
-            const daily = await checkRateLimit(anonSearchLimiter, ip)
-            if (!daily.success) {
+            if (!continuedSearch && !(await checkRateLimit(anonSearchLimiter, ip)).success) {
               return NextResponse.json(
-                { error: 'Create a free account to keep searching', signupRequired: true },
+                { error: 'Create a free account to keep searching', code: 'signup_required', signupRequired: true },
                 { status: 401 }
               )
             }
           }
         } catch (err) {
           console.warn('[search] anon rate limiter error — failing closed', err)
-          return NextResponse.json(
-            { error: 'Too many requests', retryAfter: 60 },
-            { status: 429, headers: { 'Retry-After': '60' } }
-          )
+          return searchUnavailable()
         }
       } else {
         // ── Logged-in caller: per-plan caps ───────────────────────────────────
         const { user } = auth
-        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+        const serviceRoleKey = secret
         if (!serviceRoleKey || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
-          return NextResponse.json(
-            { error: 'Search metering is temporarily unavailable. Please retry in a moment.' },
-            { status: 503, headers: { 'Retry-After': '30' } }
-          )
+          return searchUnavailable()
         }
         const { createClient: createAdminClient } = await import('@supabase/supabase-js')
         const admin = createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL, serviceRoleKey, {
@@ -330,14 +379,16 @@ export async function POST(request: NextRequest) {
         })
         const access = await resolveProductAccess(admin, user.id, auth.profile)
         if (!access) {
-          return NextResponse.json(
-            { error: 'Search metering is temporarily unavailable. Please retry in a moment.' },
-            { status: 503, headers: { 'Retry-After': '30' } }
-          )
+          return searchUnavailable()
         }
         const plan = access.plan
         const role = access.role
         const isPaidOrAdmin = role === 'admin' || plan !== 'free'
+        continuationSubject = `user:${user.id}:${access.quotaSubjectUserId}`
+        continuedSearch = pilot && hasSearchContinuation(body, continuationSubject, serviceRoleKey)
+        if (pilot && body.offset && !continuedSearch) {
+          return searchError('This search session expired. Rerun the search to continue.', 'search_session_expired', 409)
+        }
         meteredSearch = {
           supabase,
           admin,
@@ -350,22 +401,18 @@ export async function POST(request: NextRequest) {
         // Rate limit: 15 req/min (free) or 60 req/min (paid/admin). On a limiter
         // OUTAGE fail CLOSED for free users (protect margin) but fail OPEN for
         // paid/admin (never block a paying customer over an infra blip) — just warn.
-        const limiter = isPaidOrAdmin ? searchLimiterPaid : searchLimiterFree
+        const limiter = pilot
+          ? (isPaidOrAdmin ? pilotSearchLimiterPaid : pilotSearchLimiterFree)
+          : (isPaidOrAdmin ? searchLimiterPaid : searchLimiterFree)
         try {
           const { success: rlOk, retryAfter } = await checkRateLimit(limiter, user.id)
           if (!rlOk) {
-            return NextResponse.json(
-              { error: 'Too many requests', retryAfter },
-              { status: 429, headers: { 'Retry-After': String(retryAfter) } }
-            )
+            return tooManyRequests(retryAfter)
           }
         } catch (err) {
           if (!isPaidOrAdmin) {
             console.warn('[search] rate limiter error — failing closed for free user', err)
-            return NextResponse.json(
-              { error: 'Search is temporarily unavailable. Please try again in a moment.', retryAfter: 30 },
-              { status: 429, headers: { 'Retry-After': '30' } }
-            )
+            return searchUnavailable()
           }
           console.warn('[search] rate limiter error — failing open for paid/admin', err)
         }
@@ -383,21 +430,17 @@ export async function POST(request: NextRequest) {
     } catch (err) {
       if (err instanceof LocationNotFoundError || (err as Error)?.name === 'LocationNotFoundError') {
         const searched = body.location || body.zipCode
-        return NextResponse.json(
-          {
-            error: `We couldn't find "${searched}". Try a format like "London, UK" or "Berlin, Germany", or check the country selector.`,
-          },
-          { status: 422 }
-        )
+        return searchError(`We couldn't locate "${searched}". Check the country or try a nearby city.`, 'invalid_location', 422)
       }
-      console.warn('[search] geocode resolution failed — providers will retry', err)
+      console.warn('[search] location resolution failed', err)
+      if (pilot) return searchUnavailable()
       body.resolved = undefined
     }
 
     // Atomically reserve allowance only after the location has validated and
     // immediately before the provider path. Cache hits returned much earlier,
     // so opening/refining cached data never consumes a search.
-    if (meteredSearch) {
+    if (meteredSearch && !continuedSearch) {
       // One shape for both the new RPC and the legacy fallback, so the client
       // sees an identical payload whichever meter answered.
       const allowanceReached = (
@@ -410,6 +453,7 @@ export async function POST(request: NextRequest) {
             error: daily
               ? `You've hit today's ${limit ?? ''}-search fair-use limit. It resets tomorrow; cached results and filter changes still work.`
               : `Your ${limit?.toLocaleString() ?? ''} live searches for this month are used. Cached results and filter changes stay free.`,
+            code: 'allowance_exhausted',
             fairUse: daily,
             limitReached: !daily,
             limit,
@@ -418,8 +462,9 @@ export async function POST(request: NextRequest) {
           { status: 429 }
         )
 
-      const reservation = await reserveLiveSearch(
+      const reservation = await reserveRefundableLiveSearch(
         meteredSearch.supabase,
+        meteredSearch.admin,
         meteredSearch.userId
       )
       if (reservation.status === 'reserved') {
@@ -434,14 +479,12 @@ export async function POST(request: NextRequest) {
             reservation.reservation.plan ?? meteredSearch.plan
           )
         }
+        searchReceipt = reservation.reservation.receiptId
       } else if (reservation.status === 'error') {
         // Metering EXISTS but failed. Proceeding would risk unmetered spend on
         // the paid provider, so this stays a hard stop.
         console.error('[search] live-search reservation failed, refusing provider call', reservation.message)
-        return NextResponse.json(
-          { error: 'Search metering is temporarily unavailable. Please retry in a moment.' },
-          { status: 503, headers: { 'Retry-After': '30' } }
-        )
+        return searchUnavailable()
       } else {
         // The metering RPC ships in a migration that is applied by hand, so a
         // deploy can reach production before the database has it. Refusing here
@@ -470,13 +513,34 @@ export async function POST(request: NextRequest) {
     // pool we are about to cache raw and reusable. They are applied to the response
     // by applyPoolFilters below, exactly as they already are on a cache HIT — so
     // the caller sees the same leads either way.
-    const providerParams: SearchParams = {
+    const providerParams: SearchParams = pilot ? body : {
       ...body,
+      keyword: body.category === 'Custom Keyword' ? body.keyword : undefined,
       minRating: undefined,
       hasWebsite: undefined,
       hasPhone: undefined,
     }
-    const results = await searchLeads(providerParams)
+    const restoreAllowance = async () => {
+      if (meteredSearch && searchReceipt) {
+        try {
+          await releaseLiveSearch(meteredSearch.admin, searchReceipt)
+        } catch (error) {
+          console.error('[search] could not restore provider-failed search allowance', searchReceipt, error)
+        }
+      }
+    }
+    const providerUnavailable = async () => {
+      await restoreAllowance()
+      if (lastOpenMapResults) return NextResponse.json(lastOpenMapResults)
+      return searchUnavailable()
+    }
+    let results: SearchResult
+    try {
+      results = await searchLeads(providerParams)
+    } catch (error) {
+      console.error('[search] business data provider failed', error)
+      return providerUnavailable()
+    }
 
     // Snapshot the raw provider pool BEFORE refinement filters or per-user marks.
     // This is what gets cached — shared and filter-agnostic — so later refines are
@@ -484,10 +548,47 @@ export async function POST(request: NextRequest) {
     // reference keeps pointing at the full, unfiltered pool.
     const poolLeads = results.leads
     const poolSource = results.source ?? 'osm'
+    const incompleteArea = pilot && results.coverage === 'limited'
+    if (results.degraded && poolLeads.length === 0 && !incompleteArea) {
+      return providerUnavailable()
+    }
 
-    // Apply refinement filters to THIS response (the pool itself is cached unfiltered)
-    results.leads = applyPoolFilters(poolLeads, body)
-    results.total = results.leads.length
+    if (!pilot) {
+      // Legacy providers return reusable pools. The local catalog applies
+      // refinements to its complete inventory before taking any page.
+      results.leads = applyPoolFilters(poolLeads, body)
+      results.total = results.leads.length
+      results.alternatives = cacheAlternatives(poolLeads, results.leads)
+    } else if (results.total === 0 && !body.offset &&
+      (body.category || body.keyword || body.hasPhone || body.hasWebsite || body.websiteUnlisted || body.exactZip)) {
+      // Offer alternatives separately. If a ZIP-only search had no refinements,
+      // nearby radius results can still help when listings omit the ZIP field.
+      try {
+        const narrow = Boolean(body.category || body.keyword || body.hasPhone || body.hasWebsite || body.websiteUnlisted)
+        const exactZip = narrow && body.exactZip
+        const nearby = await searchLeads({
+          ...body,
+          exactZip,
+          category: '',
+          keyword: undefined,
+          hasPhone: undefined,
+          hasWebsite: undefined,
+          websiteUnlisted: undefined,
+          pageSize: 12,
+        })
+        if (!nearby.degraded && nearby.leads.length > 0) {
+          results.alternatives = { leads: nearby.leads, total: nearby.total }
+          if (body.exactZip && !exactZip) results.coverageNote = nearby.coverageNote
+        }
+      } catch (error) {
+        console.warn('[search] nearby catalog suggestions unavailable', error)
+      }
+    }
+
+    if (results.degraded && poolLeads.length === 0) {
+      if (!results.alternatives?.leads.length) return providerUnavailable()
+      await restoreAllowance()
+    }
 
     // Mark leads already saved by this user
     try {
@@ -510,7 +611,7 @@ export async function POST(request: NextRequest) {
     } catch { /* non-fatal */ }
 
     // ── Cache write + analytics (non-fatal) ───────────────────────────────────
-    if (isSupabaseConfigured) {
+    if (isSupabaseConfigured && !continuedSearch && !body.offset) {
       try {
         const { createClient } = await import('@/lib/supabase/server')
         const supabase = await createClient()
@@ -530,9 +631,9 @@ export async function POST(request: NextRequest) {
           })
         }
 
-        // Never cache an EMPTY pool: a transient provider failure would otherwise
-        // serve "0 results" for the whole TTL to everyone on this key.
-        if (admin && poolLeads.length > 0) {
+        // Shared cache rows cannot retain the degraded flag. Serve usable fallback
+        // results now and retry the providers on the next uncached request.
+        if (!pilot && admin && poolLeads.length > 0 && !results.degraded) {
           await admin.from('leads_cache').upsert({
             cache_key: cacheKey,
             // Cache the RAW pool (pre-filter, pre-mark) so refining stays a cache hit
@@ -550,7 +651,7 @@ export async function POST(request: NextRequest) {
           data: { user },
         } = await supabase.auth.getUser()
 
-        if (user && admin) {
+        if (user && admin && (!results.degraded || poolLeads.length > 0)) {
           await admin.from('search_history').insert({
             user_id: user.id,
             // ZIP searches store the ZIP as always; international searches store
@@ -562,6 +663,7 @@ export async function POST(request: NextRequest) {
             radius: Math.max(1, Math.round(effectiveRadiusMiles(body))),
             category: body.category || '',
             keyword: body.keyword || '',
+            ...(pilot && body.exactZip === true && body.zipCode ? { exact_zip: true } : {}),
             result_count: results.total,
           })
 
@@ -574,14 +676,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const searchToken = pilot && secret && continuationSubject && !results.degraded
+      ? continuedSearch ? body.searchToken : createSearchContinuation(body, continuationSubject, secret)
+      : undefined
     return NextResponse.json({
       ...results,
+      searchToken,
       source: results.source,
       fetchedAt: new Date().toISOString(),
       locationLabel: results.locationLabel ?? body.resolved?.displayName ?? body.location ?? undefined,
     })
   } catch (error) {
     console.error('Lead search error:', error)
-    return NextResponse.json({ error: 'Search failed' }, { status: 500 })
+    return searchUnavailable()
   }
 }

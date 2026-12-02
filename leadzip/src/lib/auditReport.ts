@@ -25,6 +25,11 @@ export interface LeadSnapshot {
   rating: number | null
   reviewCount: number | null
   businessHours: string[] | null
+  listingSource?: 'overture_places'
+  sourceRelease?: string
+  sourceDatasets?: { dataset: string; license: string }[]
+  sourceLicenses?: Record<string, string>
+  websiteStatus?: 'listed' | 'unknown'
 }
 
 /** C0 and C1 control characters. Snapshots are rendered on public pages and

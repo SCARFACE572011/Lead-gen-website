@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { MapPin } from 'lucide-react'
+import { isOverturePilotUi, OVERTURE_LICENSE_TEXT_PATH } from '@/lib/providers/overturePilotCoverage'
 import { getFeaturedPages } from '@/lib/seoPages'
 import { CookiePreferencesButton } from './CookiePreferencesButton'
 
@@ -118,7 +119,11 @@ export function SiteFooter() {
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-6 text-sm sm:flex-row">
           <p>© {new Date().getFullYear()} LeadZipp. All rights reserved.</p>
-          <p className="readout text-white/60">Real data · Google &amp; Yelp</p>
+          {isOverturePilotUi() && (
+            <a href={OVERTURE_LICENSE_TEXT_PATH} className="underline underline-offset-4 hover:text-white">
+              Overture Maps Places data license
+            </a>
+          )}
         </div>
       </div>
     </footer>

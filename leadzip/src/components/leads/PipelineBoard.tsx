@@ -98,13 +98,12 @@ function BoardCard({
           Outreach
         </button>
       </div>
-      {/* Touch/keyboard fallback: drag-and-drop is mouse-only */}
-      <div className="mt-2 pl-5 lg:hidden">
+      <div className="mt-2 pl-5">
         <select
           value={stageOf(lead)}
           onChange={(e) => onStageChange(lead.id, e.target.value as PipelineStage)}
           onClick={(e) => e.stopPropagation()}
-          className="w-full text-[11px] border border-sand rounded-lg px-2 py-1 bg-paper-2 text-ink-soft focus:outline-none focus:ring-2 focus:ring-signal/20"
+          className="min-h-8 w-full cursor-pointer rounded-lg border border-sand bg-paper-2 px-2 py-1 text-xs text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
           aria-label={`Stage for ${lead.businessName}`}
         >
           {PIPELINE_STAGES.map((s) => (
@@ -181,7 +180,7 @@ export default function PipelineBoard({
             <div className="flex flex-col gap-2 p-2 overflow-y-auto">
               {column.length === 0 ? (
                 <p className="text-[11px] text-stone/60 text-center py-6 px-2">
-                  {stage === 'new' ? 'Saved leads start here' : 'Drag leads here'}
+                  {stage === 'new' ? 'Saved leads start here' : 'No leads in this stage'}
                 </p>
               ) : (
                 column.map((lead) => (

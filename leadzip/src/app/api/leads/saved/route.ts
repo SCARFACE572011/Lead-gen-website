@@ -8,6 +8,7 @@ const isSupabaseConfigured =
 
 const DEFAULT_PAGE_SIZE = 200
 const MAX_PAGE_SIZE = 250
+const MAX_ID_FILTER = 50
 
 function positiveInteger(value: string | null, fallback: number): number {
   const parsed = Number(value)
@@ -20,6 +21,10 @@ function nonNegativeInteger(value: string | null, fallback: number): number {
 }
 
 export async function GET(request: NextRequest) {
+  const ids = request.nextUrl.searchParams.getAll('id')
+  if (ids.length > MAX_ID_FILTER || ids.some((id) => !id || id.length > 256)) {
+    return NextResponse.json({ error: 'Invalid saved lead selection.' }, { status: 400 })
+  }
   const requestedPage = positiveInteger(request.nextUrl.searchParams.get('page'), 1)
   const requestedPageSize = positiveInteger(
     request.nextUrl.searchParams.get('pageSize'),
@@ -64,10 +69,14 @@ export async function GET(request: NextRequest) {
     // others. leads.id is the provider ID and is unique within one user's list
     // in BOTH schema states (globally before 20260813, per user after it), so
     // it is a stable tiebreaker that does not depend on an unapplied migration.
-    const { data: rows, error, count } = await supabase
+    const query = supabase
       .from('leads')
       .select('*', { count: 'exact' })
       .eq('user_id', user.id)
+
+    if (ids.length > 0) query.in('id', ids)
+
+    const { data: rows, error, count } = await query
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
       .range(from, to)
@@ -87,6 +96,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(
       {
+        accountId: user.id,
         leads,
         pagination: {
           page,

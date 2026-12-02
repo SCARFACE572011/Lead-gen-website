@@ -79,6 +79,11 @@ export async function findBusiness(
   businessName: string,
   location: string
 ): Promise<LeadSnapshot | null> {
+  if (process.env.LEADZIPP_DATA_MODE === 'overture-pilot') {
+    const { findOvertureBusiness } = await import('@/lib/providers/overturePlacesProvider')
+    return findOvertureBusiness(businessName, location)
+  }
+
   const apiKey = process.env.GOOGLE_PLACES_API_KEY
   if (!apiKey) {
     throw new BusinessLookupError('GOOGLE_PLACES_API_KEY not configured', 'not_configured')

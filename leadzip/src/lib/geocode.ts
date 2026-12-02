@@ -1,3 +1,5 @@
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
+
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search'
 const GOOGLE_GEOCODE_URL = 'https://maps.googleapis.com/maps/api/geocode/json'
 const USER_AGENT = 'LeadZipp/1.0 (+https://leadzipp.com)'
@@ -142,7 +144,7 @@ const STATE_NAME_MAP: Record<string, string> = {
   'Wisconsin': 'WI', 'Wyoming': 'WY', 'District of Columbia': 'DC',
 }
 
-function stateNameToAbbr(name: string): string {
+export function stateNameToAbbr(name: string): string {
   if (!name) return ''
   if (name.length === 2) return name.toUpperCase()
   return STATE_NAME_MAP[name] ?? ''
@@ -167,6 +169,8 @@ export interface ResolvedLocation {
   /** Normalized display name, e.g. "Berlin, Germany" or "Beverly Hills, CA". */
   displayName: string
   isUS: boolean
+  /** A broader postal district center was used for a more specific code. */
+  approximate?: boolean
 }
 
 interface GoogleGeocodeResponse {
@@ -377,8 +381,18 @@ export interface LocationParams {
 export async function resolveSearchLocation(params: LocationParams): Promise<ResolvedLocation> {
   const raw = (params.location ?? '').trim() || (params.zipCode ?? '').trim()
   if (!raw) throw new LocationNotFoundError(raw)
-
   const cc = (params.countryCode ?? '').trim().toUpperCase()
+
+  if (isOverturePilot()) {
+    const { resolveOvertureSearchLocation } = await import('@/lib/providers/overturePlacesProvider')
+    const pilotLocation = await resolveOvertureSearchLocation(params)
+    if (pilotLocation) return pilotLocation
+    const { resolveOpenLocation } = await import('@/lib/openGeocode')
+    const location = await resolveOpenLocation(raw, cc || undefined)
+    if (!location) throw new LocationNotFoundError(raw)
+    return location
+  }
+
   const usIntent = cc === '' || cc === 'US'
 
   if (usIntent && isUsZip(raw)) {

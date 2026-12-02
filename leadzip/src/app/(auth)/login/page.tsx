@@ -2,7 +2,7 @@
 
 import { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -44,7 +44,6 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [error, setError] = useState("");
-  const router = useRouter();
   const supabase = createClient();
 
   function validate(): boolean {
@@ -83,7 +82,8 @@ export default function LoginPage() {
 
     const params = new URLSearchParams(window.location.search);
     const redirectTo = safeAuthRedirect(params.get("redirectTo")) ?? "/dashboard";
-    router.push(redirectTo);
+    // Revisit the protected page with the new session cookie and a fresh response.
+    window.location.replace(redirectTo);
   }
 
   return (

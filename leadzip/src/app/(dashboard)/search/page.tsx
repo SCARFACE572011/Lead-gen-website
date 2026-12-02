@@ -43,6 +43,7 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { countryName } from '@/lib/countries'
 
 type ViewMode = 'card' | 'table' | 'map'
+type ResultMode = 'all' | 'prospects'
 type SortOption = 'score_desc' | 'score_asc' | 'rating_desc' | 'name_asc'
 
 const SORT_LABELS: Record<SortOption, string> = {
@@ -207,14 +208,22 @@ function EmptyState({
 }
 
 function SearchPageInner() {
-  const searchParams = useSearchParams()
+  const routeParams = useSearchParams()
   const pathname = usePathname()
+  const resultMode: ResultMode = routeParams.get('view') === 'prospects' ? 'prospects' : 'all'
+  // A different results view changes presentation only. Keep it out of the
+  // search identity so switching views never runs the metered search again.
+  const urlSearch = useMemo(() => {
+    const params = new URLSearchParams(routeParams.toString())
+    params.delete('view')
+    return params.toString()
+  }, [routeParams])
+  const searchParams = useMemo(() => new URLSearchParams(urlSearch), [urlSearch])
   const queuedLocation = Boolean(searchParams.get('zip')?.trim() || searchParams.get('location')?.trim() || searchParams.get('postalCode')?.trim())
 
   const [searchLeads, setLeads] = useState<Lead[]>([])
   const [foundEmails, setFoundEmails] = useState(() => new Map<string, LeadEmail & Pick<Lead, 'website'>>())
   const [websiteChecks, setWebsiteChecks] = useState(() => new Map<string, WebsiteCheckResult>())
-  const [resultMode, setResultMode] = useState<'all' | 'prospects'>('all')
   const allLeads = useMemo(() => searchLeads.map((lead) => {
     const found = foundEmails.get(lead.id)
     const withEmail = found && found.website === lead.website ? mergeLeadEmail(lead, found) : lead
@@ -237,6 +246,7 @@ function SearchPageInner() {
   const [lastAttempt, setLastAttempt] = useState<SearchAttempt | null>(null)
   const searchInFlight = useRef(false)
   const searchToken = useRef<string | undefined>(undefined)
+  const lastSearchRequestUrl = useRef<string | undefined>(undefined)
   const [nextOffset, setNextOffset] = useState<number | undefined>(undefined)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [alternativeTotal, setAlternativeTotal] = useState<number | undefined>(undefined)
@@ -249,6 +259,7 @@ function SearchPageInner() {
   const [savedLeadIds, setSavedLeadIds] = useState<Set<string>>(new Set())
   const savedIdsStorageKey = useRef<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [selectionMode, setSelectionMode] = useState(resultMode)
   const [totalFound, setTotalFound] = useState(0)
 
   const [searchMode, setSearchMode] = useState<'single' | 'bulk'>('single')
@@ -283,6 +294,15 @@ function SearchPageInner() {
   const [bulkSaveProgress, setBulkSaveProgress] = useState<{ completed: number; total: number; saved: number } | null>(null)
   const [exporting, setExporting] = useState(false)
   const [actionNotice, setActionNotice] = useState<{ tone: 'success' | 'warning' | 'error'; message: string } | null>(null)
+
+  if (selectionMode !== resultMode) {
+    setSelectionMode(resultMode)
+    setSelectedIds(new Set())
+  }
+
+  useEffect(() => {
+    if (resultMode === 'all') healthCheckAbortRef.current = true
+  }, [resultMode])
 
   // The browser cache is only a convenience for badges, scoped to this account.
   useEffect(() => {
@@ -386,7 +406,7 @@ function SearchPageInner() {
     }
   }, [searchParams])
 
-  const handleSearch = useCallback(async (params: SearchParams, offset?: number) => {
+  const handleSearch = useCallback(async (params: SearchParams, offset?: number, queuedUrl?: string) => {
     if (searchInFlight.current) return
     const startedAt = Date.now()
     searchInFlight.current = true
@@ -397,6 +417,7 @@ function SearchPageInner() {
     setHasSearched(true)
     if (appending) setIsLoadingMore(true)
     else {
+      lastSearchRequestUrl.current = queuedUrl
       healthCheckAbortRef.current = true
       healthCheckScopeRef.current++
       setWebsiteCacheFailed(false)
@@ -508,6 +529,7 @@ function SearchPageInner() {
     if (searchInFlight.current) return
     const startedAt = Date.now()
     searchInFlight.current = true
+    lastSearchRequestUrl.current = undefined
     healthCheckAbortRef.current = true
     healthCheckScopeRef.current++
     setWebsiteCacheFailed(false)
@@ -652,19 +674,20 @@ function SearchPageInner() {
     }
   }, [savedLeadIds])
 
-  const urlSearch = searchParams.toString()
   const lastUrlSearch = useRef<string | null>(null)
   useEffect(() => {
     if (lastUrlSearch.current === urlSearch || searchInFlight.current) return
     lastUrlSearch.current = urlSearch
     if (!initialValues.zipCode && !initialValues.location) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // Back from the plain Find Leads route can restore a queue whose results
+    // are already loaded. A different search clears this match.
+    if (lastSearchRequestUrl.current === urlSearch) return
     void handleSearch({
       ...initialValues,
       zipCode: initialValues.zipCode ?? '',
       radiusMiles: initialValues.radiusMiles ?? 25,
       category: initialValues.category ?? '',
-    })
+    }, undefined, urlSearch)
   }, [handleSearch, initialValues, isLoading, isLoadingMore, urlSearch])
 
   useEffect(() => {
@@ -997,11 +1020,13 @@ function SearchPageInner() {
     void handleSearch(params)
   }
 
-  function changeResultMode(mode: 'all' | 'prospects') {
+  function changeResultMode(mode: ResultMode) {
     if (mode === resultMode) return
     if (mode === 'all') healthCheckAbortRef.current = true
-    setSelectedIds(new Set())
-    setResultMode(mode)
+    const url = new URL(window.location.href)
+    if (mode === 'prospects') url.searchParams.set('view', mode)
+    else url.searchParams.delete('view')
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
   }
 
   return (
@@ -1063,6 +1088,7 @@ function SearchPageInner() {
           onSearchModeChange={setSearchMode}
           maxBulkZips={maxBulkZips}
           bulkEnabled={userPlan !== 'free'}
+          websiteProspects={resultMode === 'prospects'}
         />
       </div>
 

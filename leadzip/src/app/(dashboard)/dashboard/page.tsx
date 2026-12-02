@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Search, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Search, ShieldCheck } from 'lucide-react'
 import { StatsCards } from '@/components/dashboard/StatsCards'
 import { LeadChart } from '@/components/dashboard/LeadChart'
 import { DashboardRecentSearches } from '@/components/dashboard/DashboardRecentSearches'
@@ -126,6 +126,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   let stats = MOCK_STATS
   let searches: SearchHistory[] = MOCK_SEARCHES
   let firstName = MOCK_PROFILE.fullName.split(' ')[0]
+  let showFirstSearchGuide = false
 
   if (isSupabaseConfigured) {
     // Real instance: start from a clean zero/empty state and only overwrite
@@ -222,6 +223,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           exportedLeads: usageRes.data?.exports_count ?? 0,
           searchesThisMonth: usageRes.data?.searches_this_month ?? 0,
         }
+        showFirstSearchGuide = !paymentSuccess && !usageRes.error && !searchRes.error &&
+          searchRes.data?.length === 0 && stats.searchesThisMonth === 0 &&
+          stats.savedLeads === 0 && stats.exportedLeads === 0
 
         // Real recent searches, otherwise the empty state — never MOCK_SEARCHES.
         searches = (searchRes.data ?? []).map((s) => ({
@@ -284,24 +288,52 @@ export default async function DashboardPage({ searchParams }: PageProps) {
 
       {/* Page header */}
       <div className="grain relative overflow-hidden rounded-3xl border border-sand bg-card p-6 map-grid sm:p-7">
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <span className="text-sm font-semibold text-signal">{greeting}</span>
-            <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">
-              Welcome back, {firstName}
-            </h1>
-            <p className="mt-1.5 text-sm text-ink-soft">
-              Here&apos;s what&apos;s happening with your leads today.
-            </p>
+        {showFirstSearchGuide ? (
+          <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-xl">
+              <h1 className="text-balance font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">
+                Find your first website prospect
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-ink-soft sm:text-base">
+                Search by ZIP code, postal code, or city. Check listed websites and save businesses with issues you can help fix.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:justify-end">
+              <Link
+                href="/search?view=prospects"
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-signal px-5 text-sm font-semibold text-white hover:bg-signal-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+              >
+                Find website prospects
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/search"
+                className="inline-flex min-h-11 items-center rounded-full text-sm font-semibold text-ink-soft underline underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+              >
+                Browse all businesses
+              </Link>
+            </div>
           </div>
-          <Link
-            href="/search"
-            className="inline-flex items-center gap-2 self-start rounded-full bg-signal px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-signal-600 active:scale-95 sm:self-auto"
-          >
-            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Search new leads
-          </Link>
-        </div>
+        ) : (
+          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <span className="text-sm font-semibold text-signal">{greeting}</span>
+              <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">
+                Welcome back, {firstName}
+              </h1>
+              <p className="mt-1.5 text-sm text-ink-soft">
+                Here&apos;s what&apos;s happening with your leads today.
+              </p>
+            </div>
+            <Link
+              href="/search"
+              className="inline-flex items-center gap-2 self-start rounded-full bg-signal px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-signal-600 active:scale-95 sm:self-auto"
+            >
+              <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Search new leads
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Stats row */}

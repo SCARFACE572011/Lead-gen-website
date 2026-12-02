@@ -16,6 +16,7 @@ interface SearchFiltersProps {
   onSearchModeChange: (mode: 'single' | 'bulk') => void
   maxBulkZips: number
   bulkEnabled: boolean
+  websiteProspects?: boolean
 }
 
 const RADIUS_OPTIONS = [
@@ -310,6 +311,7 @@ export function SearchFilters({
   onSearchModeChange,
   maxBulkZips,
   bulkEnabled,
+  websiteProspects = false,
 }: SearchFiltersProps) {
   const [locationInput, setLocationInput] = useState(
     initialValues?.location ?? initialValues?.zipCode ?? ''
@@ -363,6 +365,13 @@ export function SearchFilters({
   const zipStyle = isUSZip || (country === 'US' && /^[\d-]*$/.test(trimmedLocation))
   const locationExample = LOCATION_EXAMPLES[country] ?? (!country ? 'SW1A 1AA or London' : '')
   const radiusKmOptions = pilot ? PILOT_RADIUS_KM_OPTIONS : RADIUS_KM_OPTIONS
+  // Keep a previously selected filter removable when switching views.
+  const offerUnlisted = !websiteProspects || websiteFilter === 'unlisted' || websiteFilter === 'none'
+  const presets = (pilot ? PILOT_PRESETS : PRESETS).filter(
+    ({ id }) => offerUnlisted || (id !== 'unlisted' && id !== 'no_website')
+  )
+  const websiteOptions: WebsiteFilter[] = ['any', 'has']
+  if (offerUnlisted) websiteOptions.push(pilot ? 'unlisted' : 'none')
 
   function applyPreset(preset: Preset) {
     if (pilot ? websiteFilter === preset.id : activePreset === preset.id) {
@@ -623,7 +632,7 @@ export function SearchFilters({
               <Zap className="h-3 w-3 text-signal" aria-hidden="true" />
               Quick filters
             </span>}
-            {(pilot ? PILOT_PRESETS : PRESETS).map((preset) => (
+            {presets.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
@@ -684,7 +693,7 @@ export function SearchFilters({
               <div>
                 <p className={labelClass}>Website</p>
                 <div className="flex overflow-hidden rounded-xl border border-sand bg-card text-xs font-medium">
-                  {(pilot ? ['any', 'has', 'unlisted'] as const : ['any', 'has', 'none'] as const).map((opt) => (
+                  {websiteOptions.map((opt) => (
                     <button
                       key={opt}
                       type="button"

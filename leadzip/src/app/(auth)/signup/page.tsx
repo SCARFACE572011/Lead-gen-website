@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -105,7 +104,6 @@ export default function SignupPage() {
   const [trialPlan, setTrialPlan] = useState<"pro" | "agency" | null>(null);
   const [trialBilling, setTrialBilling] = useState<"monthly" | "annual">("monthly");
   const supabase = createClient();
-  const router = useRouter();
 
   useEffect(() => {
     // Reading window is only possible after mount, since this client component
@@ -226,7 +224,8 @@ export default function SignupPage() {
           );
         }
       }
-      router.push(redirectTo ?? "/dashboard");
+      // A protected destination may already have a sign-in redirect in the router cache.
+      window.location.replace(redirectTo ?? "/dashboard");
       return;
     }
 

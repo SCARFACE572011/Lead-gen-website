@@ -8,13 +8,14 @@ Doylestown, and Austin, postcode results in London and Berlin, and results in
 all six Market Gaps categories in Berlin.
 
 The first working Vercel deployment was `dpl_CY6aJ1eKjVakwWoC75xaQrWzA3NX`.
-The locally versioned `release/leadzipp-search` branch carries the scoped search
-source. It defaults to Overture for the browser and server. From `leadzip`, use
-`npm run prepare:catalog` with `uvx` installed to generate the catalog from
-Overture's latest release. The production build stops if the generated archive
-is missing. Keep the archive out of public Git history and include it in the
-staged Vercel upload. The Vercel project expects `leadzip` under its deployment
-root.
+The search source defaults to Overture for the browser and server. Vercel
+runs `npm run build:production` from `leadzip`. A clean checkout generates the
+regional catalog from the current Overture release before running Next.js.
+The build uses the pinned Overture CLI and can install the checksum-verified
+Linux uv binaries in a temporary directory. A catalog failure stops the
+candidate build. The generated archive stays out of public Git history.
+To regenerate the catalog locally, run `npm run prepare:catalog` from
+`leadzip` with uv installed.
 `20261130_live_search_receipts.sql` and `20261201_search_query_options.sql` are
 already installed in production.
 

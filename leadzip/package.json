@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:production": "node scripts/ensure-overture-catalog.mjs && npm run build",
     "start": "next start",
     "lint": "eslint",
     "test:unit": "node --test tests/*.test.mjs",

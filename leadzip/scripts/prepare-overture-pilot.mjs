@@ -33,7 +33,7 @@ if (values.download) {
   const run = promisify(execFile)
   for (const [market, bounds] of Object.entries(marketBounds)) {
     console.log(`Downloading Overture ${requestedRelease} extract for ${market}`)
-    await run('uvx', ['--from', 'overturemaps==2.1.1', 'overturemaps', 'download', '--type', 'place',
+    await run('uvx', ['--python', '3.12', '--from', 'overturemaps==2.1.1', 'overturemaps', 'download', '--type', 'place',
       '--bbox', bounds, '-f', 'geojsonseq', '--release', requestedRelease,
       '--connect_timeout', '15', '--request_timeout', '45', '--output', join(inputDirectory, `${market}.geojsonseq`)],
     { timeout: 180_000 })

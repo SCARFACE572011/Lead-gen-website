@@ -29,8 +29,9 @@ import { LeadScore } from './LeadScore'
 import { HealthScoreBadge } from './HealthScoreBadge'
 import { CompetitorsPanel } from './CompetitorsPanel'
 import type { LeadEmailFound } from '@/lib/leadEmail'
-import { hasCurrentWebsiteCheck, requestWebsiteCheck, type WebsiteCheckResult } from '@/lib/leadOpportunity'
+import { hasCurrentWebsiteCheck, requestWebsiteCheck, type WebsiteCheckResult, websiteUrl } from '@/lib/leadOpportunity'
 import { WebsiteCheckSummary } from './WebsiteCheckSummary'
+import { LeadOutreachReason, type RankedOutreachOpportunity } from './LeadOutreachReason'
 
 interface LeadCardProps {
   lead: Lead
@@ -41,6 +42,7 @@ interface LeadCardProps {
   isSelected?: boolean
   onSelect?: (id: string) => void
   distanceUnit?: DistanceUnit
+  outreach?: RankedOutreachOpportunity
 }
 
 function StarRating({ rating, reviewCount }: { rating: number | null; reviewCount: number | null }) {
@@ -91,6 +93,7 @@ export function LeadCard({
   isSelected = false,
   onSelect,
   distanceUnit = 'mi',
+  outreach,
 }: LeadCardProps) {
   const [noteOpen, setNoteOpen] = useState(false)
   const [moreActionsOpen, setMoreActionsOpen] = useState(false)
@@ -99,6 +102,31 @@ export function LeadCard({
   const distance = lead.distanceMiles != null && lead.distanceMiles >= 0.05
     ? formatDistance(lead.distanceMiles, distanceUnit) : ''
   const { email: foundEmail, emailConfidence } = lead
+  const socialProfiles = ([
+    ['Facebook', lead.facebookUrl],
+    ['Instagram', lead.instagramUrl],
+    ['LinkedIn', lead.linkedinUrl],
+  ] as const).flatMap(([platform, url]) => {
+    const profile = url && websiteUrl(url)
+    return profile ? [{ platform, url: profile.href }] : []
+  })
+  const socialLinks = socialProfiles.length > 0 && (
+    <ul aria-label="Listed social profiles" className="flex flex-wrap items-center gap-x-3">
+      {socialProfiles.map(({ platform, url }) => (
+        <li key={platform}>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${platform} profile listed for ${lead.businessName} (opens in a new tab)`}
+            className="inline-flex min-h-11 items-center rounded-sm text-xs font-medium text-signal underline underline-offset-2 hover:text-signal-600 lg:min-h-8"
+          >
+            {platform}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
 
   // "Not found" is a claim about the prospect, so it is reserved for a lookup
   // that actually ran. Credit exhaustion, outages and rate limits each get
@@ -336,7 +364,7 @@ export function LeadCard({
               {distance && (
                 <span className="text-xs text-stone font-mono">· {distance}</span>
               )}
-              {!lead.website && (
+              {!lead.website && !outreach && (
                 <span className="rounded-full bg-paper-2 px-2 py-0.5 text-xs font-medium text-ink-soft">Website unlisted</span>
               )}
               {lead.openNow === false && (
@@ -353,6 +381,11 @@ export function LeadCard({
           </div>
           {!isOvertureLeadId(lead.id) && <LeadScore score={lead.leadScore} size="sm" />}
         </div>
+
+        {outreach && (
+          <LeadOutreachReason outreach={outreach} businessName={lead.businessName} className="mt-3 border-t border-sand pt-2.5" />
+        )}
+        {socialLinks}
 
         <div className="mt-3 flex items-center gap-2">
           <button
@@ -461,6 +494,10 @@ export function LeadCard({
         </div>
       </div>
 
+      {outreach && (
+        <LeadOutreachReason outreach={outreach} businessName={lead.businessName} className="border-t border-sand pt-2.5" />
+      )}
+
       {/* Rating */}
       <StarRating rating={lead.rating} reviewCount={lead.reviewCount} />
 
@@ -529,7 +566,7 @@ export function LeadCard({
           <Globe className="h-3.5 w-3.5 shrink-0" />
           {formatWebsite(lead.website)}
         </a>
-      ) : (
+      ) : !outreach && (
         <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-paper-2 px-2.5 py-0.5 text-xs font-medium text-ink-soft">
           <AlertCircle className="h-3 w-3 shrink-0" />
           Website unlisted
@@ -549,44 +586,7 @@ export function LeadCard({
         </div>
       )}
 
-      {/* Social links */}
-      {(lead.facebookUrl || lead.instagramUrl || lead.linkedinUrl) && (
-        <div className="flex items-center gap-1.5">
-          {lead.facebookUrl && (
-            <a
-              href={lead.facebookUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Facebook"
-              className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white bg-[#1877F2] hover:opacity-80 transition-opacity"
-            >
-              FB
-            </a>
-          )}
-          {lead.instagramUrl && (
-            <a
-              href={lead.instagramUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Instagram"
-              className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white bg-[#E1306C] hover:opacity-80 transition-opacity"
-            >
-              IG
-            </a>
-          )}
-          {lead.linkedinUrl && (
-            <a
-              href={lead.linkedinUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="LinkedIn"
-              className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white bg-[#0077B5] hover:opacity-80 transition-opacity"
-            >
-              LI
-            </a>
-          )}
-        </div>
-      )}
+      {socialLinks}
 
       {/* Primary actions stay predictable; enrichment tools are tucked under
           More so a card reads like a lead, not a toolbar. */}
@@ -818,7 +818,7 @@ export function LeadCard({
         />
       )}
       </div>{/* end full layout */}
-      {hasWebsite && (
+      {hasWebsite && !outreach?.checkedAt && (
         <div className="border-t border-sand pt-2">
           {completedCheck ? (
             <WebsiteCheckSummary lead={checkedLead} />

@@ -13,7 +13,7 @@ const catalogMode = isOverturePilot()
 const freshDays = WEBSITE_CHECK_FRESH_MS / 86_400_000
 const TITLE = catalogMode ? 'How LeadZipp Checks Website Prospects' : 'Local Business Lead Scoring Methodology'
 const DESCRIPTION = catalogMode
-  ? 'See what LeadZipp checks on a business website, how recent findings rank the shortlist, and which listing details may be unavailable.'
+  ? 'See how LeadZipp ranks outreach opportunities, what it checks on business websites, and which directory details may be unavailable.'
   : 'See exactly how LeadZipp scores local business leads from 0 to 100 using website, review, rating, reachability, proximity, and category signals.'
 const URL = `${SITE_URL}/lead-scoring-methodology`
 const OG = catalogMode
@@ -69,7 +69,11 @@ const CATALOG_FAQS = [
   },
   {
     question: 'What does “Website unlisted” mean?',
-    answer: 'The Overture Maps Places listing has no website URL recorded for that business. LeadZipp treats the website status as unknown.',
+    answer: 'The directory has no standalone website recorded for the business. Its website status is unknown. A listed social profile can give you another place to confirm the business’s website.',
+  },
+  {
+    question: 'How is outreach priority calculated?',
+    answer: 'Among loaded results, recent verified website findings rank first, then directory clues worth researching, then other matches. Within each group, reachable contacts, the number of findings, and distance help order businesses.',
   },
   {
     question: 'What happens when a website blocks the check?',
@@ -89,7 +93,7 @@ const methodologySchema = {
   headline: TITLE,
   description: DESCRIPTION,
   datePublished: '2026-08-13',
-  dateModified: catalogMode ? '2026-12-01' : '2026-08-13',
+  dateModified: catalogMode ? '2026-12-02' : '2026-08-13',
   author: { '@id': `${SITE_URL}/#organization` },
   publisher: { '@id': `${SITE_URL}/#organization` },
   mainEntityOfPage: { '@id': URL },
@@ -158,12 +162,14 @@ function CatalogMethodology() {
 
       <section className="border-y border-sand bg-paper-2 py-16 sm:py-22">
         <div className="mx-auto max-w-3xl px-5">
-          <h2 className="font-display text-3xl font-extrabold leading-tight">How the shortlist is ordered</h2>
-          <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
-            Find Leads puts businesses with a listed phone number or verified email first. It then orders them by number of findings, distance from the center of your search, and business name.
+          <h2 className="font-display text-3xl font-extrabold leading-tight">How LeadZipp ranks businesses</h2>
+          <h3 className="mt-6 font-display text-xl font-bold">All businesses</h3>
+          <p className="mt-2 text-[17px] leading-relaxed text-ink-soft">
+            Outreach priority ranks your loaded results. It starts with recent verified findings, then businesses worth researching because the directory has no standalone site listed, followed by other directory matches. A listed phone number or verified email helps place a business higher within its group.
           </p>
-          <p className="mt-4 text-[17px] leading-relaxed text-ink-soft">
-            The shortlist shows up to {WEBSITE_PROSPECT_LIMIT} businesses from your loaded results, with one result per website host.
+          <h3 className="mt-6 font-display text-xl font-bold">Website prospects</h3>
+          <p className="mt-2 text-[17px] leading-relaxed text-ink-soft">
+            The shortlist shows up to {WEBSITE_PROSPECT_LIMIT} businesses with recent findings from your loaded results, with one result per website host. It favors listed phone numbers and verified emails, then considers the number of findings and distance.
           </p>
         </div>
       </section>
@@ -171,7 +177,7 @@ function CatalogMethodology() {
       <section className="mx-auto max-w-3xl px-5 py-16 sm:py-22">
         <h2 className="font-display text-3xl font-extrabold leading-tight">Where listing details come from</h2>
         <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
-          Find Leads uses Overture Maps Places for local business listings. Website URLs and phone numbers depend on what the listing includes. Missing reviews and ratings stay unknown.
+          Find Leads uses Overture Maps Places for local business listings. Website URLs, social profile links, and phone numbers depend on what the listing includes. Missing details stay unknown.
         </p>
         <a href={OVERTURE_ATTRIBUTION_URL} className="mt-4 inline-flex min-h-11 items-center gap-2 font-semibold text-signal underline underline-offset-4">
           Overture Maps sources and licenses <ArrowRight className="h-4 w-4" aria-hidden="true" />

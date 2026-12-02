@@ -5,6 +5,7 @@ import type { SearchParams } from '@/types/lead'
 function signature(params: SearchParams, subject: string, secret: string, expires: number) {
   const scope = JSON.stringify([
     'lead-search-continuation-v1', subject, buildCacheKey(params), params.exactZip === true, expires,
+    ...(params.outreachOrder === true ? ['outreach-order-v1'] : []),
   ])
   return createHmac('sha256', secret).update(scope).digest()
 }

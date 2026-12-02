@@ -19,6 +19,8 @@ const {
   {
     '@/lib/auditReport': modulePath('src/lib/auditReport.ts'),
     '@/lib/healthScore': modulePath('src/lib/healthScore.ts'),
+    '@/lib/leadOpportunity': modulePath('src/lib/leadOpportunity.ts'),
+    '@/lib/outreachOpportunity': modulePath('src/lib/outreachOpportunity.ts'),
     '@/lib/scoring': modulePath('src/lib/scoring.ts'),
     '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts'),
   },
@@ -27,13 +29,26 @@ const {
 const restaurant = {
   id: 'fixture-1', name: 'Pizza & Pasta', basicCategory: 'restaurant', categories: ['restaurant'],
   address: '1 Example Street', city: 'Doylestown', state: 'PA', zipCode: '18901',
-  phone: '', websites: [], lat: 40.31, lon: -75.13, confidence: 0.9,
+  phone: '', websites: [
+    'https://www.facebook.com/sharer/sharer.php?u=https://example.com',
+    'https://business.facebook.com/account/',
+    'https://www.facebook.com/pizza-pasta?ref=directory#bio',
+    'https://www.instagram.com/explore/',
+    'https://www.instagram.com/reel/clip/',
+    'https://www.linkedin.com/feed/',
+  ], lat: 40.31, lon: -75.13, confidence: 0.9,
   sources: [{ dataset: 'Overture', license: 'CDLA-Permissive-2.0' }],
 }
 const second = {
   ...restaurant, id: 'fixture-2', name: 'Second Bistro', address: '2 Example Street',
-  lat: 40.32, websites: ['https://restaurant.example.com'],
+  lat: 40.32, websites: [
+    'https://restaurant.example.com/facebook.com/menu',
+    'https://www.instagram.com/second.bistro/?igsh=tracking',
+    'https://www.linkedin.com/company/second-bistro/',
+    'https://www.facebook.com/profile.php?id=123456&ref=directory',
+  ],
 }
+const secondDuplicate = { ...second, id: 'fixture-2-duplicate', websites: [] }
 const comparisonChain = { ...restaurant, id: 'fixture-3', name: second.name, address: '3 Example Street', zipCode: '18902', lat: 40.33 }
 const workshop = {
   ...restaurant, id: 'fixture-4', name: 'Northside Workshop', address: '4 Example Street',
@@ -42,6 +57,7 @@ const workshop = {
 const bakery = {
   ...restaurant, id: 'fixture-5', name: 'Northside Bakery', address: '5 Example Street',
   zipCode: '18902', lat: 40.332, basicCategory: 'bakery', categories: ['bakery'],
+  websites: ['https://facebook.com.example.com/northside-bakery'],
 }
 const distantAdvisors = {
   ...restaurant, id: 'advisors-target', name: 'Mountain Financial Group', address: '400 Example Street',
@@ -64,7 +80,7 @@ const civicAndPrivateFixtures = [
 }))
 const market = {
   bounds: [-75.204, 40.232, -75.047, 40.381],
-  records: [restaurant, second, comparisonChain, workshop, bakery, distantAdvisors, ...civicAndPrivateFixtures,
+  records: [restaurant, second, secondDuplicate, comparisonChain, workshop, bakery, distantAdvisors, ...civicAndPrivateFixtures,
     ...Array.from({ length: 300 }, (_, i) => ({
       ...distantAdvisors, id: `advisor-${i}`, name: `Advisor ${i}`, address: `${i + 10} Example Street`,
       lat: 40.31 + i / 100_000, websites: ['https://financial.example.com'],
@@ -178,10 +194,56 @@ test('website unlisted is a distinct research filter and unknown ratings never s
   const params = { zipCode: '18901', radiusMiles: 25, category: 'Restaurants' }
   assert.equal((await searchLeadsOverturePilot({ ...params, noWebsite: true })).total, 0)
   const unlisted = await searchLeadsOverturePilot({ ...params, websiteUnlisted: true })
-  assert.equal(unlisted.total, 2)
+  // Explicit unlisted filtering can include the duplicate whose website is
+  // missing. The unrestricted pool still keeps the original listed winner.
+  assert.equal(unlisted.total, 3)
   assert.ok(unlisted.leads.every((lead) => lead.websiteStatus === 'unknown'))
   assert.equal((await searchLeadsOverturePilot({ ...params, hasWebsite: true })).total, 1)
   assert.equal((await searchLeadsOverturePilot({ ...params, minRating: 1 })).total, 0)
+})
+
+test('opt-in outreach pages sample both directory research and checkable sites before slicing', async () => {
+  const params = { zipCode: '18901', radiusMiles: 10, category: 'Financial Advisors' }
+  const legacy = await searchLeadsOverturePilot({ ...params, pageSize: 3 })
+  assert.ok(legacy.leads.every(({ website }) => website))
+  const ranked = { ...params, outreachOrder: true }
+  const first = await searchLeadsOverturePilot({ ...ranked, pageSize: 3 })
+  assert.equal(first.total, legacy.total)
+  assert.equal(first.leads[0].id, 'overture_advisors-target')
+  assert.ok(first.leads.slice(1).every(({ website }) => website))
+
+  const pages = await Promise.all([0, 75, 150, 225, 300].map((offset) =>
+    searchLeadsOverturePilot({ ...ranked, offset, pageSize: 75 })
+  ))
+  const ids = pages.flatMap(({ leads }) => leads.map(({ id }) => id))
+  assert.equal(ids.length, first.total)
+  assert.equal(new Set(ids).size, first.total)
+  assert.deepEqual(ids.slice(0, 3), first.leads.map(({ id }) => id))
+
+  const restaurants = await searchLeadsOverturePilot({
+    zipCode: '18901', radiusMiles: 25, category: 'Restaurants', outreachOrder: true,
+  })
+  assert.ok(restaurants.leads.some(({ id }) => id === 'overture_fixture-2'))
+  assert.ok(restaurants.leads.every(({ id }) => id !== 'overture_fixture-2-duplicate'))
+})
+
+test('preserves recognizable catalog profiles without confusing social links with an owned site', async () => {
+  const params = { zipCode: '18901', radiusMiles: 25, category: 'Restaurants' }
+  const { leads } = await searchLeadsOverturePilot(params)
+  const unlisted = leads.find(({ id }) => id === 'overture_fixture-1')
+  assert.equal(unlisted.website, '')
+  assert.equal(unlisted.websiteStatus, 'unknown')
+  assert.equal(unlisted.facebookUrl, 'https://www.facebook.com/pizza-pasta')
+  assert.equal(unlisted.instagramUrl, undefined)
+  assert.equal(unlisted.linkedinUrl, undefined)
+  const business = leads.find(({ id }) => id === 'overture_fixture-2')
+  assert.equal(business.website, 'https://restaurant.example.com/facebook.com/menu')
+  assert.equal(business.facebookUrl, 'https://www.facebook.com/profile.php?id=123456')
+  assert.equal(business.instagramUrl, 'https://www.instagram.com/second.bistro/')
+  assert.equal(business.linkedinUrl, 'https://www.linkedin.com/company/second-bistro/')
+  const bakeryLookup = await findOvertureBusiness('Northside Bakery', '18902')
+  assert.equal(bakeryLookup.website, 'https://facebook.com.example.com/northside-bakery')
+  assert.equal(bakeryLookup.facebookUrl, undefined)
 })
 
 test('pilot competitors exclude the original business and keep unavailable data neutral', async () => {

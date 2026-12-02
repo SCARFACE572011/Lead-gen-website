@@ -106,6 +106,8 @@ export interface SearchParams {
   excludeSaved?: boolean
   /** Match postal codes instead of a circle around the ZIP, for covered US ZIPs. */
   exactZip?: boolean
+  /** Opt-in catalog paging order for the interactive outreach results. */
+  outreachOrder?: boolean
   offset?: number
   pageSize?: number
   searchToken?: string

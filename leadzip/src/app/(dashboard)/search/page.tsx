@@ -29,6 +29,7 @@ import {
 import { getLeadEntitlements } from '@/lib/leadEntitlements'
 import { isOverturePilotUi, OVERTURE_ATTRIBUTION_URL, OVERTURE_LICENSE_URL, OVERTURE_LIMITED_COVERAGE, overtureCoverageFromSource } from '@/lib/providers/overturePilotCoverage'
 import { getWebsiteCheck, hasFreshWebsiteCheck, requestWebsiteCheckOutcome, shortlistWebsiteProspects, websiteCheckHostname, WEBSITE_PROSPECT_LIMIT, type WebsiteCheckResult } from '@/lib/leadOpportunity'
+import { rankOutreachOpportunities } from '@/lib/outreachOpportunity'
 import { mergeLeadEmail, type LeadEmail, type LeadEmailFound } from '@/lib/leadEmail'
 import { SearchFilters } from '@/components/leads/SearchFilters'
 import { SearchCoverage } from '@/components/leads/SearchCoverage'
@@ -44,9 +45,10 @@ import { countryName } from '@/lib/countries'
 
 type ViewMode = 'card' | 'table' | 'map'
 type ResultMode = 'all' | 'prospects'
-type SortOption = 'score_desc' | 'score_asc' | 'rating_desc' | 'name_asc'
+type SortOption = 'outreach' | 'score_desc' | 'score_asc' | 'rating_desc' | 'name_asc'
 
 const SORT_LABELS: Record<SortOption, string> = {
+  outreach: 'Outreach priority',
   score_desc: 'Best match',
   score_asc: 'Lowest opportunity score',
   rating_desc: 'Rating: High to Low',
@@ -58,6 +60,7 @@ const HISTORY_KEY = 'leadzip_search_history'
 const PILOT_PAGE_SIZE = 50
 const WEBSITE_CHECK_BATCH_SIZE = 5
 const WEBSITE_CACHE_BATCH_SIZE = 50
+const WEBSITE_CACHE_WAIT_MS = 1500
 const pilot = isOverturePilotUi()
 
 type SearchResponse = SearchResult & { fetchedAt?: string; fromCache?: boolean }
@@ -66,6 +69,11 @@ type SearchProblem = { code?: string; message: string }
 type SearchAttempt =
   | { mode: 'single'; params: SearchParams; offset?: number }
   | { mode: 'bulk'; baseParams: Omit<SearchParams, 'zipCode'>; zips: string[] }
+
+function uncheckedWebsiteUrls(leads: Lead[], lookedUp: ReadonlySet<string>) {
+  const websites = new Set(leads.map((lead) => lead.website).filter((website) => websiteCheckHostname(website)))
+  return [...websites].filter((website) => !lookedUp.has(website))
+}
 
 const PROBLEM_TITLES: Record<string, string> = {
   invalid_location: 'Check the search location',
@@ -235,6 +243,15 @@ function SearchPageInner() {
       opportunityEvidence: check.opportunityEvidence ?? withEmail.opportunityEvidence,
     } : withEmail
   }), [searchLeads, foundEmails, websiteChecks])
+  const { rankedLeads, outreachByLeadId } = useMemo(() => {
+    const ranked = rankOutreachOpportunities(allLeads)
+    return {
+      rankedLeads: ranked.map(({ lead }) => lead),
+      outreachByLeadId: new Map(ranked.map(({ lead, opportunity }, index) => [
+        lead.id, { ...opportunity, rank: index + 1 },
+      ])),
+    }
+  }, [allLeads])
   const prospects = useMemo(() => shortlistWebsiteProspects(allLeads).map((lead) =>
     lead.emailConfidence === 'verified' ? lead : { ...lead, email: undefined, emailConfidence: undefined }
   ), [allLeads])
@@ -255,7 +272,7 @@ function SearchPageInner() {
   const [formOverride, setFormOverride] = useState<{ url: string; params: SearchParams }>()
   const resultsHeading = useRef<HTMLHeadingElement>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('card')
-  const [sortOption, setSortOption] = useState<SortOption>('score_desc')
+  const [sortOption, setSortOption] = useState<SortOption>('outreach')
   const [savedLeadIds, setSavedLeadIds] = useState<Set<string>>(new Set())
   const savedIdsStorageKey = useRef<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -406,6 +423,47 @@ function SearchPageInner() {
     }
   }, [searchParams])
 
+  const loadRecentWebsiteChecks = useCallback(async (websites: string[], signal: AbortSignal) => {
+    for (let offset = 0; offset < websites.length; offset += WEBSITE_CACHE_BATCH_SIZE) {
+      const batch = websites.slice(offset, offset + WEBSITE_CACHE_BATCH_SIZE)
+      const requested = new Set(batch)
+      const response = await fetch('/api/leads/enrich/health/cache', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ websites: batch }),
+        signal,
+      })
+      if (!response.ok) throw new Error('Could not load saved website checks.')
+      const { checks } = await response.json() as WebsiteCacheResponse
+      if (!Array.isArray(checks)) throw new Error('Invalid saved checks response.')
+      signal.throwIfAborted()
+      setWebsiteChecks((previous) => {
+        const next = new Map(previous)
+        for (const check of checks) {
+          const evidence = check?.result?.opportunityEvidence
+          if (!evidence || !requested.has(check.website)) continue
+          const { website, result } = check
+          const existing = next.get(website)?.opportunityEvidence
+          if (!existing || existing.checkedAt < evidence.checkedAt) next.set(website, result)
+        }
+        return next
+      })
+      setLookedUpWebsites((previous) => new Set([...previous, ...batch]))
+    }
+  }, [])
+
+  // Include known findings in the first displayed order. A slow cache can
+  // fall back to directory results without delaying a search indefinitely.
+  const restoreWebsiteChecks = useCallback(async (incoming: Lead[]) => {
+    if (!isSupabaseConfigured()) return
+    const websites = uncheckedWebsiteUrls(incoming, lookedUpWebsites)
+    try {
+      await loadRecentWebsiteChecks(websites, AbortSignal.timeout(WEBSITE_CACHE_WAIT_MS))
+    } catch {
+      setWebsiteCacheFailed(true)
+    }
+  }, [loadRecentWebsiteChecks, lookedUpWebsites])
+
   const handleSearch = useCallback(async (params: SearchParams, offset?: number, queuedUrl?: string) => {
     if (searchInFlight.current) return
     const startedAt = Date.now()
@@ -431,7 +489,7 @@ function SearchPageInner() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...params,
-          ...(pilot && { offset: offset ?? 0, pageSize: PILOT_PAGE_SIZE, searchToken: searchToken.current }),
+          ...(pilot && { offset: offset ?? 0, pageSize: PILOT_PAGE_SIZE, searchToken: searchToken.current, outreachOrder: true }),
         }),
       })
 
@@ -456,6 +514,7 @@ function SearchPageInner() {
       const alternatives = result.leads.length === 0 ? result.alternatives : undefined
       const incoming = alternatives?.leads ?? result.leads
       const filtered = params.excludeSaved ? incoming.filter((lead) => !savedLeadIds.has(lead.id)) : incoming
+      await restoreWebsiteChecks(filtered)
       if (result.searchToken) searchToken.current = result.searchToken
       setNextOffset(alternatives ? undefined : result.nextOffset)
       if (appending) {
@@ -520,7 +579,7 @@ function SearchPageInner() {
       if (appending) setIsLoadingMore(false)
       else setIsLoading(false)
     }
-  }, [savedLeadIds])
+  }, [restoreWebsiteChecks, savedLeadIds])
 
   const handleBulkSearch = useCallback(async (
     baseParams: Omit<SearchParams, 'zipCode'>,
@@ -547,7 +606,7 @@ function SearchPageInner() {
             const res = await fetch('/api/leads/search', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ...baseParams, zipCode: zip }),
+              body: JSON.stringify({ ...baseParams, zipCode: zip, ...(pilot && { outreachOrder: true }) }),
             })
             const data = await res.json() as {
               leads: Lead[]
@@ -631,6 +690,7 @@ function SearchPageInner() {
         : merged
 
       const enrichedBulk = pilot ? filtered : computeCompetitorDensity(filtered)
+      await restoreWebsiteChecks(enrichedBulk)
       setLeads(enrichedBulk)
       setTotalFound(enrichedBulk.length)
       if (failed.length > 0 && enrichedBulk.length === 0) {
@@ -672,7 +732,7 @@ function SearchPageInner() {
       setIsLoading(false)
       setBulkProgress(null)
     }
-  }, [savedLeadIds])
+  }, [restoreWebsiteChecks, savedLeadIds])
 
   const lastUrlSearch = useRef<string | null>(null)
   useEffect(() => {
@@ -889,43 +949,25 @@ function SearchPageInner() {
     setSelectedIds(new Set())
   }, [leads, selectedIds])
 
-  const pendingWebsiteLookups = useMemo(() => {
-    const websites = new Set(searchLeads.map((lead) => lead.website).filter((website) => websiteCheckHostname(website)))
-    return [...websites].filter((website) => !lookedUpWebsites.has(website))
-  }, [lookedUpWebsites, searchLeads])
+  const pendingWebsiteLookups = useMemo(() => uncheckedWebsiteUrls(searchLeads, lookedUpWebsites), [lookedUpWebsites, searchLeads])
 
   useEffect(() => {
-    if (resultMode !== 'prospects' || isLoading || websiteCacheFailed || pendingWebsiteLookups.length === 0) return
+    if (isLoading || isLoadingMore || websiteCacheFailed || pendingWebsiteLookups.length === 0) return
     const controller = new AbortController()
-    const websites = pendingWebsiteLookups.slice(0, WEBSITE_CACHE_BATCH_SIZE)
-    const requested = new Set(websites)
-    fetch('/api/leads/enrich/health/cache', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ websites }),
-      signal: controller.signal,
-    }).then(async (response) => {
-      if (!response.ok) throw new Error('Could not load saved website checks.')
-      const { checks } = await response.json() as WebsiteCacheResponse
-      if (!Array.isArray(checks)) throw new Error('Invalid saved checks response.')
-      if (controller.signal.aborted) return
-      setWebsiteChecks((previous) => {
-        const next = new Map(previous)
-        for (const check of checks) {
-          const evidence = check?.result?.opportunityEvidence
-          if (!evidence || !requested.has(check.website)) continue
-          const { website, result } = check
-          const existing = next.get(website)?.opportunityEvidence
-          if (!existing || existing.checkedAt < evidence.checkedAt) next.set(website, result)
-        }
-        return next
-      })
-      setLookedUpWebsites((previous) => new Set([...previous, ...websites]))
-    }).catch(() => {
-      if (!controller.signal.aborted) setWebsiteCacheFailed(true)
-    })
-    return () => controller.abort()
-  }, [isLoading, pendingWebsiteLookups, resultMode, websiteCacheFailed])
+    const timeout = window.setTimeout(() => {
+      controller.abort()
+      setWebsiteCacheFailed(true)
+    }, WEBSITE_CACHE_WAIT_MS)
+    // The helper updates state after its cache request resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadRecentWebsiteChecks(pendingWebsiteLookups.slice(0, WEBSITE_CACHE_BATCH_SIZE), controller.signal)
+      .catch(() => { if (!controller.signal.aborted) setWebsiteCacheFailed(true) })
+      .finally(() => window.clearTimeout(timeout))
+    return () => {
+      window.clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [isLoading, isLoadingMore, loadRecentWebsiteChecks, pendingWebsiteLookups, websiteCacheFailed])
 
   const candidateWebsites = useMemo(() => {
     const sites = new Map<string, Lead>()
@@ -981,15 +1023,17 @@ function SearchPageInner() {
     setHealthCheckProgress(null)
   }
 
-  const sortedLeads = resultMode === 'prospects' ? leads : [...leads].sort((a, b) => {
-    switch (sortOption) {
-      case 'score_asc': return a.leadScore - b.leadScore
-      case 'rating_desc': return (b.rating ?? 0) - (a.rating ?? 0)
-      case 'name_asc': return a.businessName.localeCompare(b.businessName)
-      case 'score_desc':
-      default: return b.leadScore - a.leadScore
-    }
-  })
+  const sortedLeads = useMemo(() => {
+    if (sortOption === 'outreach') return rankedLeads
+    return [...allLeads].sort((a, b) => {
+      switch (sortOption) {
+        case 'score_asc': return a.leadScore - b.leadScore
+        case 'rating_desc': return (b.rating ?? 0) - (a.rating ?? 0)
+        case 'name_asc': return a.businessName.localeCompare(b.businessName)
+        default: return b.leadScore - a.leadScore
+      }
+    })
+  }, [allLeads, rankedLeads, sortOption])
 
   const selectedCount = leads.filter((lead) => selectedIds.has(lead.id)).length
   const maxBulkZips = PLAN_POLICY[userPlan].bulkZipLimit
@@ -1253,7 +1297,7 @@ function SearchPageInner() {
                   <div className="relative">
                     <select aria-label="Sort loaded results" value={sortOption} onChange={(event) => setSortOption(event.target.value as SortOption)}
                       className="min-h-10 appearance-none rounded-full border border-sand bg-card py-2 pl-3 pr-8 text-xs font-medium text-ink-soft shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal">
-                      {(Object.entries(SORT_LABELS) as [SortOption, string][]).filter(([key]) => !pilot || key === 'score_desc' || key === 'name_asc')
+                      {(Object.entries(SORT_LABELS) as [SortOption, string][]).filter(([key]) => !pilot || key === 'outreach' || key === 'name_asc')
                         .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                     </select>
                     <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone" aria-hidden="true" />
@@ -1433,6 +1477,12 @@ function SearchPageInner() {
             <div className="h-96 motion-safe:animate-pulse rounded-2xl bg-sand" />
           )}
 
+          {resultMode === 'all' && allLeads.length > 0 && (
+            <p className="text-sm text-stone">
+              Ranks reflect loaded results. Checked issues come first.
+            </p>
+          )}
+
           {/* Results */}
           {resultMode === 'all' && leads.length > 0 && viewMode === 'card' && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -1440,6 +1490,7 @@ function SearchPageInner() {
                 <LeadCard
                   key={lead.id}
                   lead={lead}
+                  outreach={outreachByLeadId.get(lead.id)}
                   onSave={handleSave}
                   onEmailFound={handleEmailFound}
                   onWebsiteCheck={handleWebsiteCheck}
@@ -1455,6 +1506,8 @@ function SearchPageInner() {
           {resultMode === 'all' && leads.length > 0 && viewMode === 'table' && (
             <LeadTable
               leads={sortedLeads}
+              opportunityOrder
+              outreachByLeadId={outreachByLeadId}
               onSave={handleSave}
               onEmailFound={handleEmailFound}
               onWebsiteCheck={handleWebsiteCheck}
@@ -1468,6 +1521,7 @@ function SearchPageInner() {
           {resultMode === 'all' && leads.length > 0 && viewMode === 'map' && (
             <LeadsMapWrapper
               leads={leads}
+              outreachByLeadId={outreachByLeadId}
               centerLat={mapCenter?.lat ?? leads.find((l) => l.latitude != null)?.latitude ?? 39.5}
               centerLon={mapCenter?.lon ?? leads.find((l) => l.longitude != null)?.longitude ?? -98.35}
               distanceUnit={lastSearchParams?.radiusKm != null ? 'km' : 'mi'}

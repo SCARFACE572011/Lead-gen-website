@@ -7,6 +7,7 @@ import type { CompetitorInput, CompetitorComparison } from '@/lib/competitorAnal
 import type { LocationParams } from '../geocode'
 import { calculateLeadScore } from '@/lib/scoring'
 import { sanitizeLead, type LeadSnapshot } from '@/lib/auditReport'
+import { compareDirectoryOutreachPriority } from '@/lib/outreachOpportunity'
 import {
   getOverturePilotLocation,
   OVERTURE_EXACT_ZIP_COVERAGE,
@@ -278,7 +279,53 @@ function categoryTitle(category: string) {
   return category ? category.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()) : 'Local business'
 }
 
-function snapshot(place: Place, release: string): LeadSnapshot | null {
+const socialDomains = {
+  'facebook.com': 'facebookUrl',
+  'instagram.com': 'instagramUrl',
+  'linkedin.com': 'linkedinUrl',
+} as const
+
+type SocialField = (typeof socialDomains)[keyof typeof socialDomains]
+type OvertureLeadSnapshot = LeadSnapshot & Pick<Lead, SocialField>
+
+function isDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`)
+}
+
+const FACEBOOK_NON_PROFILE = /^(?:about|ads|business|checkpoint|developers|dialog|events|feed|gaming|groups|help|home|legal|login|marketplace|pages|people|plugins|policy|privacy|public|reel|reels|search|settings|share|sharer|stories|terms|videos|watch)$/i
+const INSTAGRAM_NON_PROFILE = /^(?:about|accounts|api|developer|direct|explore|graphql|legal|p|privacy|reel|reels|share|stories|terms|web)$/i
+
+function catalogProfile(field: SocialField, url: URL, input: string): string {
+  const path = url.pathname.replace(/\/$/, '')
+  if (field === 'facebookUrl') {
+    if (!/^(?:(?:www|m|mobile|touch|web)\.)?facebook\.com$/.test(url.hostname)) return ''
+    if (path === '/profile.php') {
+      try {
+        // Preserve only the numeric profile ID. The website sanitizer has
+        // stripped the original query, including tracking parameters.
+        const source = new URL(/^https?:\/\//i.test(input.trim()) ? input.trim() : `https://${input.trim()}`)
+        const id = source.searchParams.get('id')
+        if (id && /^\d{1,25}$/.test(id)) {
+          url.searchParams.set('id', id)
+          return url.href
+        }
+      } catch { /* Ignore unusable catalog URLs. */ }
+      return ''
+    }
+    const vanityName = path.slice(1)
+    return (/^\/[a-z0-9_.-]+$/i.test(path) && !/\.php$/i.test(path) && !FACEBOOK_NON_PROFILE.test(vanityName)) ||
+      /^\/(?:people\/[^/]+\/\d+|p\/[a-z0-9_.-]+-\d+)$/i.test(path)
+      ? url.href : ''
+  }
+  if (field === 'instagramUrl') {
+    return /^(?:www\.)?instagram\.com$/.test(url.hostname) &&
+      /^\/[a-z0-9_.]{1,30}$/i.test(path) && !INSTAGRAM_NON_PROFILE.test(path.slice(1)) ? url.href : ''
+  }
+  return /^(?:(?:www|[a-z]{2})\.)?linkedin\.com$/.test(url.hostname) &&
+    /^\/(?:company|in|school|showcase)\/[a-z0-9_%.-]+$/i.test(path) ? url.href : ''
+}
+
+function snapshot(place: Place, release: string): OvertureLeadSnapshot | null {
   const fields = {
     businessName: place.name,
     category: categoryTitle(place.basicCategory),
@@ -288,22 +335,30 @@ function snapshot(place: Place, release: string): LeadSnapshot | null {
     zipCode: place.zipCode,
     phone: place.phone,
   }
-  // A social profile is not an owned website. Use the same URL sanitizer as the audit probe.
-  let first = sanitizeLead(fields)
+  const business = sanitizeLead(fields)
+  if (!business) return null
+  const profileLinks: Pick<Lead, SocialField> = {}
   for (const website of place.websites) {
-    const withSite = sanitizeLead({ ...fields, website })
-    if (withSite?.website && !/\b(facebook\.com|instagram\.com|yelp\.com|linkedin\.com)\//i.test(withSite.website)) {
-      first = withSite
-      break
+    const normalized = sanitizeLead({ ...fields, website })?.website
+    if (!normalized) continue
+    const url = new URL(normalized)
+    const platform = Object.entries(socialDomains).find(([domain]) => isDomain(url.hostname, domain))
+    if (platform) {
+      const [, field] = platform
+      const profile = catalogProfile(field, url, website)
+      if (profile && !profileLinks[field]) profileLinks[field] = profile
+    } else if (!business.website && !isDomain(url.hostname, 'yelp.com')) {
+      business.website = normalized
     }
   }
-  return first && {
-    ...first,
+  return {
+    ...business,
+    ...profileLinks,
     listingSource: OVERTURE_SOURCE,
     sourceRelease: release,
     sourceDatasets: place.sources,
     sourceLicenses: OVERTURE_LICENSES,
-    websiteStatus: first.website ? 'listed' : 'unknown',
+    websiteStatus: business.website ? 'listed' : 'unknown',
   }
 }
 
@@ -392,6 +447,26 @@ export async function searchLeadsOverture(params: SearchParams): Promise<SearchR
     : result
 }
 
+function orderOutreachCandidates(matches: Lead[]): Lead[] {
+  const research: Lead[] = []
+  const listed: Lead[] = []
+  for (const lead of matches) (lead.website ? listed : research).push(lead)
+  research.sort(compareDirectoryOutreachPriority)
+  listed.sort(compareDirectoryOutreachPriority)
+
+  // Use a fixed sequence over the full pool so every slice is stable. Keep
+  // listed websites available for checks alongside directory research leads.
+  const ordered: Lead[] = []
+  let researchIndex = 0
+  let listedIndex = 0
+  while (researchIndex < research.length && listedIndex < listed.length) {
+    ordered.push(research[researchIndex], ...listed.slice(listedIndex, listedIndex + 2))
+    researchIndex++
+    listedIndex += 2
+  }
+  return [...ordered, ...research.slice(researchIndex), ...listed.slice(listedIndex)]
+}
+
 function searchCatalogRecords(
   params: SearchParams,
   location: import('@/lib/geocode').ResolvedLocation,
@@ -449,8 +524,9 @@ function searchCatalogRecords(
   const pageSize = requestedPageSize != null && Number.isSafeInteger(requestedPageSize) && requestedPageSize > 0
     ? Math.min(requestedPageSize, 100) : 300
   const nextOffset = offset + pageSize
+  const ordered = params.outreachOrder === true ? orderOutreachCandidates(matches) : matches
   return {
-    leads: matches.slice(offset, nextOffset),
+    leads: ordered.slice(offset, nextOffset),
     total: matches.length,
     nextOffset: nextOffset < matches.length ? nextOffset : undefined,
     source: covered ? OVERTURE_SOURCE : OVERTURE_LIMITED_SOURCE,

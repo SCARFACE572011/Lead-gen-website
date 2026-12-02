@@ -157,7 +157,19 @@ test('pilot pagination and same-scope filters share one allowance reservation', 
   const changedScope = await interactive.POST(post('leads/search', { zipCode: '18902', offset: 1, searchToken: page.searchToken }))
   assert.equal(changedScope.status, 409)
   assert.equal((await changedScope.json()).code, 'search_session_expired')
+  const changedOrder = await interactive.POST(post('leads/search', { ...query, outreachOrder: true, offset: 1, searchToken: page.searchToken }))
+  assert.equal(changedOrder.status, 409)
   assert.equal(state.reservations, 1)
+
+  const rankedQuery = { ...query, outreachOrder: true }
+  const ranked = await interactive.POST(post('leads/search', rankedQuery))
+  assert.equal(ranked.status, 200)
+  const rankedPage = await ranked.json()
+  assert.equal(state.reservations, 2)
+  const rankedNext = await interactive.POST(post('leads/search', { ...rankedQuery, offset: 1, searchToken: rankedPage.searchToken }))
+  assert.equal(rankedNext.status, 200)
+  assert.equal((await rankedNext.json()).leads[0].id, 'page-1')
+  assert.equal(state.reservations, 2)
 })
 
 test('pilot keeps no-match count accurate while offering nearby listings', async (t) => {

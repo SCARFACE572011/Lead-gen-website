@@ -115,6 +115,7 @@ export async function POST(request: NextRequest) {
     body.category = addressText(body.category)
     body.keyword = addressText(body.keyword) || undefined
     body.searchToken = addressText(body.searchToken) || undefined
+    body.outreachOrder = pilot && body.outreachOrder === true
     body.offset = Number.isSafeInteger(body.offset) && body.offset! > 0 ? body.offset : 0
     body.pageSize = Number.isSafeInteger(body.pageSize) && body.pageSize! > 0
       ? Math.min(100, body.pageSize!) : undefined

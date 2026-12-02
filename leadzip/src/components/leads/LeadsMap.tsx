@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef } from 'react'
 import type { Lead } from '@/types/lead'
+import type { RankedOutreachOpportunity } from './LeadOutreachReason'
 import { formatDistance, type DistanceUnit } from '@/lib/utils'
 
 export interface LeadsMapProps {
@@ -9,9 +10,10 @@ export interface LeadsMapProps {
   centerLon: number
   onLeadClick?: (lead: Lead) => void
   distanceUnit?: DistanceUnit
+  outreachByLeadId?: ReadonlyMap<string, RankedOutreachOpportunity>
 }
 
-function businessPopup(lead: Lead, distanceUnit: DistanceUnit) {
+function businessPopup(lead: Lead, distanceUnit: DistanceUnit, outreach?: RankedOutreachOpportunity) {
   const address = [lead.address, lead.city, lead.state].filter(Boolean).join(', ')
   const popup = document.createElement('div')
   popup.className = 'min-w-44 text-xs text-ink'
@@ -33,10 +35,19 @@ function businessPopup(lead: Lead, distanceUnit: DistanceUnit) {
     row.textContent = line
     popup.append(row)
   }
+  if (outreach) {
+    const priority = document.createElement('strong')
+    priority.className = 'mt-2 block text-ink'
+    priority.textContent = outreach.rank ? `#${outreach.rank} · ${outreach.label}` : outreach.label
+    const reason = document.createElement('span')
+    reason.className = 'mt-0.5 block text-ink-soft'
+    reason.textContent = outreach.reason
+    popup.append(priority, reason)
+  }
   return popup
 }
 
-export function LeadsMap({ leads, centerLat, centerLon, onLeadClick, distanceUnit = 'mi' }: LeadsMapProps) {
+export function LeadsMap({ leads, centerLat, centerLon, onLeadClick, distanceUnit = 'mi', outreachByLeadId }: LeadsMapProps) {
   const mapRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<unknown>(null)
 
@@ -78,8 +89,10 @@ export function LeadsMap({ leads, centerLat, centerLon, onLeadClick, distanceUni
 
       // Lead markers
       leadsWithCoords.forEach((lead) => {
-        // Signal palette — hot = live beacon (signal orange), warm = gold, low = muted stone
-        const scoreColor = lead.leadScore >= 80 ? '#FF4D23' : lead.leadScore >= 50 ? '#E7A100' : '#79705F'
+        const outreach = outreachByLeadId?.get(lead.id)
+        const scoreColor = outreach
+          ? { verified: '#FF4D23', research: '#E7A100', directory: '#79705F' }[outreach.priority]
+          : lead.leadScore >= 80 ? '#FF4D23' : lead.leadScore >= 50 ? '#E7A100' : '#79705F'
 
         const icon = L.divIcon({
           className: '',
@@ -88,9 +101,9 @@ export function LeadsMap({ leads, centerLat, centerLon, onLeadClick, distanceUni
           iconAnchor: [6, 6],
         })
 
-        const marker = L.marker([lead.latitude!, lead.longitude!], { icon })
+        const marker = L.marker([lead.latitude!, lead.longitude!], { icon, title: lead.businessName })
           .addTo(map)
-          .bindPopup(businessPopup(lead, distanceUnit))
+          .bindPopup(businessPopup(lead, distanceUnit, outreach))
 
         if (onLeadClick) {
           marker.on('click', () => onLeadClick(lead))
@@ -117,7 +130,7 @@ export function LeadsMap({ leads, centerLat, centerLon, onLeadClick, distanceUni
     }
   // centerLat/centerLon are stable per search; leads identity changes on new search
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leads, centerLat, centerLon, distanceUnit])
+  }, [leads, centerLat, centerLon, distanceUnit, outreachByLeadId])
 
   return (
     <>

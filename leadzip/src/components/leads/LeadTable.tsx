@@ -22,6 +22,7 @@ import { isOvertureLeadId } from '@/lib/providers/overturePilotCoverage'
 import type { LeadEmailFound } from '@/lib/leadEmail'
 import { hasCurrentWebsiteCheck, requestWebsiteCheck, type WebsiteCheckResult } from '@/lib/leadOpportunity'
 import { WebsiteCheckSummary } from './WebsiteCheckSummary'
+import { LeadOutreachReason, type RankedOutreachOpportunity } from './LeadOutreachReason'
 
 type SortKey = 'leadScore' | 'rating' | 'reviewCount' | 'businessName'
 type SortDir = 'asc' | 'desc'
@@ -32,6 +33,7 @@ interface LeadTableProps {
   onEmailFound: LeadEmailFound
   onWebsiteCheck?: (lead: Lead, result: WebsiteCheckResult) => void
   opportunityOrder?: boolean
+  outreachByLeadId?: ReadonlyMap<string, RankedOutreachOpportunity>
   savedIds: string[]
   selectedIds?: Set<string>
   onSelect?: (id: string) => void
@@ -61,6 +63,7 @@ export function LeadTable({
   onEmailFound,
   onWebsiteCheck,
   opportunityOrder = false,
+  outreachByLeadId,
   savedIds,
   selectedIds = new Set<string>(),
   onSelect,
@@ -275,6 +278,7 @@ export function LeadTable({
         <tbody className="divide-y divide-sand">
           {sorted.map((lead) => {
             const isSaved = savedIds.includes(lead.id)
+            const outreach = outreachByLeadId?.get(lead.id)
             const hasWebsite = Boolean(lead.website && lead.website.trim() !== '')
             const localCheck = healthData[lead.id]
             const result = localCheck?.website === lead.website ? localCheck.result : undefined
@@ -303,6 +307,9 @@ export function LeadTable({
                 </td>
                 <td className="px-4 py-3">
                   <span className="font-semibold text-ink">{lead.businessName}</span>
+                  {outreach && (
+                    <LeadOutreachReason outreach={outreach} businessName={lead.businessName} className="mt-1 min-w-48 max-w-72" />
+                  )}
                 </td>
                 <td className="px-4 py-3">
                   <span className="inline-block rounded-full bg-signal-50 px-2 py-0.5 text-xs font-medium text-signal-600">
@@ -417,6 +424,8 @@ export function LeadTable({
                 <td className="min-w-32 px-4 py-3">
                   {!hasWebsite ? (
                     <span className="text-xs text-stone">—</span>
+                  ) : outreach?.checkedAt ? (
+                    <span className="text-xs text-stone">Complete</span>
                   ) : hasCurrentWebsiteCheck(checkedLead) ? (
                     <WebsiteCheckSummary lead={checkedLead} />
                   ) : healthStates[lead.id] === 'loading' ? (

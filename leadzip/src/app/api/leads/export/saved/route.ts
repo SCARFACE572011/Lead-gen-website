@@ -115,6 +115,16 @@ export async function POST(request: NextRequest) {
     }
     const includeDataLicense = Boolean(overtureRows?.length)
 
+    // A later streamed page may have the first checked website. Choose the
+    // observation columns before writing the header, including on older schemas.
+    const evidenceRows = preferences.fields?.length ? null : await supabase
+      .from('leads')
+      .select('id')
+      .eq('user_id', auth.user.id)
+      .not('opportunity_evidence', 'is', null)
+      .limit(1)
+    const includeWebsiteEvidence = Boolean(evidenceRows?.data?.length)
+
     const planCapped = exportCount < totalSaved
     const upgradeNotice = planCapped
       ? `Upgrade to Pro to export more than ${entitlement.maxExportRows} saved leads.`
@@ -151,7 +161,7 @@ export async function POST(request: NextRequest) {
           return
         }
 
-        let csv = buildLeadsCsv(leads, preferences.fields, includeDataLicense)
+        let csv = buildLeadsCsv(leads, preferences.fields, includeDataLicense, includeWebsiteEvidence)
         if (!firstPage) {
           const headerEnd = csv.indexOf('\n')
           csv = headerEnd >= 0 ? csv.slice(headerEnd + 1) : ''

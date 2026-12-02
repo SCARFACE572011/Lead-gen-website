@@ -5,7 +5,11 @@ import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-modu
 const {
   buildWebsiteCheckEvidence,
   hasCurrentWebsiteCheck,
+  hasFreshWebsiteCheck,
+  shortlistWebsiteProspects,
+  WEBSITE_CHECK_FRESH_MS,
   rankMarketingOpportunities,
+  requestWebsiteCheckOutcome,
   websiteOpportunityFindings,
 } = await loadTypeScriptModule(modulePath('src/lib/leadOpportunity.ts'))
 
@@ -65,6 +69,34 @@ test('ranked opportunities contain checked observations only and stay bound to t
   assert.deepEqual(rankMarketingOpportunities([missingSite, checkedClear, otherSite, lead]), [lead])
 })
 
+test('the shortlist only includes recent dated issues and caps distinct website hosts', () => {
+  const now = Date.parse(checkedAt) + 60_000
+  const issue = (website, time = checkedAt, phone = '') => ({
+    businessName: website,
+    website,
+    phone,
+    opportunityEvidence: buildWebsiteCheckEvidence(website, {
+      ok: true,
+      finalUrl: website,
+      body: '<head><title>Example</title></head>',
+    }, time),
+  })
+  const reachable = issue('https://example.net/', checkedAt, '215-555-0101')
+  const duplicate = issue('https://www.example.net/contact', checkedAt)
+  const stale = issue('https://stale.example/', new Date(now - WEBSITE_CHECK_FRESH_MS).toISOString())
+  const future = issue('https://future.example/', new Date(now + 60_000).toISOString())
+  const otherSites = Array.from({ length: 8 }, (_, index) => issue(`https://site-${index}.example/`))
+  const healthy = { ...reachable, website: 'https://healthy.example/', opportunityEvidence: {
+    ...reachable.opportunityEvidence, website: 'https://healthy.example/', checkedPage: 'https://healthy.example/', findings: [],
+  } }
+  const shortlist = shortlistWebsiteProspects([stale, future, duplicate, ...otherSites, reachable, healthy], now)
+  assert.equal(shortlist.length, 5)
+  assert.equal(shortlist[0], reachable)
+  for (const excluded of [stale, future, duplicate, healthy]) assert.ok(!shortlist.includes(excluded))
+  assert.equal(hasFreshWebsiteCheck(healthy, now), true)
+  assert.equal(hasFreshWebsiteCheck(stale, now), false)
+})
+
 test('proposal copy never presents missing listing data as a marketing gap', () => {
   const lead = { businessName: 'Test listing', category: 'Plumbers', website: '', rating: null, reviewCount: null }
   assert.equal(detectAngle(lead), 'general')
@@ -93,6 +125,9 @@ test('export preserves checked observations and date while keeping selected fiel
   assert.match(csv, /2026-12-01T15:00:00\.000Z/)
   assert.match(csv, /"Business Data Source","Data License"/)
   assert.match(buildLeadsCsv(leads, ['businessName']), /^"Business Name","Business Data Source","Data License"\n/)
+  assert.match(buildLeadsCsv(leads, ['businessName', 'websiteCheckedAt', 'websiteObservations']), /^"Business Name","Website Observations","Website Checked At \(UTC\)"/)
+  const firstPage = buildLeadsCsv([{ ...leads[0], opportunityEvidence: undefined }], undefined, true, true)
+  assert.equal(firstPage.split('\n')[0], csv.split('\n')[0])
 })
 
 test('export drops malformed findings, invalid dates and checks against a previous website', () => {
@@ -109,4 +144,14 @@ test('export drops malformed findings, invalid dates and checks against a previo
     assert.equal(leads[0].opportunityEvidence, undefined)
     assert.doesNotMatch(buildLeadsCsv(leads), /Website Observations/)
   }
+})
+
+test('website checks distinguish exhausted allowance from unavailable sites and retryable failures', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ code: 'FEATURE_QUOTA_EXCEEDED' }, { status: 429 }))
+  assert.deepEqual(await requestWebsiteCheckOutcome(site), { status: 'quota_exhausted' })
+  fetch.mock.mockImplementation(async () => Response.json({ error: 'unreachable' }))
+  assert.deepEqual(await requestWebsiteCheckOutcome(site), { status: 'site_unavailable' })
+  fetch.mock.mockImplementation(async () => new Response('Overloaded', { status: 503 }))
+  assert.deepEqual(await requestWebsiteCheckOutcome(site), { status: 'retry_later' })
 })

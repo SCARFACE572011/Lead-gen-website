@@ -4,7 +4,10 @@ import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-modu
 
 const { mapSavedLeadRow } = await loadTypeScriptModule(
   modulePath('src/lib/savedLeadRows.ts'),
-  { '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts') }
+  {
+    '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts'),
+    '@/lib/leadOpportunity': modulePath('src/lib/leadOpportunity.ts'),
+  }
 )
 
 test('saved database rows retain enrichment and pipeline fields across pagination/export', () => {
@@ -39,4 +42,17 @@ test('invalid legacy status values fail closed to stable defaults', () => {
   assert.equal(lead.status, 'new')
   assert.equal(lead.pipelineStage, 'new')
   assert.equal(lead.rating, null)
+  assert.equal(lead.opportunityEvidence, undefined)
+})
+
+test('saved observations retain their original date and are bound to the persisted website', () => {
+  const checked = {
+    website: 'https://example.net/',
+    checkedPage: 'https://example.net/',
+    checkedAt: '2026-10-11T09:30:00.000Z',
+    findings: ['missing_viewport'],
+  }
+  const row = { id: 'provider-3', website: 'https://example.net', opportunity_evidence: checked }
+  assert.deepEqual(mapSavedLeadRow(row).opportunityEvidence, checked)
+  assert.equal(mapSavedLeadRow({ ...row, website: 'https://changed.example/' }).opportunityEvidence, undefined)
 })

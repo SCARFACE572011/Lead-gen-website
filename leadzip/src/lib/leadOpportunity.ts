@@ -20,11 +20,15 @@ export interface WebsiteCheckResult {
 }
 
 const MAX_WEBSITE_URL_LENGTH = 2_048
+export const WEBSITE_CHECK_FRESH_MS = 7 * 24 * 60 * 60_000
+export const WEBSITE_PROSPECT_LIMIT = 5
 
-function websiteUrl(value: string): URL | null {
-  if (!value.trim() || value.length > MAX_WEBSITE_URL_LENGTH) return null
+export function websiteUrl(value: string): URL | null {
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > MAX_WEBSITE_URL_LENGTH) return null
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) return null
   try {
-    const url = new URL(/^https?:\/\//i.test(value.trim()) ? value.trim() : `https://${value.trim()}`)
+    const url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
     if (!url.hostname || url.username || url.password) return null
     url.hash = ''
     return url
@@ -33,8 +37,17 @@ function websiteUrl(value: string): URL | null {
   }
 }
 
+function rootHostname(url: URL) {
+  return url.hostname.replace(/^www\./, '')
+}
+
 function sameWebsiteHost(a: URL, b: URL): boolean {
-  return a.hostname.replace(/^www\./, '') === b.hostname.replace(/^www\./, '')
+  return rootHostname(a) === rootHostname(b)
+}
+
+export function websiteCheckHostname(website: string): string | undefined {
+  const url = websiteUrl(website)
+  return url ? rootHostname(url) : undefined
 }
 
 function isWebsiteFinding(value: unknown): value is keyof typeof FINDINGS {
@@ -127,36 +140,76 @@ export function hasCurrentWebsiteCheck(lead: Pick<Lead, 'website' | 'opportunity
   return getWebsiteCheck(lead) !== undefined
 }
 
+export function hasFreshWebsiteCheck(lead: Pick<Lead, 'website' | 'opportunityEvidence'>, now = Date.now()): boolean {
+  const checkedAt = getWebsiteCheck(lead)?.checkedAt
+  if (!checkedAt) return false
+  const age = now - Date.parse(checkedAt)
+  return age >= 0 && age < WEBSITE_CHECK_FRESH_MS
+}
+
 export function websiteOpportunityFindings(lead: Pick<Lead, 'website' | 'opportunityEvidence'>): string[] {
   return getWebsiteCheck(lead)?.findings.map((finding) => FINDINGS[finding]).filter(Boolean) ?? []
 }
 
+function hasReachableContact(lead: Lead) {
+  return Boolean(lead.phone || (lead.email && lead.emailConfidence === 'verified'))
+}
+
 export function rankMarketingOpportunities(leads: Lead[]): Lead[] {
-  const hasReachableContact = (lead: Lead) => Boolean(lead.phone || (lead.email && lead.emailConfidence === 'verified'))
   return leads
     .map((lead) => ({ lead, findings: websiteOpportunityFindings(lead).length }))
     .filter(({ findings }) => findings > 0)
     .sort((a, b) =>
-      b.findings - a.findings ||
       Number(hasReachableContact(b.lead)) - Number(hasReachableContact(a.lead)) ||
+      b.findings - a.findings ||
       (a.lead.distanceMiles ?? Infinity) - (b.lead.distanceMiles ?? Infinity) ||
       a.lead.businessName.localeCompare(b.lead.businessName)
     )
     .map(({ lead }) => lead)
 }
 
-export async function requestWebsiteCheck(website: string): Promise<WebsiteCheckResult | null> {
+export function shortlistWebsiteProspects(leads: Lead[], now = Date.now()): Lead[] {
+  const seen = new Set<string>()
+  const ranked = rankMarketingOpportunities(leads.filter((lead) => hasFreshWebsiteCheck(lead, now)))
+  const shortlist: Lead[] = []
+  for (const lead of ranked) {
+    const hostname = websiteCheckHostname(lead.website)
+    if (!hostname || seen.has(hostname)) continue
+    seen.add(hostname)
+    shortlist.push(lead)
+    if (shortlist.length === WEBSITE_PROSPECT_LIMIT) break
+  }
+  return shortlist
+}
+
+export type WebsiteCheckOutcome =
+  | { status: 'checked'; result: WebsiteCheckResult }
+  | { status: 'site_unavailable' | 'quota_exhausted' | 'retry_later' }
+
+export async function requestWebsiteCheckOutcome(website: string): Promise<WebsiteCheckOutcome> {
   try {
     const response = await fetch('/api/leads/enrich/health', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ website }),
     })
-    if (!response.ok) return null
-    const result: Partial<WebsiteCheckResult> = await response.json()
-    if (typeof result.score !== 'number' || !result.details) return null
-    return { score: result.score, details: result.details, opportunityEvidence: result.opportunityEvidence }
+    const result: (Partial<WebsiteCheckResult> & { code?: string; error?: string }) | null = await response.json()
+    if (response.status === 429 && result?.code === 'FEATURE_QUOTA_EXCEEDED') {
+      return { status: 'quota_exhausted' }
+    }
+    if (!response.ok) return { status: 'retry_later' }
+    if (result?.error === 'unreachable') return { status: 'site_unavailable' }
+    if (typeof result?.score !== 'number' || !result.details) return { status: 'retry_later' }
+    return {
+      status: 'checked',
+      result: { score: result.score, details: result.details, opportunityEvidence: result.opportunityEvidence },
+    }
   } catch {
-    return null
+    return { status: 'retry_later' }
   }
+}
+
+export async function requestWebsiteCheck(website: string): Promise<WebsiteCheckResult | null> {
+  const outcome = await requestWebsiteCheckOutcome(website)
+  return outcome.status === 'checked' ? outcome.result : null
 }

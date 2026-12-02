@@ -30,6 +30,7 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { fetchSavedLeadsPage, readDemoSavedLeads, writeDemoSavedLeads } from '@/lib/savedLeadClient'
 import PipelineBoard from '@/components/leads/PipelineBoard'
 import ProposalModal from '@/components/leads/ProposalModal'
+import { WebsiteCheckSummary } from '@/components/leads/WebsiteCheckSummary'
 
 const VIEW_KEY = 'leadzip_saved_view'
 // Device-local stage moves, kept only while the pipeline migration is pending.
@@ -250,7 +251,12 @@ function LeadRow({
             <span className="truncate">{lead.website.replace(/^https?:\/\//, '')}</span>
           </a>
         ) : (
-          <span className="text-xs text-stone">No website</span>
+          <span className="text-xs text-stone">{lead.websiteStatus === 'unknown' ? 'Website unlisted' : 'No website'}</span>
+        )}
+        {lead.opportunityEvidence && (
+          <div className="mt-1">
+            <WebsiteCheckSummary lead={lead} />
+          </div>
         )}
       </td>
       <td className="px-3 py-3">

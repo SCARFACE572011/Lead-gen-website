@@ -5,7 +5,8 @@ import type { DigitalHealthDetails } from '@/types/lead'
 import { enrichHealthLimiter, checkRateLimit } from '@/lib/ratelimit'
 import { requireActiveUser } from '@/lib/requireActiveUser'
 import { safeProbe } from '@/lib/safeFetch'
-import { buildWebsiteCheckEvidence, hasMobileViewportTag } from '@/lib/leadOpportunity'
+import { buildWebsiteCheckEvidence, hasMobileViewportTag, websiteUrl } from '@/lib/leadOpportunity'
+import { readFreshWebsiteChecks, recordWebsiteCheck } from '@/lib/websiteCheckCache'
 import {
   featureQuotaExceededResponse,
   featureUsageUnavailableResponse,
@@ -49,6 +50,22 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
   const { user } = auth
 
+  let body: { website?: string }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
+
+  const website = typeof body?.website === 'string' ? body.website.trim() : ''
+  if (!website) return NextResponse.json({ error: 'website is required' }, { status: 400 })
+  // safeProbe performs DNS and private-network checks before any live request.
+  const url = websiteUrl(website)?.href
+  if (!url) return NextResponse.json({ error: 'unreachable' })
+
+  const cached = (await readFreshWebsiteChecks(supabase, user.id, [website])).get(website)
+  if (cached) return NextResponse.json(cached, { headers: { 'Cache-Control': 'private, no-store' } })
+
   try {
     const { success, retryAfter } = await checkRateLimit(enrichHealthLimiter, user.id)
     if (!success) {
@@ -65,31 +82,6 @@ export async function POST(request: Request) {
       { error: 'Health checks are temporarily unavailable. Please try again in a moment.', retryAfter: 30 },
       { status: 503, headers: { 'Retry-After': '30' } }
     )
-  }
-
-  let body: { website?: string }
-  try {
-    body = await request.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
-
-  const website = typeof body?.website === 'string' ? body.website.trim() : ''
-  if (!website) {
-    return NextResponse.json({ error: 'website is required' }, { status: 400 })
-  }
-
-  const url = /^https?:\/\//i.test(website) ? website : `https://${website}`
-
-  // Reject malformed/non-web URLs before reserving monthly allowance. The
-  // deeper DNS/private-network checks still live exclusively in safeProbe.
-  try {
-    const parsed = new URL(url)
-    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
-      return NextResponse.json({ error: 'unreachable' })
-    }
-  } catch {
-    return NextResponse.json({ error: 'unreachable' })
   }
 
   const usageDb = createServiceClient(
@@ -169,5 +161,7 @@ export async function POST(request: Request) {
     fastLoad: fetchMs < 3000,
   }
 
-  return NextResponse.json({ score: computeScore(details), details, opportunityEvidence })
+  const result = { score: computeScore(details), details, opportunityEvidence }
+  if (opportunityEvidence) await recordWebsiteCheck(usageDb, user.id, website, result)
+  return NextResponse.json(result, { headers: { 'Cache-Control': 'private, no-store' } })
 }

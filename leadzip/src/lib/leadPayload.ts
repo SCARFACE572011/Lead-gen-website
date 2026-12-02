@@ -79,6 +79,8 @@ export function normalizeLeadPayload(value: unknown): Lead | null {
       ? rawConfidence
       : undefined
   const website = stringValue(source.website, 2_048)
+  // This is a request hint. Save and export resolve the trusted observation
+  // for the authenticated account before persisting or reporting any findings.
   const opportunityEvidence = normalizeWebsiteCheckEvidence(source.opportunityEvidence, website)
 
   return {

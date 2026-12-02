@@ -12,7 +12,7 @@ export interface LeadExportField {
 // Single source of truth for exportable lead columns — shared by the exports
 // page field picker, the client-side CSV downloads, and /api/leads/export so
 // the column sets never drift.
-export const LEAD_EXPORT_FIELDS: LeadExportField[] = [
+const DEFAULT_LEAD_EXPORT_FIELDS: LeadExportField[] = [
   { key: 'businessName', label: 'Business Name', value: (l) => l.businessName },
   { key: 'category', label: 'Category', value: (l) => l.category },
   { key: 'address', label: 'Address', value: (l) => l.address },
@@ -74,13 +74,20 @@ const WEBSITE_OBSERVATION_FIELDS: LeadExportField[] = [
   },
 ]
 
-export function buildLeadsCsv(leads: Lead[], fieldKeys?: string[], includeDataLicense?: boolean): string {
+export const LEAD_EXPORT_FIELDS = [...DEFAULT_LEAD_EXPORT_FIELDS, ...WEBSITE_OBSERVATION_FIELDS]
+
+export function buildLeadsCsv(
+  leads: Lead[],
+  fieldKeys?: string[],
+  includeDataLicense?: boolean,
+  includeWebsiteEvidence = leads.some(hasCurrentWebsiteCheck),
+): string {
   const selected = fieldKeys && fieldKeys.length > 0
     ? LEAD_EXPORT_FIELDS.filter((f) => fieldKeys.includes(f.key))
-    : LEAD_EXPORT_FIELDS
+    : DEFAULT_LEAD_EXPORT_FIELDS
   const fields = [
-    ...(selected.length > 0 ? selected : LEAD_EXPORT_FIELDS),
-    ...(fieldKeys?.length || !leads.some(hasCurrentWebsiteCheck) ? [] : WEBSITE_OBSERVATION_FIELDS),
+    ...(selected.length > 0 ? selected : DEFAULT_LEAD_EXPORT_FIELDS),
+    ...(!fieldKeys?.length && includeWebsiteEvidence ? WEBSITE_OBSERVATION_FIELDS : []),
     ...(includeDataLicense === undefined ? sourceFields(leads) : includeDataLicense ? DATA_SOURCE_FIELDS : []),
   ]
   return toCsv(

@@ -10,8 +10,9 @@ import {
   normalizeLeadPayloadList,
   type LeadPayloadIssue,
 } from '@/lib/leadPayload'
-import { createClient as createServiceClient } from '@supabase/supabase-js'
+import { createClient as createServiceClient, type SupabaseClient } from '@supabase/supabase-js'
 import { resolveProductAccess } from '@/lib/productAccess'
+import { attachSavedWebsiteEvidence } from '@/lib/savedLeadEvidence'
 
 const isSupabaseConfigured =
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -35,6 +36,7 @@ interface AuthedUser {
   plan: unknown
   role: unknown
   supabase: Awaited<ReturnType<typeof import('@/lib/supabase/server').createClient>>
+  admin: SupabaseClient
 }
 
 async function requireUser(): Promise<{ user: AuthedUser } | { response: NextResponse }> {
@@ -58,15 +60,12 @@ async function requireUser(): Promise<{ user: AuthedUser } | { response: NextRes
   })
   if (!auth.ok) return { response: auth.response }
 
-  const access = await resolveProductAccess(
-    createServiceClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false } }
-    ),
-    auth.user.id,
-    auth.profile
+  const admin = createServiceClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } }
   )
+  const access = await resolveProductAccess(admin, auth.user.id, auth.profile)
   if (!access) {
     return {
       response: NextResponse.json(
@@ -82,6 +81,7 @@ async function requireUser(): Promise<{ user: AuthedUser } | { response: NextRes
       plan: access.plan,
       role: access.role,
       supabase,
+      admin,
     },
   }
 }
@@ -229,7 +229,7 @@ export async function POST(request: NextRequest) {
 
     const auth = await requireUser()
     if ('response' in auth) return auth.response
-    const { id: userId, plan, role, supabase } = auth.user
+    const { id: userId, plan, role, supabase, admin } = auth.user
     const entitlement = getLeadEntitlements(plan, role)
 
     // Free remains intentionally simple: individual saves only. This is
@@ -279,7 +279,7 @@ export async function POST(request: NextRequest) {
     const candidateIds = normalized.leads.map((lead) => lead.id)
     const { data: existingRows, error: existingError } = await supabase
       .from('leads')
-      .select('id')
+      .select('id, website')
       .eq('user_id', userId)
       .in('id', candidateIds)
     if (existingError) {
@@ -359,6 +359,11 @@ export async function POST(request: NextRequest) {
     }
 
     const successful = new Set(savedIds)
+    const existingWebsites = new Map((existingRows ?? []).map((row) => [String(row.id), row.website]))
+    await attachSavedWebsiteEvidence(admin, userId, normalized.leads.flatMap((lead) => {
+      if (!successful.has(lead.id) || !lead.opportunityEvidence) return []
+      return [{ id: lead.id, website: existingWebsites.get(lead.id) ?? lead.website }]
+    }))
     const alreadySavedIds = savedIds.filter((id) => existingIds.has(id))
     const insertedIds = savedIds.filter((id) => !existingIds.has(id))
     const capacityRejectedCount = capacityRejected.length + databaseLimitIds.length

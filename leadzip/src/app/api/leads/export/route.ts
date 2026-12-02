@@ -10,6 +10,7 @@ import { normalizeLeadPayloadList } from '@/lib/leadPayload'
 import { exportLimiter, checkRateLimit } from '@/lib/ratelimit'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { resolveProductAccess } from '@/lib/productAccess'
+import { resolveExportWebsiteEvidence } from '@/lib/savedLeadEvidence'
 
 const MAX_BODY_BYTES = 3_000_000
 
@@ -93,7 +94,7 @@ export async function POST(request: NextRequest) {
       : normalized.leads
 
     const preferences = parseExportPreferences(body)
-    const csv = buildLeadsCsv(exportLeads, preferences.fields)
+    const csv = buildLeadsCsv(await resolveExportWebsiteEvidence(supabase, auth.user.id, exportLeads), preferences.fields)
     const output = preferences.bom ? `\uFEFF${csv}` : csv
     const requestCapped = normalized.requestLimitedCount > 0
     const partial =

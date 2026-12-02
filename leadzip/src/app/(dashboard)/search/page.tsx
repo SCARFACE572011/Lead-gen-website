@@ -18,7 +18,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { track, bucketResultCount } from '@/lib/analytics'
+import { track, bucketResultCount, recordFirstLeadSearch, recordFirstVerifiedLeadSave } from '@/lib/analytics'
 import { Lead, SearchParams, SearchHistory, SearchResult } from '@/types/lead'
 import { exportToHubSpot, exportToSalesforce } from '@/lib/export'
 import {
@@ -28,12 +28,13 @@ import {
 } from '@/lib/leadBulkActions'
 import { getLeadEntitlements } from '@/lib/leadEntitlements'
 import { isOverturePilotUi, OVERTURE_ATTRIBUTION_URL, OVERTURE_LICENSE_URL, OVERTURE_LIMITED_COVERAGE, overtureCoverageFromSource } from '@/lib/providers/overturePilotCoverage'
-import { hasCurrentWebsiteCheck, rankMarketingOpportunities, requestWebsiteCheck, type WebsiteCheckResult } from '@/lib/leadOpportunity'
+import { getWebsiteCheck, hasFreshWebsiteCheck, requestWebsiteCheckOutcome, shortlistWebsiteProspects, websiteCheckHostname, WEBSITE_PROSPECT_LIMIT, type WebsiteCheckResult } from '@/lib/leadOpportunity'
 import { mergeLeadEmail, type LeadEmail, type LeadEmailFound } from '@/lib/leadEmail'
 import { SearchFilters } from '@/components/leads/SearchFilters'
 import { SearchCoverage } from '@/components/leads/SearchCoverage'
 import { LeadCard } from '@/components/leads/LeadCard'
 import { LeadTable } from '@/components/leads/LeadTable'
+import { WebsiteProspectList } from '@/components/leads/WebsiteProspectList'
 import { LeadsMapWrapper } from '@/components/leads/LeadsMapWrapper'
 import { SaveSearchModal } from '@/components/SaveSearchModal'
 import type { SavedSearch } from '@/types/saved-search'
@@ -55,9 +56,11 @@ const SAVED_IDS_KEY = 'leadzip_saved'
 const HISTORY_KEY = 'leadzip_search_history'
 const PILOT_PAGE_SIZE = 50
 const WEBSITE_CHECK_BATCH_SIZE = 5
+const WEBSITE_CACHE_BATCH_SIZE = 50
 const pilot = isOverturePilotUi()
 
 type SearchResponse = SearchResult & { fetchedAt?: string; fromCache?: boolean }
+type WebsiteCacheResponse = { checks: Array<{ website: string; result: WebsiteCheckResult }> }
 type SearchProblem = { code?: string; message: string }
 type SearchAttempt =
   | { mode: 'single'; params: SearchParams; offset?: number }
@@ -211,7 +214,7 @@ function SearchPageInner() {
   const [searchLeads, setLeads] = useState<Lead[]>([])
   const [foundEmails, setFoundEmails] = useState(() => new Map<string, LeadEmail & Pick<Lead, 'website'>>())
   const [websiteChecks, setWebsiteChecks] = useState(() => new Map<string, WebsiteCheckResult>())
-  const [resultMode, setResultMode] = useState<'all' | 'opportunities'>('all')
+  const [resultMode, setResultMode] = useState<'all' | 'prospects'>('all')
   const allLeads = useMemo(() => searchLeads.map((lead) => {
     const found = foundEmails.get(lead.id)
     const withEmail = found && found.website === lead.website ? mergeLeadEmail(lead, found) : lead
@@ -223,8 +226,10 @@ function SearchPageInner() {
       opportunityEvidence: check.opportunityEvidence ?? withEmail.opportunityEvidence,
     } : withEmail
   }), [searchLeads, foundEmails, websiteChecks])
-  const opportunities = useMemo(() => rankMarketingOpportunities(allLeads), [allLeads])
-  const leads = resultMode === 'opportunities' ? opportunities : allLeads
+  const prospects = useMemo(() => shortlistWebsiteProspects(allLeads).map((lead) =>
+    lead.emailConfidence === 'verified' ? lead : { ...lead, email: undefined, emailConfidence: undefined }
+  ), [allLeads])
+  const leads = resultMode === 'prospects' ? prospects : allLeads
   const [mapCenter, setMapCenter] = useState<{ lat: number; lon: number } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [hasSearched, setHasSearched] = useState(false)
@@ -260,6 +265,12 @@ function SearchPageInner() {
   const [, setSavedSearches] = useState<SavedSearch[]>([])
   const [healthCheckProgress, setHealthCheckProgress] = useState<{ done: number; total: number } | null>(null)
   const healthCheckAbortRef = useRef(false)
+  const healthCheckScopeRef = useRef(0)
+  const [attemptedWebsiteHosts, setAttemptedWebsiteHosts] = useState(() => new Set<string>())
+  const [lookedUpWebsites, setLookedUpWebsites] = useState(() => new Set<string>())
+  const [websiteCacheFailed, setWebsiteCacheFailed] = useState(false)
+  const [websiteCheckNotice, setWebsiteCheckNotice] = useState<string>()
+  const [websiteCheckLimitReached, setWebsiteCheckLimitReached] = useState(false)
   const [dataSource, setDataSource] = useState<string | null>(null)
   const [degraded, setDegraded] = useState(false)
   const [stale, setStale] = useState(false)
@@ -377,6 +388,7 @@ function SearchPageInner() {
 
   const handleSearch = useCallback(async (params: SearchParams, offset?: number) => {
     if (searchInFlight.current) return
+    const startedAt = Date.now()
     searchInFlight.current = true
     editingDuringSearch.current = false
     const appending = offset !== undefined
@@ -384,7 +396,13 @@ function SearchPageInner() {
     setSearchProblem(null)
     setHasSearched(true)
     if (appending) setIsLoadingMore(true)
-    else setIsLoading(true)
+    else {
+      healthCheckAbortRef.current = true
+      healthCheckScopeRef.current++
+      setWebsiteCacheFailed(false)
+      setWebsiteCheckNotice(undefined)
+      setIsLoading(true)
+    }
 
     try {
       const res = await fetch('/api/leads/search', {
@@ -429,7 +447,6 @@ function SearchPageInner() {
       }
 
       setSelectedIds(new Set())
-      setResultMode('all')
       setSearchedZipCount(0)
       setNoResultZips([])
       setFailedBulkZips([])
@@ -453,6 +470,7 @@ function SearchPageInner() {
         from_cache: result.fromCache ?? false,
         result_bucket: bucketResultCount(result.total),
       })
+      if (!result.degraded && !result.stale) recordFirstLeadSearch(startedAt)
 
       try {
         const entry: SearchHistory = {
@@ -488,7 +506,12 @@ function SearchPageInner() {
     zips: string[]
   ) => {
     if (searchInFlight.current) return
+    const startedAt = Date.now()
     searchInFlight.current = true
+    healthCheckAbortRef.current = true
+    healthCheckScopeRef.current++
+    setWebsiteCacheFailed(false)
+    setWebsiteCheckNotice(undefined)
     setIsLoading(true)
     setHasSearched(true)
     setLastAttempt({ mode: 'bulk', baseParams, zips })
@@ -520,7 +543,7 @@ function SearchPageInner() {
                 code: data.code ?? (data.coverage === 'outside' ? 'outside_coverage' : 'search_unavailable'),
               }
             }
-            return { zip, leads: data.leads, center: data.center, source: data.source }
+            return { zip, leads: data.leads, center: data.center, source: data.source, degraded: data.degraded }
           } catch {
             return { zip, error: 'Search is temporarily unavailable.' }
           } finally {
@@ -553,7 +576,6 @@ function SearchPageInner() {
       setAlternativeTotal(undefined)
       setLastSearchParams(null)
       setSelectedIds(new Set())
-      setResultMode('all')
       const limitedSource = successful.find(({ source }) => overtureCoverageFromSource(source) === 'limited')
       setDataSource(limitedSource?.source ?? successful[0]?.source ?? null)
       setNoResultZips(successful.filter((r) => r.leads.length === 0).map((r) => r.zip))
@@ -599,6 +621,7 @@ function SearchPageInner() {
         from_cache: null,
         result_bucket: bucketResultCount(enrichedBulk.length),
       })
+      if (failed.length === 0 && successful.every((result) => !result.degraded)) recordFirstLeadSearch(startedAt)
 
       try {
         const raw = localStorage.getItem(HISTORY_KEY)
@@ -731,6 +754,9 @@ function SearchPageInner() {
       const result = await saveReturnedLeads([{ ...lead, savedAt: new Date().toISOString() }])
       if (result.savedIds.includes(lead.id)) {
         setSavedLeadIds((previous) => new Set([...previous, lead.id]))
+        if (result.insertedCount > 0 && hasFreshWebsiteCheck(lead) && getWebsiteCheck(lead)?.findings.length) {
+          recordFirstVerifiedLeadSave()
+        }
       }
       if (result.limitReached) {
         setActionNotice({
@@ -840,41 +866,99 @@ function SearchPageInner() {
     setSelectedIds(new Set())
   }, [leads, selectedIds])
 
-  const websitesToCheck = useMemo(() => {
-    const seen = new Set<string>()
-    return allLeads.filter((lead) => {
-      if (!lead.website || seen.has(lead.website) || hasCurrentWebsiteCheck(lead)) return false
-      seen.add(lead.website)
-      return true
-    }).slice(0, WEBSITE_CHECK_BATCH_SIZE)
-  }, [allLeads])
+  const pendingWebsiteLookups = useMemo(() => {
+    const websites = new Set(searchLeads.map((lead) => lead.website).filter((website) => websiteCheckHostname(website)))
+    return [...websites].filter((website) => !lookedUpWebsites.has(website))
+  }, [lookedUpWebsites, searchLeads])
 
-  const handleBatchHealthCheck = useCallback(async () => {
-    if (websitesToCheck.length === 0 || healthCheckProgress) return
+  useEffect(() => {
+    if (resultMode !== 'prospects' || isLoading || websiteCacheFailed || pendingWebsiteLookups.length === 0) return
+    const controller = new AbortController()
+    const websites = pendingWebsiteLookups.slice(0, WEBSITE_CACHE_BATCH_SIZE)
+    const requested = new Set(websites)
+    fetch('/api/leads/enrich/health/cache', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ websites }),
+      signal: controller.signal,
+    }).then(async (response) => {
+      if (!response.ok) throw new Error('Could not load saved website checks.')
+      const { checks } = await response.json() as WebsiteCacheResponse
+      if (!Array.isArray(checks)) throw new Error('Invalid saved checks response.')
+      if (controller.signal.aborted) return
+      setWebsiteChecks((previous) => {
+        const next = new Map(previous)
+        for (const check of checks) {
+          const evidence = check?.result?.opportunityEvidence
+          if (!evidence || !requested.has(check.website)) continue
+          const { website, result } = check
+          const existing = next.get(website)?.opportunityEvidence
+          if (!existing || existing.checkedAt < evidence.checkedAt) next.set(website, result)
+        }
+        return next
+      })
+      setLookedUpWebsites((previous) => new Set([...previous, ...websites]))
+    }).catch(() => {
+      if (!controller.signal.aborted) setWebsiteCacheFailed(true)
+    })
+    return () => controller.abort()
+  }, [isLoading, pendingWebsiteLookups, resultMode, websiteCacheFailed])
+
+  const candidateWebsites = useMemo(() => {
+    const sites = new Map<string, Lead>()
+    for (const lead of allLeads) {
+      const host = websiteCheckHostname(lead.website)
+      if (!host) continue
+      const previous = sites.get(host)
+      if (!previous || (!hasFreshWebsiteCheck(previous) && hasFreshWebsiteCheck(lead))) sites.set(host, lead)
+    }
+    return [...sites].map(([host, lead]) => ({ host, lead }))
+  }, [allLeads])
+  const uncheckedWebsites = candidateWebsites.filter(({ lead }) => !hasFreshWebsiteCheck(lead))
+  const unattemptedWebsites = uncheckedWebsites.filter(({ host }) => !attemptedWebsiteHosts.has(host))
+  const unavailableWebsiteCount = uncheckedWebsites.length - unattemptedWebsites.length
+  const websitesToCheck = (unattemptedWebsites.length ? unattemptedWebsites : uncheckedWebsites).slice(0, WEBSITE_CHECK_BATCH_SIZE)
+  const loadingWebsiteCache = pendingWebsiteLookups.length > 0 && !websiteCacheFailed
+
+  async function handleBatchHealthCheck() {
+    if (websitesToCheck.length === 0 || healthCheckProgress || loadingWebsiteCache || websiteCheckLimitReached || searchInFlight.current) return
+    const scope = healthCheckScopeRef.current
     let checked = 0
+    let attempted = 0
+    let interruption: string | undefined
     healthCheckAbortRef.current = false
     setHealthCheckProgress({ done: 0, total: websitesToCheck.length })
-    setActionNotice(null)
+    setWebsiteCheckNotice(undefined)
 
-    for (const lead of websitesToCheck) {
+    for (const { host, lead } of websitesToCheck) {
       if (healthCheckAbortRef.current) break
-      const result = await requestWebsiteCheck(lead.website)
-      if (result) {
-        if (result.opportunityEvidence) checked++
-        handleWebsiteCheck(lead, result)
+      const outcome = await requestWebsiteCheckOutcome(lead.website)
+      if (outcome.status === 'quota_exhausted') {
+        setWebsiteCheckLimitReached(true)
+        interruption = 'Your website check allowance has been reached.'
+        break
+      }
+      if (outcome.status === 'retry_later') {
+        interruption = 'Website checks are temporarily unavailable. Try again in a moment.'
+        break
+      }
+      attempted++
+      setAttemptedWebsiteHosts((previous) => new Set([...previous, host]))
+      if (outcome.status === 'checked') {
+        if (hasFreshWebsiteCheck({ ...lead, opportunityEvidence: outcome.result.opportunityEvidence })) checked++
+        handleWebsiteCheck(lead, outcome.result)
       }
       setHealthCheckProgress((previous) => previous ? { ...previous, done: previous.done + 1 } : null)
     }
 
-    if (checked > 0) {
-      setActionNotice({ tone: 'success', message: `Checked ${checked} ${checked === 1 ? 'website' : 'websites'}. Open Marketing opportunities to see the findings.` })
-    } else if (!healthCheckAbortRef.current) {
-      setActionNotice({ tone: 'error', message: 'The website checks could not finish. Try again in a moment.' })
+    if (scope === healthCheckScopeRef.current) {
+      const completed = attempted ? `${checked} of ${attempted} website checks completed.` : ''
+      setWebsiteCheckNotice([completed, interruption].filter(Boolean).join(' ') || undefined)
     }
     setHealthCheckProgress(null)
-  }, [handleWebsiteCheck, healthCheckProgress, websitesToCheck])
+  }
 
-  const sortedLeads = resultMode === 'opportunities' ? leads : [...leads].sort((a, b) => {
+  const sortedLeads = resultMode === 'prospects' ? leads : [...leads].sort((a, b) => {
     switch (sortOption) {
       case 'score_asc': return a.leadScore - b.leadScore
       case 'rating_desc': return (b.rating ?? 0) - (a.rating ?? 0)
@@ -884,7 +968,7 @@ function SearchPageInner() {
     }
   })
 
-  const selectedCount = selectedIds.size
+  const selectedCount = leads.filter((lead) => selectedIds.has(lead.id)).length
   const maxBulkZips = PLAN_POLICY[userPlan].bulkZipLimit
   const leadEntitlements = getLeadEntitlements(userPlan)
   const allVisibleSelected = leads.length > 0 && leads.every((lead) => selectedIds.has(lead.id))
@@ -913,11 +997,36 @@ function SearchPageInner() {
     void handleSearch(params)
   }
 
+  function changeResultMode(mode: 'all' | 'prospects') {
+    if (mode === resultMode) return
+    if (mode === 'all') healthCheckAbortRef.current = true
+    setSelectedIds(new Set())
+    setResultMode(mode)
+  }
+
   return (
     <div className="mx-auto max-w-[1720px] space-y-4 sm:space-y-5">
       <div>
         <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Find leads</h1>
         {filtersOpen && <p className="mt-1 text-sm text-stone">Search by ZIP code, postal code, or city. Choose a country for international postal codes.</p>}
+      </div>
+
+      <div>
+        <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-sand bg-paper-2 p-1" role="group" aria-label="Find leads view">
+          <button type="button" aria-pressed={resultMode === 'all'} onClick={() => changeResultMode('all')}
+            className={cn('min-h-11 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-signal', resultMode === 'all' ? 'bg-card text-ink shadow-sm' : 'text-ink-soft')}>
+            All businesses
+          </button>
+          <button type="button" aria-pressed={resultMode === 'prospects'} onClick={() => changeResultMode('prospects')}
+            className={cn('min-h-11 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-signal', resultMode === 'prospects' ? 'bg-card text-ink shadow-sm' : 'text-ink-soft')}>
+            Website prospects
+          </button>
+        </div>
+        {filtersOpen && resultMode === 'prospects' && (
+          <p className="mt-2 max-w-2xl text-sm text-ink-soft">
+            Build a shortlist of up to five businesses with checked website issues. Start with a trade such as plumbing, HVAC, or roofing.
+          </p>
+        )}
       </div>
 
       {!filtersOpen && compactParams && (
@@ -1046,41 +1155,15 @@ function SearchPageInner() {
           <p className="text-sm font-semibold text-stone">Previous results{lastSearchParams ? ` for ${lastSearchParams.location || lastSearchParams.zipCode}` : ''}</p>
         )}
 
-        {allLeads.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex max-w-full rounded-xl border border-sand bg-paper-2 p-1" aria-label="Result type">
-              <button type="button" aria-pressed={resultMode === 'all'} onClick={() => { setSelectedIds(new Set()); setResultMode('all') }}
-                className={cn('rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal', resultMode === 'all' ? 'bg-card text-ink shadow-sm' : 'text-stone')}>
-                All businesses
-              </button>
-              <button type="button" aria-pressed={resultMode === 'opportunities'} onClick={() => { setSelectedIds(new Set()); setResultMode('opportunities') }}
-                className={cn('rounded-lg px-3 py-2 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal', resultMode === 'opportunities' ? 'bg-card text-ink shadow-sm' : 'text-stone')}>
-                Marketing opportunities{opportunities.length > 0 ? ` (${opportunities.length})` : ''}
-              </button>
-            </div>
-            {healthCheckProgress ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-stone" role="status">Checking {healthCheckProgress.done}/{healthCheckProgress.total} websites…</span>
-                <button onClick={() => { healthCheckAbortRef.current = true }} className={secondaryAction}>Stop</button>
-              </div>
-            ) : websitesToCheck.length > 0 && (
-              <button type="button" onClick={() => void handleBatchHealthCheck()} disabled={isLoading || isLoadingMore} className={secondaryAction}>
-                <Activity className="h-4 w-4" aria-hidden="true" />
-                Check {websitesToCheck.length} {websitesToCheck.length === 1 ? 'website' : 'websites'}
-              </button>
-            )}
-          </div>
-        )}
-
         {/* Results toolbar */}
         {(allLeads.length > 0 || (hasSearched && !searchProblem && !isLoading)) && (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <h2 ref={resultsHeading} tabIndex={-1} className="font-display text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-signal">
-                  {resultMode === 'opportunities' ? 'Checked opportunities' : showAlternatives ? `Other businesses near ${locationLabel ?? 'your search'}` : 'Search results'}
+                  {resultMode === 'prospects' ? 'Website prospect shortlist' : showAlternatives ? `Other businesses near ${locationLabel ?? 'your search'}` : 'Search results'}
                 </h2>
                 <p className="mt-0.5 text-sm text-ink-soft" role="status">
-                  {resultMode === 'opportunities' ? `${opportunities.length.toLocaleString()} with observed website issues`
+                  {resultMode === 'prospects' ? (prospects.length === 1 ? '1 business with a checked website issue' : `${prospects.length} businesses with checked website issues`)
                     : showAlternatives ? `Showing ${allLeads.length.toLocaleString()} of ${alternativeTotal.toLocaleString()} nearby listings`
                       : searchedZipCount > 1 ? `${totalFound.toLocaleString()} combined results across ${searchedZipCount} ZIP codes`
                         : `${totalFound.toLocaleString()} matches${lastSearchParams?.exactZip ? ` in ZIP ${lastSearchParams.zipCode}` : locationLabel ? ` near ${locationLabel}` : ''}`}
@@ -1124,7 +1207,7 @@ function SearchPageInner() {
                     className="flex items-center gap-1.5 rounded-full bg-signal px-3 py-2 text-xs font-semibold text-white shadow-card transition-colors hover:bg-signal-600 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {exporting ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
-                    {leadEntitlements.canExportAll && nextOffset !== undefined ? 'Export loaded' : 'Export CSV'}
+                    {resultMode === 'prospects' ? 'Export shortlist CSV' : leadEntitlements.canExportAll && nextOffset !== undefined ? 'Export loaded' : 'Export CSV'}
                   </button>
                 )}
 
@@ -1140,7 +1223,7 @@ function SearchPageInner() {
                   </button>
                 )}
 
-                {leads.length > 0 && resultMode !== 'opportunities' && (
+                {leads.length > 0 && resultMode === 'all' && (
                   <div className="relative">
                     <select aria-label="Sort loaded results" value={sortOption} onChange={(event) => setSortOption(event.target.value as SortOption)}
                       className="min-h-10 appearance-none rounded-full border border-sand bg-card py-2 pl-3 pr-8 text-xs font-medium text-ink-soft shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal">
@@ -1152,7 +1235,7 @@ function SearchPageInner() {
                 )}
 
                 {/* View toggle */}
-                <div className="flex rounded-full border border-sand bg-card p-0.5 shadow-card">
+                {resultMode === 'all' && <div className="flex rounded-full border border-sand bg-card p-0.5 shadow-card">
                   <button
                     onClick={() => setViewMode('card')}
                     aria-label="Card view"
@@ -1192,7 +1275,7 @@ function SearchPageInner() {
                   >
                     <MapIcon className="h-3.5 w-3.5 shrink-0" />
                   </button>
-                </div>
+                </div>}
               </div>
             </div>
           )}
@@ -1221,7 +1304,7 @@ function SearchPageInner() {
           )}
 
           {/* Data source banner */}
-          {!isLoading && leads.length > 0 && !sourceBannerDismissed && dataSource && dataSource !== 'google_places' && dataSource !== 'foursquare' && (
+          {!isLoading && allLeads.length > 0 && !sourceBannerDismissed && dataSource && dataSource !== 'google_places' && dataSource !== 'foursquare' && (
             <div className={cn(
               'flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm',
               dataSource === 'demo'
@@ -1254,6 +1337,49 @@ function SearchPageInner() {
             </div>
           )}
 
+          {resultMode === 'prospects' && allLeads.length > 0 && (
+            <>
+              <div className="rounded-2xl border border-sand bg-card p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-display text-base font-semibold text-ink">Check listed websites</h3>
+                    <p className="mt-1 text-sm text-ink-soft" role="status">
+                      {loadingWebsiteCache ? 'Looking up recent website checks…' : candidateWebsites.length === 0
+                        ? 'The loaded listings have no website links. Load more businesses or change your search.'
+                        : `${candidateWebsites.length - uncheckedWebsites.length} checked · ${unattemptedWebsites.length} unchecked${unavailableWebsiteCount ? ` · ${unavailableWebsiteCount} unavailable` : ''}`}
+                    </p>
+                  </div>
+                  {healthCheckProgress ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm text-stone" role="status">Checking {healthCheckProgress.done}/{healthCheckProgress.total} websites…</span>
+                      <button type="button" className={secondaryAction} onClick={() => { healthCheckAbortRef.current = true }}>Stop after current check</button>
+                    </div>
+                  ) : !websiteCheckLimitReached && prospects.length < WEBSITE_PROSPECT_LIMIT && websitesToCheck.length > 0 && (
+                    <button type="button" onClick={() => void handleBatchHealthCheck()} disabled={isLoading || isLoadingMore || loadingWebsiteCache} className={secondaryAction}>
+                      <Activity className="h-4 w-4" aria-hidden="true" />
+                      {unattemptedWebsites.length ? 'Check' : 'Retry'} {websitesToCheck.length} {websitesToCheck.length === 1 ? 'website' : 'websites'}
+                    </button>
+                  )}
+                </div>
+                {websiteCacheFailed && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <p className="text-sm text-ink-soft" role="status">Recent checks could not be loaded.</p>
+                    <button type="button" className={secondaryAction} disabled={Boolean(healthCheckProgress)} onClick={() => setWebsiteCacheFailed(false)}>Retry saved checks</button>
+                  </div>
+                )}
+                {websiteCheckLimitReached && !websiteCheckNotice && <p className="mt-2 text-sm text-ink-soft" role="status">Your website check allowance has been reached.</p>}
+                {websiteCheckNotice && <p className="mt-2 text-sm text-ink-soft" role="status">{websiteCheckNotice}</p>}
+                {prospects.length === 0 && candidateWebsites.length > 0 && !loadingWebsiteCache && !healthCheckProgress && (
+                  <p className="mt-2 text-sm text-ink-soft">No website issues have been confirmed for these listings yet.</p>
+                )}
+              </div>
+              {prospects.length > 0 && (
+                <WebsiteProspectList leads={prospects} savedIds={savedLeadIds} selectedIds={selectedIds}
+                  onSave={handleSave} onSelect={handleSelect} />
+              )}
+            </>
+          )}
+
           {/* Loading skeletons */}
           {initialLoading && viewMode === 'card' && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -1282,7 +1408,7 @@ function SearchPageInner() {
           )}
 
           {/* Results */}
-          {leads.length > 0 && viewMode === 'card' && (
+          {resultMode === 'all' && leads.length > 0 && viewMode === 'card' && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {sortedLeads.map((lead) => (
                 <LeadCard
@@ -1300,13 +1426,12 @@ function SearchPageInner() {
             </div>
           )}
 
-          {leads.length > 0 && viewMode === 'table' && (
+          {resultMode === 'all' && leads.length > 0 && viewMode === 'table' && (
             <LeadTable
               leads={sortedLeads}
               onSave={handleSave}
               onEmailFound={handleEmailFound}
               onWebsiteCheck={handleWebsiteCheck}
-              opportunityOrder={resultMode === 'opportunities'}
               savedIds={[...savedLeadIds]}
               selectedIds={selectedIds}
               onSelect={handleSelect}
@@ -1314,7 +1439,7 @@ function SearchPageInner() {
             />
           )}
 
-          {leads.length > 0 && viewMode === 'map' && (
+          {resultMode === 'all' && leads.length > 0 && viewMode === 'map' && (
             <LeadsMapWrapper
               leads={leads}
               centerLat={mapCenter?.lat ?? leads.find((l) => l.latitude != null)?.latitude ?? 39.5}
@@ -1332,17 +1457,8 @@ function SearchPageInner() {
             </div>
           )}
 
-          {hasSearched && !isLoading && !searchProblem && leads.length === 0 && (
-            resultMode === 'opportunities' && allLeads.length > 0 ? (
-              <div className="rounded-2xl border border-sand bg-card p-5">
-                <h3 className="font-display text-base font-semibold text-ink">No website issues confirmed yet</h3>
-                <p className="mt-1 text-sm text-stone">
-                  {websitesToCheck.length > 0
-                    ? 'Check the listed websites to look for a specific reason to reach out.'
-                    : 'Try loading more businesses or return to all listings to compare contact information.'}
-                </p>
-              </div>
-            ) : nextOffset !== undefined ? (
+          {hasSearched && !isLoading && !searchProblem && allLeads.length === 0 && (
+            nextOffset !== undefined ? (
               <p className="text-sm text-stone" role="status">The loaded results are already saved. Load more businesses or change your filters.</p>
             ) : (
               <EmptyState coverage={pilotCoverage}

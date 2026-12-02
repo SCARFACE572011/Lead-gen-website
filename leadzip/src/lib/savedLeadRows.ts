@@ -1,4 +1,5 @@
 import type { Lead, LeadStatus, PipelineStage } from '@/types/lead'
+import { normalizeWebsiteCheckEvidence } from '@/lib/leadOpportunity'
 import { isOvertureLeadId, OVERTURE_LICENSES, OVERTURE_SOURCE } from '@/lib/providers/overturePilotCoverage'
 
 type SavedLeadRow = Record<string, unknown>
@@ -44,6 +45,7 @@ export function mapSavedLeadRow(row: SavedLeadRow): Lead {
   const rawConfidence = text(row.email_confidence)
   const id = text(row.id)
   const website = text(row.website)
+  const opportunityEvidence = normalizeWebsiteCheckEvidence(row.opportunity_evidence, website)
 
   return {
     id,
@@ -55,6 +57,7 @@ export function mapSavedLeadRow(row: SavedLeadRow): Lead {
     zipCode: text(row.zip_code),
     phone: text(row.phone),
     website,
+    ...(opportunityEvidence ? { opportunityEvidence } : {}),
     ...(isOvertureLeadId(id) ? {
       listingSource: OVERTURE_SOURCE,
       sourceLicenses: OVERTURE_LICENSES,

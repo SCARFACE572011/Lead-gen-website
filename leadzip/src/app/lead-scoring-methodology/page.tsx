@@ -6,12 +6,19 @@ import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
 import JsonLd from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/components/seo/site'
+import { WEBSITE_CHECK_FRESH_MS, WEBSITE_PROSPECT_LIMIT } from '@/lib/leadOpportunity'
+import { isOverturePilot, OVERTURE_ATTRIBUTION_URL } from '@/lib/providers/overturePilotCoverage'
 
-const TITLE = 'Local Business Lead Scoring Methodology'
-const DESCRIPTION =
-  'See exactly how LeadZipp scores local business leads from 0 to 100 using website, review, rating, reachability, proximity, and category signals.'
+const catalogMode = isOverturePilot()
+const freshDays = WEBSITE_CHECK_FRESH_MS / 86_400_000
+const TITLE = catalogMode ? 'How LeadZipp Checks Website Prospects' : 'Local Business Lead Scoring Methodology'
+const DESCRIPTION = catalogMode
+  ? 'See what LeadZipp checks on a business website, how recent findings rank the shortlist, and which listing details may be unavailable.'
+  : 'See exactly how LeadZipp scores local business leads from 0 to 100 using website, review, rating, reachability, proximity, and category signals.'
 const URL = `${SITE_URL}/lead-scoring-methodology`
-const OG = '/og?title=Local+business+lead+scoring&subtitle=Every+signal+and+weight,+explained'
+const OG = catalogMode
+  ? '/og?title=How+LeadZipp+checks+website+prospects&subtitle=Checked+pages+and+recent+findings'
+  : '/og?title=Local+business+lead+scoring&subtitle=Every+signal+and+weight,+explained'
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -22,7 +29,7 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     url: URL,
     type: 'article',
-    images: [{ url: OG, width: 1200, height: 630, alt: 'LeadZipp local business lead scoring methodology' }],
+    images: [{ url: OG, width: 1200, height: 630, alt: TITLE }],
   },
   twitter: {
     card: 'summary_large_image',
@@ -32,7 +39,7 @@ export const metadata: Metadata = {
   },
 }
 
-const FAQS = [
+const LEGACY_FAQS = [
   {
     question: 'What is a local business lead score?',
     answer:
@@ -55,6 +62,25 @@ const FAQS = [
   },
 ]
 
+const CATALOG_FAQS = [
+  {
+    question: 'When does a website finding qualify for the shortlist?',
+    answer: `The check must have completed less than ${freshDays} days ago and found at least one issue on the checked page. Each finding has a page link and a check date.`,
+  },
+  {
+    question: 'What does “Website unlisted” mean?',
+    answer: 'The Overture Maps Places listing has no website URL recorded for that business. LeadZipp treats the website status as unknown.',
+  },
+  {
+    question: 'What happens when a website blocks the check?',
+    answer: 'The website stays unchecked. The shortlist uses observations from pages LeadZipp could read.',
+  },
+  {
+    question: 'Which checks use my allowance?',
+    answer: `New requests to a business’s website count toward your website-check allowance. LeadZipp reuses a matching check that is less than ${freshDays} days old.`,
+  },
+]
+
 const methodologySchema = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
@@ -63,7 +89,7 @@ const methodologySchema = {
   headline: TITLE,
   description: DESCRIPTION,
   datePublished: '2026-08-13',
-  dateModified: '2026-08-13',
+  dateModified: catalogMode ? '2026-12-01' : '2026-08-13',
   author: { '@id': `${SITE_URL}/#organization` },
   publisher: { '@id': `${SITE_URL}/#organization` },
   mainEntityOfPage: { '@id': URL },
@@ -108,36 +134,90 @@ function ScoreTable({ caption, rows }: { caption: string; rows: string[][] }) {
   )
 }
 
+function CatalogMethodology() {
+  return (
+    <>
+      <section className="mx-auto max-w-3xl px-5 py-16 sm:py-22">
+        <h2 className="font-display text-3xl font-extrabold leading-tight">What LeadZipp checks on a page</h2>
+        <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
+          Find Leads checks a listed website when you request it. Each finding includes a link to the checked page and the date of the check.
+        </p>
+        <ul className="mt-8 divide-y divide-sand rounded-2xl border border-sand bg-card px-5">
+          {[
+            'The page loaded over HTTP.',
+            'The page source had no mobile viewport tag.',
+            'The page source had no title.',
+          ].map((finding) => (
+            <li key={finding} className="flex items-start gap-3 py-4 text-ink-soft">
+              <Check className="mt-1 h-4 w-4 shrink-0 text-signal" aria-hidden="true" />
+              {finding}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="border-y border-sand bg-paper-2 py-16 sm:py-22">
+        <div className="mx-auto max-w-3xl px-5">
+          <h2 className="font-display text-3xl font-extrabold leading-tight">How the shortlist is ordered</h2>
+          <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
+            Find Leads puts businesses with a listed phone number or verified email first. It then orders them by number of findings, distance from the center of your search, and business name.
+          </p>
+          <p className="mt-4 text-[17px] leading-relaxed text-ink-soft">
+            The shortlist shows up to {WEBSITE_PROSPECT_LIMIT} businesses from your loaded results, with one result per website host.
+          </p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-3xl px-5 py-16 sm:py-22">
+        <h2 className="font-display text-3xl font-extrabold leading-tight">Where listing details come from</h2>
+        <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
+          Find Leads uses Overture Maps Places for local business listings. Website URLs and phone numbers depend on what the listing includes. Missing reviews and ratings stay unknown.
+        </p>
+        <a href={OVERTURE_ATTRIBUTION_URL} className="mt-4 inline-flex min-h-11 items-center gap-2 font-semibold text-signal underline underline-offset-4">
+          Overture Maps sources and licenses <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </a>
+      </section>
+    </>
+  )
+}
+
 export default function LeadScoringMethodologyPage() {
+  const faqs = catalogMode ? CATALOG_FAQS : LEGACY_FAQS
   return (
     <div className="grain relative min-h-screen bg-paper text-ink">
       <SiteHeader />
       <BreadcrumbSchema
         items={[
           { name: 'Home', url: SITE_URL },
-          { name: 'Lead scoring methodology', url: URL },
+          { name: catalogMode ? 'Website prospect methodology' : 'Lead scoring methodology', url: URL },
         ]}
       />
-      <FaqSchema items={FAQS} />
+      <FaqSchema items={faqs} />
       <JsonLd data={methodologySchema} />
 
       <main id="main-content">
         <section className="topo relative overflow-hidden text-white">
           <div className="mx-auto max-w-4xl px-5 py-16 text-center sm:py-22">
-            <span className="readout inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-lime ring-1 ring-white/15">
-              <Calculator className="h-3.5 w-3.5" aria-hidden="true" /> Transparent methodology
-            </span>
+            {!catalogMode && (
+              <span className="readout inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-lime ring-1 ring-white/15">
+                <Calculator className="h-3.5 w-3.5" aria-hidden="true" /> Transparent methodology
+              </span>
+            )}
             <h1 className="mt-6 font-display text-[2.45rem] font-extrabold leading-[1.02] tracking-tight sm:text-[3.55rem]">
-              How LeadZipp scores local business leads.
+              {catalogMode ? 'How LeadZipp checks website prospects.' : 'How LeadZipp scores local business leads.'}
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-white/80">
-              Every lead gets an explainable 0–100 opportunity score. There is no hidden model: the exact
-              signals and weights are published below.
+              {catalogMode
+                ? 'Find Leads gives you a specific website issue to discuss when you reach out to a local business.'
+                : 'Every lead gets an explainable 0–100 opportunity score. There is no hidden model: the exact signals and weights are published below.'}
             </p>
-            <p className="readout mt-5 text-white/60">Methodology updated August 13, 2026</p>
+            <p className="readout mt-5 text-white/60">
+              Methodology updated {catalogMode ? 'December 1, 2026' : 'August 13, 2026'}
+            </p>
           </div>
         </section>
 
+        {catalogMode ? <CatalogMethodology /> : <>
         <section className="mx-auto max-w-3xl px-5 py-16 sm:py-22">
           <p className="readout text-signal">What the number means</p>
           <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight">
@@ -259,13 +339,16 @@ export default function LeadScoringMethodologyPage() {
             </ul>
           </div>
         </section>
+        </>}
 
         <section className="border-t border-sand bg-paper-2 py-16 sm:py-22">
           <div className="mx-auto max-w-3xl px-5">
-            <p className="readout text-signal">Questions</p>
-            <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight">Lead scoring FAQ.</h2>
+            {!catalogMode && <p className="readout text-signal">Questions</p>}
+            <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight">
+              {catalogMode ? 'Website prospect FAQ' : 'Lead scoring FAQ.'}
+            </h2>
             <div className="mt-10 divide-y divide-sand rounded-3xl border border-sand bg-white">
-              {FAQS.map((item) => (
+              {faqs.map((item) => (
                 <details key={item.question} className="group px-6 py-5">
                   <summary className="cursor-pointer list-none font-display text-[17px] font-semibold leading-snug">
                     {item.question}
@@ -276,12 +359,18 @@ export default function LeadScoringMethodologyPage() {
             </div>
 
             <div className="mt-10 flex flex-col items-center rounded-3xl bg-forest px-6 py-10 text-center text-white sm:px-10">
-              <h2 className="font-display text-2xl font-extrabold">Put the model against a real ZIP code.</h2>
+              <h2 className="font-display text-2xl font-extrabold">
+                {catalogMode ? 'Search your area' : 'Put the model against a real ZIP code.'}
+              </h2>
               <p className="mt-3 max-w-lg text-white/75">
-                Run a live search, sort by opportunity score, and inspect every signal yourself.
+                {catalogMode
+                  ? 'Enter a ZIP code, postal code, or city, then open Website prospects to review the findings.'
+                  : 'Run a live search, sort by opportunity score, and inspect every signal yourself.'}
               </p>
-              <Link href="/signup" className="mt-6 inline-flex items-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white">
-                <Search className="h-4 w-4" /> Find local business leads <ArrowRight className="h-4 w-4" />
+              <Link href={catalogMode ? '/search' : '/signup'} className="mt-6 inline-flex items-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white">
+                <Search className="h-4 w-4" aria-hidden="true" />
+                {catalogMode ? 'Open Find Leads' : 'Find local business leads'}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
           </div>

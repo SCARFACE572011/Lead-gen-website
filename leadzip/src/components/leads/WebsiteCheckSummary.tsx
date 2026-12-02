@@ -1,5 +1,6 @@
 import type { Lead } from '@/types/lead'
 import { getWebsiteCheck, websiteOpportunityFindings } from '@/lib/leadOpportunity'
+import { cn } from '@/lib/utils'
 
 const checkDateFormat = new Intl.DateTimeFormat('en', {
   month: 'short',
@@ -8,13 +9,13 @@ const checkDateFormat = new Intl.DateTimeFormat('en', {
   timeZone: 'UTC',
 })
 
-export function WebsiteCheckSummary({ lead }: { lead: Lead }) {
+export function WebsiteCheckSummary({ lead, className }: { lead: Lead; className?: string }) {
   const check = getWebsiteCheck(lead)
   if (!check) return null
   const findings = websiteOpportunityFindings(lead)
 
   return (
-    <div className="space-y-0.5 text-xs leading-relaxed">
+    <div className={cn('space-y-0.5 text-xs leading-relaxed', className)}>
       <p className="font-medium text-ink-soft">
         {findings.length ? findings.join(' · ') : 'No issues in these website checks'}
       </p>

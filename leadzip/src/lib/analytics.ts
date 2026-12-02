@@ -30,6 +30,8 @@ export type AnalyticsEvent =
   | 'signup_completed'
   | 'trial_started'
   | 'search_run'
+  | 'first_lead_search'
+  | 'first_verified_lead_saved'
   | 'checkout_started'
   | 'first_territory_request_submitted'
   | 'free_audit_started'
@@ -74,6 +76,10 @@ export interface AnalyticsEventProps {
     from_cache: boolean | null
     result_bucket: ResultBucket
   }
+  /** First successful Find Leads search observed in this browser. */
+  first_lead_search: Record<string, never>
+  /** First saved prospect with a fresh website finding after the measured search. */
+  first_verified_lead_saved: { within_five_minutes: boolean }
   /**
    * Owned by the pricing page. Fired when the visitor clicks a plan CTA and we
    * are about to hand off to Stripe Checkout, BEFORE the redirect.
@@ -119,6 +125,8 @@ export interface AnalyticsEventProps {
 
 export const ANALYTICS_CONSENT_KEY = 'leadzip_cookie_consent'
 export const ANALYTICS_CONSENT_EVENT = 'leadzip:analytics-consent-changed'
+const FIRST_PROSPECT_SEARCH_STORAGE_KEY = 'leadzip_first_prospect_search'
+const FIRST_SAVE_WINDOW_MS = 5 * 60_000
 
 export type AnalyticsConsent = 'all' | 'necessary'
 
@@ -159,7 +167,16 @@ export function setAnalyticsConsent(choice: AnalyticsConsent): void {
     // The banner still closes and the current page can honor the user's choice.
   }
 
-  if (choice === 'necessary') clearGclid()
+  if (choice === 'necessary') {
+    clearGclid()
+    for (const getStore of [() => window.localStorage, () => window.sessionStorage]) {
+      try {
+        getStore().removeItem(FIRST_PROSPECT_SEARCH_STORAGE_KEY)
+      } catch {
+        // Storage may be blocked.
+      }
+    }
+  }
 
   try {
     const w = window as WindowWithAnalytics
@@ -413,6 +430,36 @@ export function markOnce(token: string): boolean {
   } catch {
     // Corrupt JSON or a quota error. Degrade to in-memory rather than re-firing.
     return markInMemory(token)
+  }
+}
+
+/** Record the first successful search and retain only its start time in the browser. */
+export function recordFirstLeadSearch(startedAt: number): void {
+  if (!hasAnalyticsConsent() || !Number.isFinite(startedAt) || startedAt > Date.now()) return
+  const store = pickStore()
+  if (!store) return
+  try {
+    if (store.getItem(FIRST_PROSPECT_SEARCH_STORAGE_KEY)) return
+    store.setItem(FIRST_PROSPECT_SEARCH_STORAGE_KEY, String(startedAt))
+    track('first_lead_search')
+  } catch {
+    // A failed measurement must not affect a search.
+  }
+}
+
+/** Call after a newly saved prospect has fresh checked website evidence. */
+export function recordFirstVerifiedLeadSave(): void {
+  if (!hasAnalyticsConsent()) return
+  const store = pickStore()
+  if (!store) return
+  try {
+    const startedAt = Number(store.getItem(FIRST_PROSPECT_SEARCH_STORAGE_KEY) ?? Number.NaN)
+    const elapsed = Date.now() - startedAt
+    if (!Number.isFinite(elapsed) || elapsed < 0) return
+    store.setItem(FIRST_PROSPECT_SEARCH_STORAGE_KEY, 'saved')
+    track('first_verified_lead_saved', { within_five_minutes: elapsed <= FIRST_SAVE_WINDOW_MS })
+  } catch {
+    // A failed measurement must not affect a save.
   }
 }
 

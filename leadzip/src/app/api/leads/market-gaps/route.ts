@@ -36,6 +36,7 @@ export interface CategoryGap {
   total: number
   sampleSize: number
   websiteListedPct: number | null
+  websiteListingsCounted?: number
   noWebsitePct: number | null
   weakRatingPct: number | null
   avgReviews: number | null
@@ -47,7 +48,7 @@ export interface CategoryGap {
 
 type MarketPool = SearchResult & { countryCode?: string }
 
-type CatalogCachePayload = Pick<MarketPool, 'countryCode' | 'locationLabel' | 'coverageNote'> & {
+type CatalogCachePayload = Pick<MarketPool, 'countryCode' | 'locationLabel' | 'coverageNote' | 'websiteListedCount'> & {
   version: 1
   leads: Lead[]
 }
@@ -72,6 +73,7 @@ function readCachedPool(
     countryCode: typeof payload?.countryCode === 'string' ? payload.countryCode : undefined,
     locationLabel: typeof payload?.locationLabel === 'string' ? payload.locationLabel : undefined,
     coverageNote: typeof payload?.coverageNote === 'string' ? payload.coverageNote : undefined,
+    websiteListedCount: typeof payload?.websiteListedCount === 'number' ? payload.websiteListedCount : undefined,
   }
 }
 
@@ -110,7 +112,12 @@ function analyzePool(
   const total = typeof result.total === 'number' && Number.isSafeInteger(result.total)
     ? Math.max(sampleSize, result.total)
     : sampleSize
-  const websiteListedPct = sampleSize ? Math.round(100 * leads.filter((lead) => lead.website).length / sampleSize) : null
+  const catalogWebsiteCount = result.websiteListedCount
+  const hasFullWebsiteCount = catalogOnly && catalogWebsiteCount != null &&
+    Number.isSafeInteger(catalogWebsiteCount) && catalogWebsiteCount >= 0 && catalogWebsiteCount <= total
+  const websiteListingsCounted = hasFullWebsiteCount ? total : sampleSize
+  const websiteListedCount = hasFullWebsiteCount ? catalogWebsiteCount : leads.filter((lead) => lead.website).length
+  const websiteListedPct = websiteListingsCounted > 0 ? Math.round(100 * websiteListedCount / websiteListingsCounted) : null
   const noWebsitePct = websiteListedPct !== null && !catalogOnly &&
     source !== 'osm' && !leads.some((lead) => lead.websiteStatus === 'unknown')
     ? 100 - websiteListedPct
@@ -128,7 +135,10 @@ function analyzePool(
     ? Math.round(0.5 * noWebsitePct + 0.3 * weakRatingPct + 0.2 * (Math.min(total, 40) / 40 * 100))
     : null
 
-  return { category, total, sampleSize, websiteListedPct, noWebsitePct, weakRatingPct, avgReviews, avgRating, opportunityIndex, fromCache }
+  return {
+    category, total, sampleSize, websiteListedPct, websiteListingsCounted,
+    noWebsitePct, weakRatingPct, avgReviews, avgRating, opportunityIndex, fromCache,
+  }
 }
 
 const unavailable = () => NextResponse.json(
@@ -275,6 +285,7 @@ export async function POST(request: NextRequest) {
             countryCode: location.countryCode ?? location.resolved?.countryCode,
             locationLabel: location.resolved?.displayName ?? result.locationLabel,
             coverageNote: result.coverageNote,
+            ...(result.websiteListedCount !== undefined && { websiteListedCount: result.websiteListedCount }),
           } : result.leads,
           total: result.total,
           source: result.source ?? 'osm',

@@ -528,6 +528,7 @@ function searchCatalogRecords(
   return {
     leads: ordered.slice(offset, nextOffset),
     total: matches.length,
+    websiteListedCount: matches.filter((lead) => Boolean(lead.website)).length,
     nextOffset: nextOffset < matches.length ? nextOffset : undefined,
     source: covered ? OVERTURE_SOURCE : OVERTURE_LIMITED_SOURCE,
     coverage: covered ? 'covered' : 'limited',

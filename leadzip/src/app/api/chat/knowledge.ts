@@ -17,11 +17,13 @@ export const SUPPORT_EMAIL = 'support@leadzipp.com'
 
 const pilot = isOverturePilot()
 const coverageNote = pilot
-  ? 'Find Leads searches Overture Places near a ZIP, postal code or city. Choose the country for numeric postal codes. Coverage varies by location. Ratings and review counts are unavailable in this pilot.'
+  ? 'Find Leads searches local business listings by ZIP code, postal code, or city. Choose a country if the postal code could match more than one place. Listing coverage varies by location.'
   : 'Search coverage and listing fields vary by area.'
 const opportunityNote = pilot
-  ? 'Check listed websites to see observed issues and their check dates in Marketing opportunities.'
+  ? 'In Find Leads, Outreach priority ranks the businesses loaded in All businesses. Recent verified website issues come first, followed by listings worth researching and other directory matches. Each result shows its rank and the reason.'
   : 'Opportunity scoring ranks listings using available website and review signals.'
+const websiteProspectsNote = 'In Find Leads, open Website prospects and check listed sites. The shortlist shows businesses where a website check found an issue, along with the check date.'
+const marketGapsNote = 'Market Gaps compares six business categories by how many directory listings they have and how often a website is listed. Website percentages may come from a sample, and customer demand requires separate research. Open a category in Find Leads to see individual businesses.'
 const searchAllowanceNote = pilot
   ? 'Starting a new covered search uses one search from your allowance. Refining or paging within that search uses the same allowance.'
   : 'A fresh provider search uses one search from your allowance. Opening cached results and refining them does not use another search.'
@@ -30,7 +32,7 @@ export const PRODUCT_FACTS = `
 LeadZipp (leadzipp.com) is a B2B local lead generation SaaS. Start with a ZIP code and optionally select a category to find listings with available contact details. ${coverageNote}
 
 Core features:
-- Marketing opportunities: ${opportunityNote}
+- ${pilot ? 'Outreach priority' : 'Marketing opportunities'}: ${opportunityNote}${pilot ? `\n- Website prospects: ${websiteProspectsNote}\n- Market Gaps: ${marketGapsNote}` : ''}
 - Email finder: for any business with a website, one tap returns the best contact email with a confidence badge (verified, likely, or pattern-based). It is metered in credits and every plan includes some. A credit is only spent on a successful new lookup, so cached results, failed lookups and pattern-based guesses cost nothing.
 - Exports: CSV, branded PDF, or push leads directly into HubSpot, Pipedrive, or GoHighLevel.
 - Map view: see leads plotted across the neighborhood, claim a ZIP, and get emailed when new businesses open in that area.
@@ -88,6 +90,19 @@ interface FaqEntry {
   answer: string
 }
 
+const TOOL_GUIDANCE: FaqEntry[] = pilot ? [
+  {
+    id: 'market-gaps',
+    keywords: ['market gaps', 'market gap analysis', 'market gap report', 'compare business categories'],
+    answer: marketGapsNote,
+  },
+  {
+    id: 'website-prospects',
+    keywords: ['website prospects', 'website prospect shortlist', 'check listed websites', 'check listed sites', 'website checks'],
+    answer: websiteProspectsNote,
+  },
+] : []
+
 // Keyword-matched fallback used when ANTHROPIC_API_KEY is not configured (or
 // the API call fails). Answers mirror PRODUCT_FACTS; keep the two in sync.
 const FAQ_ENTRIES: FaqEntry[] = [
@@ -118,11 +133,13 @@ const FAQ_ENTRIES: FaqEntry[] = [
   {
     id: 'lead-search',
     keywords: ['find leads', 'search leads', 'how does it work', 'how it works', 'get leads', 'lead search', 'zip code', 'zip', 'radius', 'generate leads', 'find businesses', 'search'],
-    answer: `Enter a ZIP code and optionally pick a business category to see available listings. ${coverageNote} ${opportunityNote} You can start free at leadzipp.com/signup.`,
+    answer: pilot
+      ? `${coverageNote} Choose a business category to narrow your results. All businesses shows your matches and why each business ranks where it does.`
+      : `Enter a ZIP code and optionally pick a business category to see available listings. ${coverageNote} ${opportunityNote} You can start free at leadzipp.com/signup.`,
   },
   {
     id: 'lead-scoring',
-    keywords: ['score', 'scoring', 'scored', 'ranked', 'ranking', '0-100', 'high scoring', 'opportunity'],
+    keywords: ['score', 'scoring', 'scored', 'ranked', 'ranking', '0-100', 'high scoring', 'opportunity', ...(pilot ? ['outreach priority', 'verified opportunity', 'worth researching', 'directory match'] : [])],
     answer: opportunityNote,
   },
   {
@@ -207,12 +224,11 @@ function escapeRegExp(s: string): string {
 // Score each entry: multi-word phrases (substring match) are worth 2, single
 // keywords (whole-word match) are worth 1. Requires a score of at least 2 so a
 // single stray word cannot trigger a confident answer.
-export function answerFromFaq(message: string): string {
-  const text = message.toLowerCase()
+function matchFaq(entries: FaqEntry[], text: string): FaqEntry | null {
   let best: FaqEntry | null = null
   let bestScore = 0
 
-  for (const entry of FAQ_ENTRIES) {
+  for (const entry of entries) {
     let score = 0
     for (const kw of entry.keywords) {
       if (kw.includes(' ')) {
@@ -227,11 +243,17 @@ export function answerFromFaq(message: string): string {
     }
   }
 
-  if (best && bestScore >= 2) return best.answer
+  if (bestScore >= 2) return best
   // A single confident hit is still better than the fallback when the message
   // is short (e.g. just "pricing?").
-  if (best && bestScore === 1 && text.trim().split(/\s+/).length <= 4) {
-    return best.answer
-  }
-  return FALLBACK_ANSWER
+  return bestScore === 1 && text.trim().split(/\s+/).length <= 4 ? best : null
+}
+
+export function answerFromFaq(message: string): string {
+  const text = message.toLowerCase()
+  const answer = matchFaq(FAQ_ENTRIES, text)
+  // A named tool can make generic search guidance more specific. Keep a
+  // matched answer about billing, exports, or another support task first.
+  if (answer && answer.id !== 'lead-search' && answer.id !== 'lead-scoring') return answer.answer
+  return matchFaq(TOOL_GUIDANCE, text)?.answer ?? answer?.answer ?? FALLBACK_ANSWER
 }

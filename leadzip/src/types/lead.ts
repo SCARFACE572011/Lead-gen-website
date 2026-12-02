@@ -120,6 +120,8 @@ export interface SearchParams {
 export interface SearchResult {
   leads: Lead[]
   total: number
+  /** Listings with a website across all matched records, before pagination. */
+  websiteListedCount?: number
   nextOffset?: number
   searchToken?: string
   /** Other local businesses offered when the requested criteria returned no matches. */

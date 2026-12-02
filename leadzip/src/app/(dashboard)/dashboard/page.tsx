@@ -292,25 +292,25 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-xl">
               <h1 className="text-balance font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">
-                Find your first website prospect
+                Find your first business to contact
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-ink-soft sm:text-base">
-                Search by ZIP code, postal code, or city. Check listed websites and save businesses with issues you can help fix.
+                Search an area to see ranked leads and a reason to research or contact each business.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:justify-end">
               <Link
-                href="/search?view=prospects"
+                href="/search"
                 className="inline-flex min-h-11 items-center gap-2 rounded-full bg-signal px-5 text-sm font-semibold text-white hover:bg-signal-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
               >
-                Find website prospects
+                Find local leads
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </Link>
               <Link
-                href="/search"
+                href="/search?view=prospects"
                 className="inline-flex min-h-11 items-center rounded-full text-sm font-semibold text-ink-soft underline underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
               >
-                Browse all businesses
+                Check websites for issues
               </Link>
             </div>
           </div>

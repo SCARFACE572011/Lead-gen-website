@@ -81,7 +81,8 @@ export default function Home() {
   ] : FEATURES
   const faqs = pilot ? [
     { q: 'What information is in a listing?', a: 'Listings include business names and available addresses, public phone numbers and websites. Coverage and available details vary by location.' },
-    { q: 'How do I find marketing opportunities?', a: 'Check listed websites to surface observations such as missing page titles or pages served over HTTP. Each observation includes its check date.' },
+    { q: 'How do I find marketing opportunities?', a: 'In Find Leads, start with All businesses to see Outreach priority and the reason for each rank. Open Website prospects to check listed sites and build a shortlist. Each confirmed website issue includes a check date.' },
+    { q: 'What does Market Gaps show?', a: 'Market Gaps compares six business categories by how many directory listings they have and how often a website is listed. Website percentages may come from a sample, and customer demand requires separate research. Open a category in Find Leads to see individual businesses.' },
     ...FAQS.slice(2),
   ] : FAQS
   return (
@@ -123,7 +124,7 @@ export default function Home() {
             </div>
             {pilot && (
               <p className="mt-3 text-center text-sm text-white/75 sm:text-left">
-                <Link href="/search" className="underline underline-offset-4 hover:text-white">Browse preloaded ZIPs or search another area</Link>.
+                <Link href="/search" className="underline underline-offset-4 hover:text-white">Browse ZIP codes or search another area</Link>.
               </p>
             )}
             {/* Reassurance under the form, where the offer actually gets read.

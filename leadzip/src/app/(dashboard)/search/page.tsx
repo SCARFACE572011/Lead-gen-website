@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from 'react'
+import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
   LayoutGrid,
@@ -16,6 +17,7 @@ import {
   Bookmark,
   Activity,
   SlidersHorizontal,
+  TrendingUp,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { track, bucketResultCount, recordFirstLeadSearch, recordFirstVerifiedLeadSave } from '@/lib/analytics'
@@ -1050,6 +1052,11 @@ function SearchPageInner() {
     category: initialValues.category ?? '',
   } : null)
   const currentFormOverride = formOverride?.url === urlSearch ? formOverride.params : undefined
+  const area = lastSearchParams ?? currentFormOverride ?? initialValues
+  const areaName = area.location?.trim() || area.zipCode?.trim()
+  const areaCountry = area.countryCode || (area.zipCode ? 'US' : undefined)
+  const marketQuery = areaName ? new URLSearchParams({ location: areaName, ...(areaCountry && { country: areaCountry }) }) : undefined
+  const marketHref = marketQuery ? `/market-gaps?${marketQuery}` : '/market-gaps'
   const hasSearchFilters = lastAttempt?.mode === 'single'
     ? Boolean(lastAttempt.params.category || lastAttempt.params.keyword || lastAttempt.params.hasPhone ||
         lastAttempt.params.hasWebsite || lastAttempt.params.websiteUnlisted || lastAttempt.params.noWebsite ||
@@ -1076,8 +1083,14 @@ function SearchPageInner() {
   return (
     <div className="mx-auto max-w-[1720px] space-y-4 sm:space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Find leads</h1>
-        {filtersOpen && <p className="mt-1 text-sm text-stone">Search by ZIP code, postal code, or city. Choose a country for international postal codes.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Find leads</h1>
+          <Link href={marketHref} className="focus-signal inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-semibold text-signal underline-offset-4 hover:underline">
+            <TrendingUp className="size-4 shrink-0" aria-hidden="true" />
+            Compare business categories
+          </Link>
+        </div>
+        {filtersOpen && <p className="mt-1 text-sm text-ink-soft">Find businesses to contact by ZIP code, postal code, or city.</p>}
       </div>
 
       <div>
@@ -1091,9 +1104,11 @@ function SearchPageInner() {
             Website prospects
           </button>
         </div>
-        {filtersOpen && resultMode === 'prospects' && (
+        {filtersOpen && (
           <p className="mt-2 max-w-2xl text-sm text-ink-soft">
-            Build a shortlist of up to five businesses with checked website issues. Start with a trade such as plumbing, HVAC, or roofing.
+            {resultMode === 'all'
+              ? 'See local listings ranked by outreach priority, with a reason on each result.'
+              : 'Check listed sites and build a shortlist of businesses with specific website issues you can help fix.'}
           </p>
         )}
       </div>
@@ -1412,7 +1427,7 @@ function SearchPageInner() {
               <div className="rounded-2xl border border-sand bg-card p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="font-display text-base font-semibold text-ink">Check listed websites</h3>
+                    <h3 className="font-display text-base font-semibold text-ink">Check websites for issues</h3>
                     <p className="mt-1 text-sm text-ink-soft" role="status">
                       {loadingWebsiteCache ? 'Looking up recent website checks…' : candidateWebsites.length === 0
                         ? 'The loaded listings have no website links. Load more businesses or change your search.'
@@ -1439,8 +1454,23 @@ function SearchPageInner() {
                 )}
                 {websiteCheckLimitReached && !websiteCheckNotice && <p className="mt-2 text-sm text-ink-soft" role="status">Your website check allowance has been reached.</p>}
                 {websiteCheckNotice && <p className="mt-2 text-sm text-ink-soft" role="status">{websiteCheckNotice}</p>}
-                {prospects.length === 0 && candidateWebsites.length > 0 && !loadingWebsiteCache && !healthCheckProgress && (
-                  <p className="mt-2 text-sm text-ink-soft">No website issues have been confirmed for these listings yet.</p>
+                {prospects.length === 0 && !loadingWebsiteCache && !healthCheckProgress && (
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3">
+                    {candidateWebsites.length > 0 && !websiteCheckLimitReached && (
+                      <p className="text-sm text-ink-soft">
+                        {candidateWebsites.length > uncheckedWebsites.length || unavailableWebsiteCount > 0
+                          ? 'No confirmed issues in the checks so far.'
+                          : 'When a check confirms an issue, the business appears here.'}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => changeResultMode('all')}
+                      className="focus-signal inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-signal underline-offset-4 hover:underline"
+                    >
+                      See ranked businesses
+                    </button>
+                  </div>
                 )}
               </div>
               {prospects.length > 0 && (
@@ -1478,9 +1508,19 @@ function SearchPageInner() {
           )}
 
           {resultMode === 'all' && allLeads.length > 0 && (
-            <p className="text-sm text-stone">
-              Ranks reflect loaded results. Checked issues come first.
-            </p>
+            <details className="group rounded-xl border border-sand bg-card px-3 text-sm">
+              <summary className="focus-signal flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 rounded-lg py-2 [&::-webkit-details-marker]:hidden">
+                <ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
+                <span className="font-semibold text-ink">How ranking works</span>
+                <span className="text-stone">Checked issues come first.</span>
+              </summary>
+              <dl className="space-y-1.5 pb-2 text-ink-soft sm:pl-6">
+                <div><dt className="inline font-semibold text-ink">Verified opportunity.</dt>{' '}<dd className="inline">A recent website check found a specific issue.</dd></div>
+                <div><dt className="inline font-semibold text-ink">Worth researching.</dt>{' '}<dd className="inline">The directory has no website listed. Confirm whether the business has one.</dd></div>
+                <div><dt className="inline font-semibold text-ink">Directory match.</dt>{' '}<dd className="inline">A business in your search area with no confirmed website issue.</dd></div>
+              </dl>
+              <p className="pb-3 text-stone sm:pl-6">Ranks reflect the results you’ve loaded so far.</p>
+            </details>
           )}
 
           {/* Results */}

@@ -89,6 +89,7 @@ test('geocodes an international postcode once and preserves the full total and s
   const restaurant = result.categories.find((entry) => entry.category === 'Restaurants')
   assert.equal(restaurant.total, 310)
   assert.equal(restaurant.sampleSize, 2)
+  assert.equal(restaurant.websiteListingsCounted, 2)
   assert.equal(restaurant.websiteListedPct, 50)
   assert.equal(restaurant.noWebsitePct, null)
   assert.equal(restaurant.weakRatingPct, null)
@@ -123,6 +124,7 @@ test('existing array caches stay usable without geocoding or inventing a coverag
   assert.equal(result.coverageNote, undefined)
   assert.equal(result.partialData, false)
   assert.ok(result.categories.every((category) => category.fromCache && category.total === 310))
+  assert.ok(result.categories.every((category) => category.websiteListingsCounted === 1 && category.websiteListedPct === 100))
   assert.equal(state.featureReservations, undefined)
   assert.deepEqual(state.writes, [])
 })
@@ -131,7 +133,10 @@ test('warm catalog hits keep the resolved country, location label, and actual co
   const city = { location: 'Berlin' }
   const coverageNote = 'Listings within 10 km of the resolved location center. The source returned only part of this area.'
   const state = fixture(t, {
-    find: () => ({ leads: [listing], total: 310, source: 'overture_places_limited', coverage: 'limited', coverageNote }),
+    find: () => ({
+      leads: [listing], total: 310, websiteListedCount: 155,
+      source: 'overture_places_limited', coverage: 'limited', coverageNote,
+    }),
   })
 
   const fresh = await post(city)
@@ -141,11 +146,13 @@ test('warm catalog hits keep the resolved country, location label, and actual co
   assert.equal(freshResult.countryCode, 'DE')
   assert.equal(freshResult.coverageNote, coverageNote)
   assert.equal(freshResult.radiusKm, 25)
+  assert.ok(freshResult.categories.every((category) =>
+    category.sampleSize === 1 && category.websiteListingsCounted === 310 && category.websiteListedPct === 50))
   assert.equal(state.featureReservations, 1)
   assert.equal(state.writes[0].row.length, 6)
   for (const row of state.writes[0].row) {
     assert.deepEqual(row.leads, {
-      version: 1, leads: [listing], countryCode: 'DE', locationLabel: 'Berlin, Germany', coverageNote,
+      version: 1, leads: [listing], countryCode: 'DE', locationLabel: 'Berlin, Germany', coverageNote, websiteListedCount: 155,
     })
   }
 
@@ -163,6 +170,7 @@ test('warm catalog hits keep the resolved country, location label, and actual co
   assert.equal(warmResult.radiusKm, freshResult.radiusKm)
   assert.equal(warmResult.limitedCoverage, true)
   assert.ok(warmResult.categories.every((category) => category.fromCache && category.total === 310))
+  assert.ok(warmResult.categories.every((category) => category.websiteListingsCounted === 310 && category.websiteListedPct === 50))
   assert.equal(warmGeocodes, 0)
   assert.equal(warmProviderCalls, 0)
   assert.equal(state.featureReservations, 1)

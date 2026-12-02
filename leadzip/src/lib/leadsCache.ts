@@ -1,3 +1,5 @@
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
+
 /**
  * Single source of truth for the `leads_cache` pool: its key format and its TTL.
  *
@@ -78,7 +80,7 @@ export interface CacheKeyParams {
  */
 export function buildCacheKey(params: CacheKeyParams): string {
   // The opt-in pilot must never read or publish to legacy provider cache rows.
-  const namespace = process.env.LEADZIPP_DATA_MODE === 'overture-pilot' ? 'overture-pilot-v1:' : ''
+  const namespace = isOverturePilot() ? 'overture-pilot-v1:' : ''
   const cat = (params.category || '').trim()
   const kwSuffix =
     cat === 'Custom Keyword' ? `|${(params.keyword || '').trim().toLowerCase()}` : ''

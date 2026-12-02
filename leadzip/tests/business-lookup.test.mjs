@@ -11,6 +11,7 @@ const { findBusiness, BusinessLookupError } = await loadTypeScriptModule(
   {
     '@/lib/auditReport': modulePath('src/lib/auditReport.ts'),
     '@/lib/healthScore': modulePath('src/lib/healthScore.ts'),
+    '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts'),
   }
 )
 

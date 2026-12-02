@@ -1,3 +1,5 @@
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
+
 // Shared knowledge base for the LeadZipp chat assistant.
 //
 // Every allowance quoted below comes from the canonical policy modules, never
@@ -13,7 +15,7 @@
 
 export const SUPPORT_EMAIL = 'support@leadzipp.com'
 
-const pilot = process.env.LEADZIPP_DATA_MODE === 'overture-pilot'
+const pilot = isOverturePilot()
 const coverageNote = pilot
   ? 'Find Leads searches Overture Places near a ZIP, postal code or city. Choose the country for numeric postal codes. Coverage varies by location. Ratings and review counts are unavailable in this pilot.'
   : 'Search coverage and listing fields vary by area.'

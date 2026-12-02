@@ -26,10 +26,15 @@ const { searchLeadsCombined } = await loadTypeScriptModule(
     './hereProvider': PROVIDER_STUB,
     './tomtomProvider': PROVIDER_STUB,
     './osmProvider': PROVIDER_STUB,
+    './overturePlacesProvider': PROVIDER_STUB,
+    '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts'),
   }
 )
 
 const stub = await loadTypeScriptModule(PROVIDER_STUB)
+const { buildCacheKey } = await loadTypeScriptModule(modulePath('src/lib/leadsCache.ts'), {
+  '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts'),
+})
 
 const PROVIDER_KEYS = [
   'GOOGLE_PLACES_API_KEY',
@@ -72,6 +77,25 @@ test('a genuinely empty area is NOT reported as degraded', async () => {
     true,
     'nobody errored, so this is an honest "no businesses here" and must not claim an outage'
   )
+})
+
+test('the compiled open-data mode selects Overture with no runtime override', async (t) => {
+  const before = process.env.NEXT_PUBLIC_LEADZIPP_PILOT
+  const runtime = process.env.LEADZIPP_DATA_MODE
+  process.env.NEXT_PUBLIC_LEADZIPP_PILOT = '1'
+  delete process.env.LEADZIPP_DATA_MODE
+  t.after(() => {
+    if (before === undefined) delete process.env.NEXT_PUBLIC_LEADZIPP_PILOT
+    else process.env.NEXT_PUBLIC_LEADZIPP_PILOT = before
+    if (runtime === undefined) delete process.env.LEADZIPP_DATA_MODE
+    else process.env.LEADZIPP_DATA_MODE = runtime
+  })
+  const { result, calls } = await searchWith(['GOOGLE_PLACES_API_KEY'], {
+    overture_places: { kind: 'results', count: 1 },
+  })
+  assert.equal(result.total, 1)
+  assert.deepEqual(calls, ['overture_places'])
+  assert.match(buildCacheKey({ zipCode: '75701', category: 'Roofing', radiusMiles: 25 }), /^overture-pilot-v1:/)
 })
 
 test('a provider that throws marks the result degraded even when the fallback answers empty', async () => {

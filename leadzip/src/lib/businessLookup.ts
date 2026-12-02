@@ -1,4 +1,5 @@
 import { sanitizeLead, type LeadSnapshot } from '@/lib/auditReport'
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
 /**
  * SINGLE-BUSINESS LOOKUP — resolve one best-matching business from a name and
@@ -79,7 +80,7 @@ export async function findBusiness(
   businessName: string,
   location: string
 ): Promise<LeadSnapshot | null> {
-  if (process.env.LEADZIPP_DATA_MODE === 'overture-pilot') {
+  if (isOverturePilot()) {
     const { findOvertureBusiness } = await import('@/lib/providers/overturePlacesProvider')
     return findOvertureBusiness(businessName, location)
   }

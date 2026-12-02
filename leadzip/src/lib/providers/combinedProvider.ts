@@ -4,6 +4,7 @@ import { searchLeadsYelp } from './yelpProvider'
 import { searchLeadsHere } from './hereProvider'
 import { searchLeadsTomTom } from './tomtomProvider'
 import { searchLeadsOSM } from './osmProvider'
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
 /**
  * Combined provider — tries each source in order, returns the first that succeeds with results.
@@ -53,7 +54,7 @@ const PROVIDERS: ProviderAttempt[] = [
 ]
 
 export async function searchLeadsCombined(params: SearchParams): Promise<SearchResult> {
-  if (process.env.LEADZIPP_DATA_MODE === 'overture-pilot') {
+  if (isOverturePilot()) {
     try {
       const { searchLeadsOverture } = await import('./overturePlacesProvider')
       return await searchLeadsOverture(params)

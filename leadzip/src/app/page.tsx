@@ -10,6 +10,7 @@ import { Reveal } from '@/components/landing/Reveal'
 import FaqSchema from '@/components/seo/FaqSchema'
 import SoftwareApplicationSchema from '@/components/seo/SoftwareApplicationSchema'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
 const TRADES = [
   'Plumbers', 'Dentists', 'Roofers', 'Salons', 'HVAC', 'Law Firms', 'Restaurants',
@@ -64,7 +65,7 @@ const FAQS = [
 ]
 
 export default function Home() {
-  const pilot = process.env.LEADZIPP_DATA_MODE === 'overture-pilot'
+  const pilot = isOverturePilot()
   const steps = pilot ? [
     { ...STEPS[0], body: 'Choose a country and enter a postal code or city. Add a category to focus your list.' },
     { ...STEPS[1], body: 'Browse local listings and check listed websites for issues you could help fix.' },

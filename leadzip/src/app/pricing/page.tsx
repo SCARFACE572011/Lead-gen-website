@@ -280,8 +280,8 @@ function PlanCard({
             onDark ? "text-white/60" : "text-stone"
           )}
         >
-          Card required. Cancel anytime before day 7 and you will not be
-          charged.
+          First-time subscribers can try this plan for 7 days. Stripe shows
+          your price and when billing starts before you confirm.
         </p>
       </div>
     );

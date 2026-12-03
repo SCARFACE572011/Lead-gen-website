@@ -11,6 +11,8 @@ import { SearchHistory } from '@/types/lead'
 // carries the plan but not the billing period, so it is derived from the synced
 // subscription row instead.
 const ANNUAL_PERIOD_THRESHOLD_MS = 45 * 24 * 60 * 60 * 1000
+const FIND_LEADS_UPDATE = Date.parse('2026-12-02T00:00:00-08:00')
+const FIND_LEADS_NOTICE_END = Date.parse('2027-01-02T00:00:00-08:00')
 
 /**
  * Keep arbitrary query-string values out of the dataLayer. Only the plans we
@@ -20,8 +22,8 @@ function normalizePlan(value: string | null | undefined): string {
   return value === 'pro' || value === 'agency' ? value : 'unknown'
 }
 
-function getGreeting(): string {
-  const hour = new Date().getHours()
+function getGreeting(now: Date): string {
+  const hour = now.getHours()
   if (hour < 12) return 'Good morning'
   if (hour < 17) return 'Good afternoon'
   return 'Good evening'
@@ -111,7 +113,8 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   const params = await searchParams
   const paymentSuccess = params.payment === 'success'
   const checkoutSessionId = params.session_id ?? null
-  const greeting = getGreeting()
+  const now = new Date()
+  const greeting = getGreeting(now)
 
   // Feeds the trial_started conversion. Seeded from the success_url, then
   // upgraded with whatever Stripe and the synced subscription row confirm.
@@ -127,6 +130,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   let searches: SearchHistory[] = MOCK_SEARCHES
   let firstName = MOCK_PROFILE.fullName.split(' ')[0]
   let showFirstSearchGuide = false
+  let showFindLeadsUpdate = false
 
   if (isSupabaseConfigured) {
     // Real instance: start from a clean zero/empty state and only overwrite
@@ -141,6 +145,8 @@ export default async function DashboardPage({ searchParams }: PageProps) {
         data: { user },
       } = await supabase.auth.getUser()
       const userId = user?.id
+      showFindLeadsUpdate = !paymentSuccess && now.getTime() < FIND_LEADS_NOTICE_END &&
+        Date.parse(user?.created_at ?? '') < FIND_LEADS_UPDATE
 
       // Webhook-free subscription activation: when a buyer returns from Stripe
       // Checkout (?payment=success&session_id=...), verify the session and
@@ -335,6 +341,23 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           </div>
         )}
       </div>
+
+      {showFindLeadsUpdate && (
+        <section aria-labelledby="find-leads-update" className="flex flex-col gap-2 rounded-2xl border border-sand bg-paper-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div>
+            <h2 id="find-leads-update" className="text-sm font-bold text-ink">Find Leads now explains each rank</h2>
+            <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink-soft">
+              Try a ZIP or city search to see why a business is worth researching. Market Gaps now shows what each comparison measures.
+            </p>
+          </div>
+          <Link
+            href="/settings#product-updates"
+            className="inline-flex min-h-11 shrink-0 items-center self-start rounded-sm text-sm font-semibold text-signal underline underline-offset-4 hover:text-signal-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal sm:self-auto"
+          >
+            Get product updates by email
+          </Link>
+        </section>
+      )}
 
       {/* Stats row */}
       <StatsCards stats={stats} />

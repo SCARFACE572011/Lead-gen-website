@@ -40,6 +40,21 @@ async function persistGclidToProfile(
   }
 }
 
+async function subscribeToProductUpdates(): Promise<void> {
+  try {
+    const response = await fetch("/api/marketing-email-preferences", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subscribed: true, source: "signup" }),
+      signal: AbortSignal.timeout(2500),
+    });
+    if (response.ok) return;
+  } catch {
+    // An optional preference must not prevent the account from being used.
+  }
+  toast.error("Your account is ready. To get product updates, subscribe in Settings.");
+}
+
 interface FormErrors {
   fullName?: string;
   email?: string;
@@ -98,6 +113,7 @@ export default function SignupPage() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [wantsProductUpdates, setWantsProductUpdates] = useState(false);
   const [intent, setIntent] = useState<{
     plan: "pro" | "agency" | null;
     billing: "monthly" | "annual";
@@ -188,10 +204,10 @@ export default function SignupPage() {
       billing: trialBilling,
     });
 
-    // Carry the ad click id onto the profile row. Best effort, never fatal.
-    if (data.user) {
-      await persistGclidToProfile(supabase, data.user.id);
-    }
+    await Promise.all([
+      data.user && persistGclidToProfile(supabase, data.user.id),
+      data.session && wantsProductUpdates && subscribeToProductUpdates(),
+    ]);
 
     // Email confirmation is disabled, so signUp returns a live session and the
     // user is already logged in. The check-your-email screen only shows if
@@ -272,6 +288,15 @@ export default function SignupPage() {
               : "Click it to activate your account."}
           </p>
         </div>
+        {wantsProductUpdates && (
+          <p className="mt-4 text-sm text-ink-soft">
+            After confirming your email, subscribe to product updates in{" "}
+            <Link href="/settings#product-updates" prefetch={false} className="font-semibold text-signal underline underline-offset-2 hover:text-signal-600">
+              Settings
+            </Link>
+            .
+          </p>
+        )}
         <p className="mt-5 text-center text-sm text-ink-soft">
           Already have an account?{" "}
           <AuthFlowLink href="/login" className="font-semibold text-signal hover:text-signal-600 transition-colors">
@@ -427,6 +452,17 @@ export default function SignupPage() {
             </p>
           )}
         </div>
+
+        <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm text-ink-soft has-disabled:cursor-default">
+          <input
+            type="checkbox"
+            checked={wantsProductUpdates}
+            onChange={(event) => setWantsProductUpdates(event.target.checked)}
+            disabled={loading}
+            className="focus-signal mt-0.5 size-4 shrink-0 accent-signal"
+          />
+          <span>Email me LeadZipp product updates and occasional offers (optional).</span>
+        </label>
 
         {/* Terms */}
         <p className="text-xs leading-relaxed text-ink-soft">

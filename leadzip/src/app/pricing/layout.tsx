@@ -42,7 +42,7 @@ const PRICING_FAQ = [
   {
     question: "How does the 7-day free trial work?",
     answer:
-      "Both Pro and Agency start with a 7-day free trial. Pro trials include 25 live searches and 20 email credits; Agency trials include 75 pooled live searches and 50 pooled email credits. Cached reruns stay free. A card is required and checkout is handled securely by Stripe, but nothing is charged during the trial. Cancel before day 7 and you pay nothing. Full plan limits apply once paid access begins.",
+      "First-time subscribers can try Pro or Agency for 7 days. Pro trials include 25 live searches and 20 email credits. Agency trials include 75 pooled live searches and 50 pooled email credits. Cached reruns stay free. Stripe requires a card. Cancel before the trial ends to avoid the first charge. Returning subscribers see their price and when billing starts before confirming checkout.",
   },
   {
     question: "What if I only decide it is not for me after I have been charged?",

@@ -94,6 +94,105 @@ function UsageBar({ used, total }: { used: number; total: number | null; color?:
   )
 }
 
+function ProductUpdatesPreference() {
+  const [subscribed, setSubscribed] = useState<boolean | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [loadAttempt, setLoadAttempt] = useState(0)
+
+  useEffect(() => {
+    let mounted = true
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 10000)
+
+    async function loadPreference() {
+      try {
+        const response = await fetch('/api/marketing-email-preferences', {
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+        if (!response.ok) throw new Error('Preference unavailable')
+        const { subscribed: current } = await response.json()
+        if (typeof current !== 'boolean') throw new Error('Invalid preference')
+        if (mounted) setSubscribed(current)
+      } catch {
+        if (mounted) setError('Could not load your email preference. Try again.')
+      } finally {
+        clearTimeout(timeout)
+      }
+    }
+
+    void loadPreference()
+    return () => {
+      mounted = false
+      clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [loadAttempt])
+
+  async function changePreference() {
+    if (subscribed === null || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const response = await fetch('/api/marketing-email-preferences', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscribed: !subscribed, source: 'settings' }),
+        signal: AbortSignal.timeout(10000),
+      })
+      if (response.status === 409) {
+        const { error: conflict } = await response.json()
+        if (typeof conflict === 'string') {
+          setError(conflict)
+          return
+        }
+      }
+      if (!response.ok) throw new Error('Preference not saved')
+      const { subscribed: updated } = await response.json()
+      if (typeof updated !== 'boolean') throw new Error('Invalid preference')
+      setSubscribed(updated)
+    } catch {
+      setError('Could not save your email preference. Try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const actionClass = 'focus-signal min-h-11 rounded-full border border-stone/50 px-4 py-2 text-sm font-semibold text-ink hover:bg-paper-2 aria-disabled:opacity-60'
+  const status = saving ? 'Saving your preference…'
+    : subscribed === null ? (error ? '' : 'Loading your preference…')
+    : subscribed ? 'You’re subscribed.' : 'You’re unsubscribed.'
+
+  return (
+    <section id="product-updates" aria-labelledby="product-updates-heading" className="scroll-mt-6 border-t border-sand pt-6">
+      <h3 id="product-updates-heading" className="text-sm font-semibold text-ink">Product updates</h3>
+      <p id="product-updates-description" className="mt-1 text-sm text-ink-soft">Get LeadZipp product updates and occasional offers by email.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {subscribed !== null && (
+          <button type="button" onClick={changePreference} aria-disabled={saving} aria-describedby="product-updates-description" className={actionClass}>
+            {subscribed ? 'Unsubscribe from product updates' : 'Subscribe to product updates'}
+          </button>
+        )}
+        {subscribed === null && error && (
+          <button
+            type="button"
+            onClick={() => {
+              setError('')
+              setLoadAttempt((attempt) => attempt + 1)
+            }}
+            className={actionClass}
+          >
+            Try again
+          </button>
+        )}
+        <p role="status" className="text-sm text-ink-soft">{status}</p>
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+    </section>
+  )
+}
+
 function ProfileTab() {
   const [fullName, setFullName] = useState('Alex Johnson')
   const [company, setCompany] = useState('Acme Agency')
@@ -174,13 +273,14 @@ function ProfileTab() {
 
       <div className="grid gap-5">
         <div>
-          <label className="block text-sm font-medium text-ink mb-1.5">
+          <label htmlFor="profile-full-name" className="block text-sm font-medium text-ink mb-1.5">
             <span className="flex items-center gap-2">
               <User className="w-3.5 h-3.5 text-stone" />
               Full Name
             </span>
           </label>
           <input
+            id="profile-full-name"
             type="text"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
@@ -190,7 +290,7 @@ function ProfileTab() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-ink mb-1.5">
+          <label htmlFor="profile-email" className="block text-sm font-medium text-ink mb-1.5">
             <span className="flex items-center gap-2">
               <Mail className="w-3.5 h-3.5 text-stone" />
               Email Address
@@ -198,6 +298,7 @@ function ProfileTab() {
           </label>
           <div className="relative">
             <input
+              id="profile-email"
               type="email"
               value={email}
               readOnly
@@ -215,13 +316,14 @@ function ProfileTab() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-ink mb-1.5">
+          <label htmlFor="profile-company" className="block text-sm font-medium text-ink mb-1.5">
             <span className="flex items-center gap-2">
               <Building2 className="w-3.5 h-3.5 text-stone" />
               Company Name
             </span>
           </label>
           <input
+            id="profile-company"
             type="text"
             value={company}
             onChange={(e) => setCompany(e.target.value)}
@@ -254,6 +356,8 @@ function ProfileTab() {
           )}
         </button>
       </div>
+
+      <ProductUpdatesPreference />
     </div>
   )
 }
@@ -640,7 +744,6 @@ const DEFAULT_PREFS = {
   emailLeadsFound: true,
   weeklyDigest: false,
   systemUpdates: true,
-  newFeatures: true,
   usageAlerts: true,
   showHelpWidget: true,
 }
@@ -693,12 +796,6 @@ function NotificationsTab() {
       label: 'System updates',
       desc: 'Maintenance windows and downtime alerts',
       icon: <AlertCircle className="w-4 h-4 text-signal" />,
-    },
-    {
-      key: 'newFeatures' as const,
-      label: 'New features',
-      desc: 'Be the first to know about new LeadZipp features',
-      icon: <Zap className="w-4 h-4 text-signal" />,
     },
     {
       key: 'usageAlerts' as const,

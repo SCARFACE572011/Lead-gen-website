@@ -86,7 +86,7 @@ const PLANS: Plan[] = [
     monthlyPrice: 25,
     annualPrice: 20,
     description: "For freelancers and one-person shops landing local clients.",
-    cta: "Start 7-day free trial",
+    cta: "Choose Pro",
     ctaHref: "/signup?plan=pro",
     popular: true,
     accentColor: "#FF4D23",
@@ -141,7 +141,7 @@ const PLANS: Plan[] = [
     monthlyPrice: 50,
     annualPrice: 40,
     description: "Built for teams working several territories at once.",
-    cta: "Start 7-day free trial",
+    cta: "Choose Agency",
     ctaHref: "/signup?plan=agency",
     popular: false,
     accentColor: "#0C2B24",
@@ -179,7 +179,7 @@ const PRICING_FAQS = [
   },
   {
     q: "How does the 7-day free trial work?",
-    a: "Both Pro and Agency start with a 7-day free trial. Pro trials include 25 live searches and 20 email credits; Agency trials include 75 pooled live searches and 50 pooled email credits. Cached reruns stay free. A card is required and checkout is handled securely by Stripe, but nothing is charged during the trial. Cancel before day 7 and you pay nothing. Full plan limits apply once paid access begins.",
+    a: "First-time subscribers can try Pro or Agency for 7 days. Pro trials include 25 live searches and 20 email credits. Agency trials include 75 pooled live searches and 50 pooled email credits. Cached reruns stay free. Stripe requires a card. Cancel before the trial ends to avoid the first charge. Returning subscribers see their price and when billing starts before confirming checkout.",
   },
   {
     q: "What if I only decide it is not for me after I have been charged?",
@@ -683,13 +683,12 @@ export default function PricingPage() {
                 <Clock className="h-3 w-3" />
                 Before you pay
               </p>
-              <p className="text-sm font-semibold text-ink">7-day free trial</p>
+              <p className="text-sm font-semibold text-ink">7-day trial for first-time subscribers</p>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-                Pro and Agency open with 7 days on every feature, with a
-                starter allowance: 25 live searches and 20 email credits on
-                Pro, 75 pooled searches and 50 pooled credits on Agency. We
-                take your card at signup and charge nothing until day 7.
-                Cancel before then and you pay nothing at all.
+                Pro trials include 25 live searches and 20 email credits.
+                Agency trials include 75 pooled searches and 50 pooled credits.
+                Stripe requires a card. Cancel before the trial ends to avoid the first charge.
+                Returning subscribers see their billing terms before confirming checkout.
               </p>
             </div>
             <div className="rounded-2xl border border-sand bg-white p-5 shadow-card">
@@ -701,8 +700,8 @@ export default function PricingPage() {
                 14-day money-back guarantee
               </p>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-                Once the trial ends and the first charge lands, you still have
-                14 days to change your mind. Email us and we refund it in full.
+                You have 14 days to change your mind after your first charge.
+                Email us and we refund it in full.
               </p>
             </div>
           </div>

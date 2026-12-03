@@ -1,21 +1,15 @@
 import Link from 'next/link'
-import Image from 'next/image'
 import {
   MapPin, ArrowRight, Search, Target, Send, Database, Gauge, Mail,
-  Download, Map as MapIcon, SlidersHorizontal, Star, Check, Sparkles,
+  Download, Map as MapIcon, SlidersHorizontal, Check,
 } from 'lucide-react'
 import { HeroSearchWidget } from '@/components/landing/HeroSearchWidget'
-import { MapPanel } from '@/components/landing/MapPanel'
+import { LeadSearchPreview } from '@/components/landing/LeadSearchPreview'
 import { Reveal } from '@/components/landing/Reveal'
 import FaqSchema from '@/components/seo/FaqSchema'
 import SoftwareApplicationSchema from '@/components/seo/SoftwareApplicationSchema'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
 import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
-
-const TRADES = [
-  'Plumbers', 'Dentists', 'Roofers', 'Salons', 'HVAC', 'Law Firms', 'Restaurants',
-  'Contractors', 'Auto Shops', 'Realtors', 'Gyms', 'Electricians', 'Landscapers', 'Chiropractors',
-]
 
 const STEPS = [
   {
@@ -41,17 +35,10 @@ const FEATURES = [
   { icon: SlidersHorizontal, title: 'Filter down to your buyer', body: 'Radius, rating, review count, has-website, category. Dial in exactly the businesses that fit before you spend a minute reaching out.' },
 ]
 
-const SHOWCASE = [
-  { img: '/img/storefront.jpg', name: 'Marlowe Home Goods', cat: 'Retail · 90028', score: 92, tag: 'No website' },
-  { img: '/img/tradesman.jpg', name: 'Ironwood Electric', cat: 'Electrician · 90026', score: 97, tag: 'No website' },
-  { img: '/img/dentist.jpg', name: 'Bright Ave Dental', cat: 'Dentist · 90210', score: 84, tag: 'Weak reviews' },
-  { img: '/img/cafe.jpg', name: 'Poppy & Rye Café', cat: 'Restaurant · 90012', score: 89, tag: 'No website' },
-]
-
 // Feature lines mirror the shipped code and the full pricing page. Anything
 // listed here is live today, not planned.
 const PLANS = [
-  { name: 'Starter', price: '$0', per: 'forever', blurb: 'Kick the tires.', feats: ['25 searches / month', 'Real business data', 'Lead scoring + health scores', 'Every search filter'], cta: 'Start free', href: '/signup', highlight: false },
+  { name: 'Free', price: '$0', per: '/mo', blurb: 'Find and organize your first local leads.', feats: ['25 new live searches per month', '25 saved leads', '5 business email credits to start'], cta: 'Create a free account', href: '/signup', highlight: false },
   { name: 'Pro', price: '$25', per: '/mo', blurb: 'For freelancers and one-person shops.', feats: ['100 new live searches each month', '100 business email credits', 'Bulk search up to 10 ZIPs', 'CSV, white-label PDF & CRM push', 'Shareable audits + outreach tools', '1,000 saved leads'], cta: 'Start 7-day free trial', href: '/signup?plan=pro', highlight: true },
   { name: 'Agency', price: '$50', per: '/mo', blurb: 'For teams working territories.', feats: ['Everything in Pro', '300 pooled live searches', '500 pooled email credits', '10,000 saved leads', '5-seat team workspace', 'Bulk search 25 ZIPs + API access'], cta: 'Start 7-day free trial', href: '/signup?plan=agency', highlight: false },
 ]
@@ -67,9 +54,9 @@ const FAQS = [
 export default function Home() {
   const pilot = isOverturePilot()
   const steps = pilot ? [
-    { ...STEPS[0], body: 'Choose a country and enter a postal code or city. Add a category to focus your list.' },
-    { ...STEPS[1], body: 'Browse local listings and check listed websites for issues you could help fix.' },
-    STEPS[2],
+    { ...STEPS[0], title: 'Choose an area', body: 'Enter a ZIP code, postal code, or city. Add a business type to focus your search.' },
+    { ...STEPS[1], title: 'Review the ranked leads', body: 'Each result tells you why it ranked there. Check a listed website for specific issues you could help fix.' },
+    { ...STEPS[2], title: 'Save your shortlist' },
   ] : STEPS
   const features = pilot ? [
     FEATURES[0],
@@ -101,86 +88,37 @@ export default function Home() {
       <main id="main-content">
       {/* ================= HERO ================= */}
       <section className="topo relative overflow-hidden text-white">
-        <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 py-16 sm:py-24 lg:grid-cols-2">
+        <div className={`mx-auto grid max-w-6xl items-center gap-8 px-5 py-10 sm:gap-10 sm:py-18 lg:gap-14 ${pilot ? 'lg:grid-cols-2' : ''}`}>
           <div>
-            <span className="readout inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-lime ring-1 ring-white/15">
-              <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Local lead intelligence
-            </span>
-            <h1 className="mt-6 font-display text-[2.7rem] font-extrabold leading-[0.98] tracking-tight sm:text-6xl">
-              Find local business leads.<br />
-              Fill your <span className="relative whitespace-nowrap text-signal-bright">pipeline.
-                <svg className="absolute -bottom-2 left-0 w-full" height="10" viewBox="0 0 200 10" fill="none" aria-hidden>
-                  <path d="M2 7C40 3 160 3 198 7" stroke="#CBF23F" strokeWidth="3" strokeLinecap="round" />
-                </svg>
-              </span>
+            <h1 className="text-balance font-display text-[2.375rem] font-extrabold leading-[1.02] tracking-tight sm:max-w-[15ch] sm:text-[3.75rem]">
+              Find local businesses worth contacting
             </h1>
-            <p className="mt-6 max-w-md text-lg leading-relaxed text-white/75">
-              {pilot ? 'Find businesses by ZIP, postal code or city.' : 'Find local businesses by ZIP code and category.'} Build a shortlist
-              with available contact details and see which businesses could use
-              your services.
+            <p className="mt-4 max-w-md text-base leading-relaxed text-white/80 sm:text-lg">
+              {pilot
+                ? 'Search by ZIP code, postal code, or city. See why each business ranks and find available contact details.'
+                : 'Search a ZIP code and business type to find local businesses and their available contact details.'}
             </p>
-            <div className="mt-8">
+            <div className="mt-6 max-w-xl">
               <HeroSearchWidget />
             </div>
             {pilot && (
-              <p className="mt-3 text-center text-sm text-white/75 sm:text-left">
-                <Link href="/search" className="underline underline-offset-4 hover:text-white">Browse ZIP codes or search another area</Link>.
-              </p>
-            )}
-            {/* Reassurance under the form, where the offer actually gets read.
-                Lime stays on the single strongest phrase so it keeps its job as
-                the rare accent rather than becoming a second badge. */}
-            <p className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-white/70">
-              <Sparkles className="h-4 w-4 shrink-0 text-lime" aria-hidden />
-              <span className="font-semibold text-lime">7 days of Pro, free.</span>
-              <span>Cancel before day 7 and pay nothing.</span>
-              {/* Purely a visual separator between the two clauses: aria-hidden,
-                  carries no information, and is dropped entirely below sm. Left
-                  at /40 deliberately so it reads as punctuation, not as text. */}
-              <span className="hidden text-white/40 sm:inline" aria-hidden>·</span>
-              <span>Or stay on the free plan, 25 searches a month, no card.</span>
-            </p>
-            <p className="mt-5 text-sm text-white/65">
-              Not sure where to begin?{' '}
-              <Link href="/first-territory" className="font-semibold text-white underline decoration-lime/70 underline-offset-4 hover:text-lime">
-                Ask us to build your first territory with you.
+              <Link
+                href="/sample-territory"
+                className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold text-white underline decoration-lime/75 underline-offset-4 hover:text-lime focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lime"
+              >
+                See a real search example <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
-            </p>
+            )}
           </div>
-          <div className="pb-6 lg:pl-6">
-            <MapPanel />
-          </div>
-        </div>
-      </section>
-
-      {/* ================= TRUST MARQUEE ================= */}
-      <section className="border-y border-sand bg-paper-2 py-5">
-        <div className="mx-auto flex max-w-6xl items-center gap-6 px-5">
-          <span className="readout hidden flex-shrink-0 text-stone sm:block">Prospecting for →</span>
-          <div className="relative flex-1 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
-            <div className="marquee-track gap-3">
-              {TRADES.map((t) => (
-                <span key={t} className="flex-shrink-0 rounded-full border border-sand bg-paper px-4 py-1.5 font-mono text-sm text-ink-soft">
-                  {t}
-                </span>
-              ))}
-              {/* Seamless-loop duplicate — visual only, hidden from screen readers */}
-              {TRADES.map((t) => (
-                <span key={`dup-${t}`} aria-hidden="true" className="flex-shrink-0 rounded-full border border-sand bg-paper px-4 py-1.5 font-mono text-sm text-ink-soft">
-                  {t}
-                </span>
-              ))}
-            </div>
-          </div>
+          {pilot && <LeadSearchPreview />}
         </div>
       </section>
 
       {/* ================= HOW IT WORKS ================= */}
       <section id="how" className="mx-auto max-w-6xl px-5 py-20 sm:py-28">
         <Reveal>
-          <span className="readout text-signal">The workflow</span>
-          <h2 className="mt-3 max-w-2xl font-display text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
-            From a ZIP code to a booked call in three moves.
+          <h2 className="max-w-2xl font-display text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
+            Build a local shortlist
           </h2>
         </Reveal>
         <div className="mt-14 grid gap-6 md:grid-cols-3">
@@ -203,9 +141,8 @@ export default function Home() {
       <section id="features" className="relative border-y border-sand bg-paper-2 py-20 sm:py-28 map-grid">
         <div className="mx-auto max-w-6xl px-5">
           <Reveal className="max-w-2xl">
-            <span className="readout text-signal">What you get</span>
-            <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
-              Everything you need to turn a neighborhood into a pipeline.
+            <h2 className="font-display text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
+              Research businesses in your area
             </h2>
           </Reveal>
           <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -224,73 +161,20 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ================= SHOWCASE ================= */}
-      {!pilot && (
-      <section className="mx-auto max-w-6xl px-5 py-20 sm:py-28">
-        <div className="grid items-center gap-12 lg:grid-cols-2">
-          <Reveal>
-            <span className="readout text-signal">The output</span>
-            <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
-              This is what a scored block looks like.
-            </h2>
-            <p className="mt-5 max-w-md text-lg leading-relaxed text-ink-soft">
-              Run a search and every card comes back with a live address, phone, and score. The ones with
-              <span className="font-semibold text-ink"> no website</span> or
-              <span className="font-semibold text-ink"> thin reviews</span> rise to the top,
-              because those owners are the easiest yes you’ll have all week.
-            </p>
-            <Link href="/signup" className="mt-8 inline-flex items-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white transition-all hover:bg-signal-600 active:scale-95">
-              See leads in your area <ArrowRight className="h-4 w-4" />
-            </Link>
-          </Reveal>
-          <div className="grid grid-cols-2 gap-4">
-            {SHOWCASE.map((b, i) => (
-              <Reveal key={b.name} delay={i * 0.08} className={i % 2 === 1 ? 'mt-8' : ''}>
-                <div className="overflow-hidden rounded-2xl border border-sand bg-white card-lift">
-                  <div className="relative aspect-[4/3]">
-                    <Image src={b.img} alt={b.name} fill sizes="(max-width:768px) 45vw, 240px" className="object-cover" />
-                    <span className="absolute right-2 top-2 rounded-lg bg-signal px-2 py-0.5 text-xs font-bold text-white">{b.tag}</span>
-                  </div>
-                  <div className="p-3.5">
-                    <p className="truncate font-display text-[15px] font-bold">{b.name}</p>
-                    <div className="mt-1 flex items-center justify-between">
-                      <span className="readout !text-[11px] !normal-case tracking-normal text-stone">{b.cat}</span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-forest px-1.5 py-0.5">
-                        <Star className="h-2.5 w-2.5 fill-lime text-lime" />
-                        <span className="font-mono text-xs font-bold text-white">{b.score}</span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
-      )}
-
       {/* ================= PRICING PREVIEW ================= */}
       <section className="mx-auto max-w-6xl px-5 py-20 sm:py-28">
         <Reveal className="mx-auto max-w-2xl text-center">
-          <span className="readout text-signal">Simple pricing</span>
-          <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
-            Start free. Upgrade when the deals roll in.
+          <h2 className="font-display text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
+            Start with a free account
           </h2>
           <p className="mt-4 text-base text-stone">
-            Pro and Agency trials take a card; the free plan never does. You get everything
-            unlocked for 7 days, and you can cancel any time before day 7 without being
-            charged.
+            No card required for the Free plan. Pro and Agency offer separate 7-day trials that require a card.
           </p>
         </Reveal>
         <div className="mt-14 grid items-stretch gap-6 md:grid-cols-3">
           {PLANS.map((p, i) => (
             <Reveal key={p.name} delay={i * 0.08}>
               <div className={`relative flex h-full flex-col rounded-3xl border p-7 ${p.highlight ? 'border-signal-bright bg-forest text-white signal-glow' : 'border-sand bg-white'}`}>
-                {p.highlight && (
-                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-signal px-3 py-1 text-xs font-bold text-white">
-                    Best value
-                  </span>
-                )}
                 <h3 className={`font-display text-lg font-bold ${p.highlight ? 'text-lime' : ''}`}>{p.name}</h3>
                 <p className={`mt-1 text-sm ${p.highlight ? 'text-white/70' : 'text-stone'}`}>{p.blurb}</p>
                 <div className="mt-5 flex items-baseline gap-1">
@@ -321,9 +205,8 @@ export default function Home() {
       <section id="faq" className="border-t border-sand bg-paper-2 py-20 sm:py-28">
         <div className="mx-auto max-w-3xl px-5">
           <Reveal>
-            <span className="readout text-signal">Questions</span>
-            <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
-              The stuff people ask before their first search.
+            <h2 className="font-display text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
+              Before your first search
             </h2>
           </Reveal>
           <div className="mt-12 divide-y divide-sand rounded-3xl border border-sand bg-white">
@@ -347,27 +230,23 @@ export default function Home() {
         <div className="grain absolute inset-0 opacity-40" />
         <div className="relative mx-auto max-w-3xl px-5 text-center">
           <h2 className="font-display text-4xl font-extrabold leading-[1.02] sm:text-5xl">
-            Your next 50 clients are<br className="hidden sm:block" /> already on the map.
+            Find your first local lead
           </h2>
           {/* The accessible orange (#C22F0A) is only 5.67:1 against solid white,
               so this band has almost no headroom for dimming: /85 measured
               4.46:1. Body copy here sits at /90 (4.83:1) and takes its secondary
               rank from type size rather than from opacity. */}
           <p className="mx-auto mt-5 max-w-lg text-lg text-white/90">
-            Run your first search free. No card, no demo data. Just type a ZIP or a city and
-            watch your territory light up.
+            Create a free account, search your area, and save the businesses you want to contact.
           </p>
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link href="/signup" className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 font-semibold text-signal transition-transform hover:scale-[1.03] active:scale-95">
-              <Search className="h-4 w-4" /> Start finding leads
+              <Search className="h-4 w-4" aria-hidden="true" /> Create a free account
             </Link>
             <Link href="/pricing" className="inline-flex items-center gap-2 rounded-full border border-white/40 px-7 py-3.5 font-semibold text-white transition-colors hover:bg-white/10">
               See pricing
             </Link>
           </div>
-          <p className="mt-6 text-sm text-white/90">
-            Ready for more territory coverage? Pro and Agency include a 7-day free trial. Cancel before day 7 and pay nothing.
-          </p>
         </div>
       </section>
       </main>

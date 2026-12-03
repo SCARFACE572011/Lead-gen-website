@@ -3,6 +3,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 import { authLimiter, checkRateLimit } from '@/lib/ratelimit'
 import { hasPlatformAdminAccess } from '@/lib/admin-auth'
+import { safeSearchAuthRedirect } from '@/lib/authRedirect'
 
 // Every private page surface. The (dashboard) layout is a client component with
 // no server guard, so this list is the only page-level auth gate: it must stay
@@ -114,8 +115,16 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Authenticated user trying to access auth routes → send to dashboard
   if (isAuthRoute && user) {
+    // A signed-in visitor can continue a homepage search immediately.
+    const searchDestination = pathname === '/signup' && !request.nextUrl.searchParams.has('plan')
+      ? safeSearchAuthRedirect(request.nextUrl.searchParams.get('redirectTo'))
+      : null
+    if (searchDestination) {
+      const redirect = NextResponse.redirect(new URL(searchDestination, request.nextUrl.origin))
+      for (const cookie of supabaseResponse.cookies.getAll()) redirect.cookies.set(cookie)
+      return redirect
+    }
     const url = request.nextUrl.clone()
     url.pathname = '/dashboard'
     return NextResponse.redirect(url)

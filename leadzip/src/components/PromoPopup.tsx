@@ -14,9 +14,10 @@ const CLAIM_KEY = 'leadzipp_promo15'
 // still deciding. Most sessions that bounce are gone well before 30 seconds.
 const DELAY_MS = 8_000
 
-// The popup only belongs on marketing pages. Anything under the app or the auth
-// flow is off-limits (a logged-in owner shouldn't be pitched a signup discount).
-const APP_ROUTE_PREFIXES = [
+// Keep search entry, the sample, account setup, and the signed-in app focused.
+const PROMO_EXCLUDED_ROUTES = [
+  '/',
+  '/sample-territory',
   '/dashboard',
   '/search',
   '/market-gaps',
@@ -35,9 +36,9 @@ const APP_ROUTE_PREFIXES = [
   '/settings',
 ]
 
-function isAppRoute(path: string | null): boolean {
+function skipPromo(path: string | null): boolean {
   if (!path) return false
-  return APP_ROUTE_PREFIXES.some((p) => path === p || path.startsWith(p + '/'))
+  return PROMO_EXCLUDED_ROUTES.some((p) => path === p || path.startsWith(p + '/'))
 }
 
 function looksLoggedIn(): boolean {
@@ -140,7 +141,7 @@ export function PromoPopup() {
 
   // Only surface on a marketing route. If the timer fired while the visitor was
   // deeper in the app, it waits and appears when they return to a public page.
-  const shouldShow = ready && !dismissed && !isAppRoute(pathname) && !looksLoggedIn()
+  const shouldShow = ready && !dismissed && !skipPromo(pathname) && !looksLoggedIn()
 
   // Visibility is DERIVED from shouldShow, never mirrored into a second piece
   // of state. An earlier version kept an `open` state and set it from an effect

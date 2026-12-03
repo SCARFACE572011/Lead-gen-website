@@ -6,7 +6,7 @@ import { Eye, EyeOff, ArrowRight, Loader2, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { safeAuthRedirect } from "@/lib/authRedirect";
+import { safeAuthRedirect, safeSearchAuthRedirect } from "@/lib/authRedirect";
 import { friendlyAuthError } from "../authErrors";
 import { AuthFlowLink } from "../AuthFlowLink";
 import { track, readGclid } from "@/lib/analytics";
@@ -98,23 +98,29 @@ export default function SignupPage() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
-  // Plan carried in from a "Start 7-day free trial" CTA. Read from
-  // window.location rather than useSearchParams so this page keeps its static
-  // prerender and needs no Suspense boundary.
-  const [trialPlan, setTrialPlan] = useState<"pro" | "agency" | null>(null);
-  const [trialBilling, setTrialBilling] = useState<"monthly" | "annual">("monthly");
+  const [intent, setIntent] = useState<{
+    plan: "pro" | "agency" | null;
+    billing: "monthly" | "annual";
+    search: { area: string; category?: string } | null;
+  } | null>(null);
+  const trialPlan = intent?.plan ?? null;
+  const trialBilling = intent?.billing ?? "monthly";
   const supabase = createClient();
 
   useEffect(() => {
-    // Reading window is only possible after mount, since this client component
-    // still prerenders on the server. useSearchParams would avoid the effect but
-    // forces a Suspense boundary and drops the page's static prerender, which is
-    // a worse trade for a value that only preselects a plan.
+    // Read the signup and search details after hydration to keep this page static.
     const params = new URLSearchParams(window.location.search);
     const plan = params.get("plan");
+    const intendedSearch = safeSearchAuthRedirect(params.get("redirectTo"));
+    const searchParams = intendedSearch ? new URL(intendedSearch, window.location.origin).searchParams : undefined;
+    const area = (searchParams?.get("zip") || searchParams?.get("location") || "").trim().slice(0, 160);
+    const category = searchParams?.get("category")?.trim().slice(0, 80) || undefined;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (plan === "pro" || plan === "agency") setTrialPlan(plan);
-    if (params.get("billing") === "annual") setTrialBilling("annual");
+    setIntent({
+      plan: plan === "pro" || plan === "agency" ? plan : null,
+      billing: params.get("billing") === "annual" ? "annual" : "monthly",
+      search: area ? { area, category } : null,
+    });
   }, []);
 
   function validate(): boolean {
@@ -261,7 +267,9 @@ export default function SignupPage() {
           <h2 className="font-display font-bold text-ink mb-1">Confirmation link sent</h2>
           <p className="text-sm text-ink-soft">
             We sent a confirmation link to <strong className="text-ink">{email}</strong>.{" "}
-            Click it to activate your account.
+            {intent?.search && !trialPlan
+              ? "Click it to activate your account and continue to your search."
+              : "Click it to activate your account."}
           </p>
         </div>
         <p className="mt-5 text-center text-sm text-ink-soft">
@@ -276,13 +284,21 @@ export default function SignupPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <span className="readout text-signal">Create account</span>
-        <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-ink">Create your account</h1>
+      <div className="mb-6">
+        <h1 className="font-display text-3xl font-extrabold tracking-tight text-ink">Create your account</h1>
         <p className="mt-1.5 text-sm text-ink-soft">
-          Start finding local business leads in minutes.
+          {intent && !trialPlan ? "Free account. No credit card required." : "Start finding local business leads."}
         </p>
       </div>
+
+      {intent?.search && !trialPlan && (
+        <div className="mb-6 rounded-xl border border-sand bg-paper-2 px-4 py-3">
+          <p className="text-sm font-semibold text-ink">Your first search</p>
+          <p className="mt-1 break-words text-sm text-ink-soft">
+            {[intent.search.area, intent.search.category].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+      )}
 
       {/* Say plainly that a card comes next, before the visitor fills the form.
           They clicked a trial CTA, so the handoff to Stripe should not surprise
@@ -433,8 +449,8 @@ export default function SignupPage() {
         >
           {loading ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Creating account...
+              <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+              Creating account…
             </>
           ) : (
             <>

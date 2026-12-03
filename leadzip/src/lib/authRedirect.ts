@@ -13,3 +13,8 @@ export function safeAuthRedirect(target: string | null): string | null {
     return null
   }
 }
+
+export function safeSearchAuthRedirect(target: string | null): string | null {
+  const destination = safeAuthRedirect(target)
+  return destination && new URL(destination, redirectBase).pathname === '/search' ? destination : null
+}

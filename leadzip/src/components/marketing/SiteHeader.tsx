@@ -27,13 +27,19 @@ export function SiteHeader() {
   // While the mobile menu is open: Escape closes it and body scroll is locked.
   useEffect(() => {
     if (!mobileOpen) return
+    const desktop = window.matchMedia('(min-width: 64rem)')
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileOpen(false)
     }
+    const onResize = (e: MediaQueryListEvent) => {
+      if (e.matches) setMobileOpen(false)
+    }
+    desktop.addEventListener('change', onResize)
     document.addEventListener('keydown', onKeyDown)
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
+      desktop.removeEventListener('change', onResize)
       document.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = previousOverflow
     }
@@ -51,7 +57,7 @@ export function SiteHeader() {
           </span>
           <span className="font-display text-xl font-extrabold tracking-tight">LeadZipp</span>
         </Link>
-        <div className="hidden items-center gap-8 md:flex">
+        <div className="hidden items-center gap-8 lg:flex">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
@@ -65,7 +71,7 @@ export function SiteHeader() {
         <div className="flex items-center gap-3">
           <Link
             href="/login"
-            className="hidden min-h-11 items-center text-sm font-semibold text-ink transition-colors hover:text-signal sm:inline-flex"
+            className="hidden min-h-11 items-center text-sm font-semibold text-ink transition-colors hover:text-signal lg:inline-flex"
           >
             Log in
           </Link>
@@ -77,7 +83,7 @@ export function SiteHeader() {
           </Link>
           <button
             onClick={() => setMobileOpen((v) => !v)}
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-paper-2 md:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-paper-2 lg:hidden"
             aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileOpen}
             aria-controls="site-mobile-menu"
@@ -91,13 +97,13 @@ export function SiteHeader() {
       {mobileOpen && (
         <>
           <div
-            className="fixed inset-x-0 bottom-0 top-16 z-40 bg-ink/20 backdrop-blur-sm md:hidden"
+            className="fixed inset-x-0 bottom-0 top-16 z-40 bg-ink/20 backdrop-blur-sm lg:hidden"
             onClick={close}
             aria-hidden="true"
           />
           <div
             id="site-mobile-menu"
-            className="absolute inset-x-0 top-16 z-50 border-b border-sand bg-paper px-5 py-4 shadow-lg md:hidden"
+            className="absolute inset-x-0 top-16 z-50 border-b border-sand bg-paper px-5 py-4 shadow-lg lg:hidden"
           >
             <nav aria-label="Main menu" className="flex flex-col gap-1">
               {NAV_LINKS.map((link) => (

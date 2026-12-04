@@ -21,8 +21,9 @@ const NAV_LINKS = [
 const MOBILE_LINK_CLASS =
   'flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ink-soft transition-colors hover:bg-paper-2 hover:text-signal'
 
-export function SiteHeader() {
+export function SiteHeader({ redirectTo }: { redirectTo?: string }) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const authQuery = redirectTo ? `?${new URLSearchParams({ redirectTo })}` : ''
 
   // While the mobile menu is open: Escape closes it and body scroll is locked.
   useEffect(() => {
@@ -70,13 +71,13 @@ export function SiteHeader() {
         </div>
         <div className="flex items-center gap-3">
           <Link
-            href="/login"
+            href={`/login${authQuery}`}
             className="hidden min-h-11 items-center text-sm font-semibold text-ink transition-colors hover:text-signal lg:inline-flex"
           >
             Log in
           </Link>
           <Link
-            href="/signup"
+            href={`/signup${authQuery}`}
             className="inline-flex min-h-11 items-center rounded-full bg-signal px-5 text-sm font-semibold text-white transition-colors hover:bg-signal-600 active:scale-95"
           >
             Start free
@@ -113,14 +114,14 @@ export function SiteHeader() {
               ))}
               <hr className="my-2 border-sand" />
               <Link
-                href="/login"
+                href={`/login${authQuery}`}
                 onClick={close}
                 className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ink-soft transition-colors hover:bg-paper-2"
               >
                 Log in
               </Link>
               <Link
-                href="/signup"
+                href={`/signup${authQuery}`}
                 onClick={close}
                 className="mt-1 inline-flex min-h-11 items-center justify-center rounded-full bg-signal px-3 text-sm font-semibold text-white transition-colors hover:bg-signal-600 active:scale-95"
               >

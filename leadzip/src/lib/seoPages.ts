@@ -1427,7 +1427,7 @@ export interface SearchRecipeRow {
 }
 
 export interface PageSection {
-  eyebrow: string
+  eyebrow?: string
   heading: string
   body?: string
   cards?: Card[]
@@ -1452,6 +1452,13 @@ export interface LocationPage {
   eyebrow: string
   h1: string
   lede: string
+  freeSearch?: {
+    location: string
+    country: string
+    category: string
+    radiusKm: number
+    label: string
+  }
   recipe: SearchRecipeRow[]
   context: string[]
   areas: string[]
@@ -1466,6 +1473,59 @@ export interface LocationPage {
   siblingsPrimary: { heading: string; links: LinkRef[] }
   siblingsSecondary: { heading: string; links: LinkRef[] }
 }
+
+const ATLANTA_PLUMBERS_SEARCH = {
+  location: 'Atlanta, GA',
+  country: 'US',
+  category: 'Plumbers',
+  radiusKm: 10,
+  label: 'Find Atlanta plumbers free',
+}
+
+const ATLANTA_PLUMBERS_PAGE = {
+  freeSearch: ATLANTA_PLUMBERS_SEARCH,
+  metaTitle: 'Find Plumbing Businesses in Atlanta, GA',
+  metaDescription: 'Search Atlanta plumbing businesses, review available phone numbers and website links, and save prospects. Start free with no credit card.',
+  ogSubtitle: 'Search public business listings and check listed websites',
+  h1: 'Find plumbing businesses in Atlanta, GA',
+  lede: 'Find Atlanta plumbers, see available phone numbers and website links, and save the businesses you want to research.',
+  recipe: [
+    { label: 'Area', value: ATLANTA_PLUMBERS_SEARCH.location },
+    { label: 'Business type', value: ATLANTA_PLUMBERS_SEARCH.category },
+    { label: 'Radius', value: `${ATLANTA_PLUMBERS_SEARCH.radiusKm} km` },
+  ],
+  context: [
+    'The search starts in Atlanta with Plumbers selected. Results come from Overture Maps Places. Coverage and contact details vary by location and listing.',
+  ],
+  areas: [],
+  gaps: {
+    heading: 'What to look for in a plumbing website',
+    cards: [
+      { title: 'Service area', body: 'Look for the neighborhoods or cities the plumber serves. A clear service-area page helps customers decide whether to call.' },
+      { title: 'Contact on mobile', body: 'Open the site on a phone. Check how easy it is to call the business or request service from the page.' },
+      { title: 'The page title', body: 'Check whether the homepage tells customers which business they found. LeadZipp can flag a missing title on a checked page.' },
+    ],
+  },
+  benefits: {
+    heading: 'From Atlanta search to shortlist',
+    cards: [
+      { title: 'Open a business listing', body: 'See its name, category, and available address, phone number, and website link.' },
+      { title: 'Check a listed website', body: 'Run a website check to look for a missing page title, missing mobile viewport tag, or a page served over HTTP. Findings show the page and date checked.' },
+      { title: 'Save businesses for follow-up', body: 'Keep the listings you want to research together in your account.' },
+    ],
+  },
+  variant: {
+    heading: 'When a website link is unlisted',
+    body: 'The directory record has no standalone website link. Check the business name and address before assuming the business needs a site.',
+  },
+  faqs: [
+    { question: 'How do I find plumbing businesses in Atlanta?', answer: 'Choose Find Atlanta plumbers free. After signup, Find Leads opens with Atlanta, GA and Plumbers selected and runs the search.' },
+    { question: 'Where do the listings come from?', answer: 'Listings come from Overture Maps Places. Local coverage and available details vary, so confirm contact details before using them.' },
+    { question: 'Can I run the search without a credit card?', answer: 'Yes. Create a free LeadZipp account to run the search and save businesses. No credit card is required.' },
+  ],
+  ctaHeading: 'Start your Atlanta plumber search',
+  ctaBody: 'Create a free account and open the search with Atlanta and Plumbers already selected.',
+} satisfies Partial<LocationPage>
 
 /* ------------------------------------------------------------------ */
 /* Slug helpers                                                        */
@@ -1945,7 +2005,7 @@ function allPagesMap(): Map<string, LocationPage> {
   for (const category of CATEGORIES) {
     for (const city of US_CITIES) {
       const page = buildUsPage(category, city)
-      map.set(page.slug, page)
+      map.set(page.slug, page.slug === 'plumbers-in-atlanta' ? { ...page, ...ATLANTA_PLUMBERS_PAGE } : page)
     }
   }
   for (const city of INTL_CITIES) {

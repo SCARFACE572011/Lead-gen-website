@@ -8,6 +8,7 @@ import FaqSchema from '@/components/seo/FaqSchema'
 import { SITE_URL } from '@/components/seo/site'
 import { getAllLocationSlugs, getLocationPage } from '@/lib/seoPages'
 import { getAllPosts } from '@/lib/blog'
+import { OVERTURE_ATTRIBUTION_URL } from '@/lib/providers/overturePilotCoverage'
 
 /**
  * Programmatic location landing pages.
@@ -68,6 +69,15 @@ export default async function LeadsLocationPage({
   const page = getLocationPage(slug)
   if (!page) notFound()
 
+  const { freeSearch } = page
+  const redirectTo = freeSearch ? `/search?${new URLSearchParams({
+    location: freeSearch.location,
+    country: freeSearch.country,
+    category: freeSearch.category,
+    radiusKm: String(freeSearch.radiusKm),
+  })}` : undefined
+  const signupHref = redirectTo ? `/signup?${new URLSearchParams({ redirectTo })}` : '/signup?plan=pro'
+
   const posts = getAllPosts()
   const related = page.relatedPosts
     .map((s) => posts.find((p) => p.slug === s))
@@ -77,7 +87,10 @@ export default async function LeadsLocationPage({
 
   return (
     <div className="grain relative min-h-screen bg-paper text-ink">
-      <SiteHeader />
+      {freeSearch && (
+        <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+      )}
+      <SiteHeader redirectTo={redirectTo} />
 
       <BreadcrumbSchema
         items={[
@@ -108,21 +121,27 @@ export default async function LeadsLocationPage({
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
-                href="/signup?plan=pro"
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white transition-all hover:bg-signal-600 active:scale-95"
+                href={signupHref}
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white transition-colors hover:bg-signal-600"
               >
-                <Search className="h-4 w-4" /> Start your 7-day free trial
+                <Search aria-hidden="true" className="h-4 w-4" /> {freeSearch?.label ?? 'Start your 7-day free trial'}
               </Link>
-              <Link
-                href="/pricing"
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-white/30 px-6 py-3 font-semibold text-white transition-colors hover:bg-white/10"
-              >
-                See pricing
-              </Link>
+              {!freeSearch && (
+                <Link
+                  href="/pricing"
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-white/30 px-6 py-3 font-semibold text-white transition-colors hover:bg-white/10"
+                >
+                  See pricing
+                </Link>
+              )}
             </div>
-            <p className="readout mt-4 text-white/60">
-              Free plan: 25 searches / month · Trial needs a card · Cancel before day 7, no charge
-            </p>
+            {freeSearch ? (
+              <p className="mt-3 text-sm text-white/80">Free account. No credit card required.</p>
+            ) : (
+              <p className="readout mt-4 text-white/60">
+                Free plan: 25 searches / month · Trial needs a card · Cancel before day 7, no charge
+              </p>
+            )}
           </div>
 
           {/* Search recipe */}
@@ -135,7 +154,9 @@ export default async function LeadsLocationPage({
                   <MapPin className="h-4 w-4 text-white" />
                 )}
               </span>
-              <p className="readout text-lime">Run this search</p>
+              <p className={freeSearch ? 'text-base font-semibold text-white' : 'readout text-lime'}>
+                {freeSearch ? 'Your first search' : 'Run this search'}
+              </p>
             </div>
             <dl className="mt-5 divide-y divide-white/10">
               {page.recipe.map((row) => (
@@ -146,10 +167,10 @@ export default async function LeadsLocationPage({
               ))}
             </dl>
             <Link
-              href="/signup?plan=pro"
-              className="mt-5 flex items-center justify-center gap-2 rounded-full bg-lime px-5 py-2.5 text-sm font-bold text-forest-900 transition-transform hover:scale-[1.02] active:scale-95"
+              href={signupHref}
+              className="mt-5 flex min-h-11 items-center justify-center gap-2 rounded-full bg-lime px-5 py-2.5 text-sm font-bold text-forest-900 transition-colors hover:bg-lime/90"
             >
-              Open this search <ArrowRight className="h-4 w-4" />
+              {freeSearch ? 'Run this search free' : 'Open this search'} <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
           </div>
         </div>
@@ -171,19 +192,26 @@ export default async function LeadsLocationPage({
             </p>
           ))}
 
-          <div className="mt-10 rounded-2xl border border-sand bg-paper-2 p-6">
-            <p className="readout text-signal">{page.areasLabel}</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {page.areas.map((a) => (
-                <span
-                  key={a}
-                  className="rounded-full border border-sand bg-white px-3.5 py-1.5 font-mono text-[13px] text-ink-soft"
-                >
-                  {a}
-                </span>
-              ))}
+          {page.areas.length > 0 && (
+            <div className="mt-10 rounded-2xl border border-sand bg-paper-2 p-6">
+              <p className="readout text-signal">{page.areasLabel}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {page.areas.map((a) => (
+                  <span
+                    key={a}
+                    className="rounded-full border border-sand bg-white px-3.5 py-1.5 font-mono text-[13px] text-ink-soft"
+                  >
+                    {a}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
+          {freeSearch && (
+            <a href={OVERTURE_ATTRIBUTION_URL} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
+              Overture Maps data attribution
+            </a>
+          )}
         </div>
       </section>
 
@@ -191,7 +219,7 @@ export default async function LeadsLocationPage({
       <section className="map-grid border-b border-sand bg-paper-2 py-18 sm:py-24">
         <div className="mx-auto max-w-6xl px-5">
           <div className="max-w-2xl">
-            <span className="readout text-signal">{page.gaps.eyebrow}</span>
+            {page.gaps.eyebrow && <span className="readout text-signal">{page.gaps.eyebrow}</span>}
             <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
               {page.gaps.heading}
             </h2>
@@ -201,16 +229,18 @@ export default async function LeadsLocationPage({
           </div>
 
           {page.gaps.cards && (
-            <div className="mt-12 grid gap-5 sm:grid-cols-2">
+            <div className={`mt-12 grid gap-5 sm:grid-cols-2 ${freeSearch ? 'lg:grid-cols-3' : ''}`}>
               {page.gaps.cards.map((card, i) => (
                 <div
                   key={card.title}
                   className="h-full rounded-2xl border border-sand bg-white p-6 transition-colors hover:border-signal/40"
                 >
-                  <span className="font-mono text-sm font-bold text-signal">
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
-                  <h3 className="mt-3 font-display text-lg font-bold leading-snug">{card.title}</h3>
+                  {!freeSearch && (
+                    <span className="font-mono text-sm font-bold text-signal">
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                  )}
+                  <h3 className={`font-display text-lg font-bold leading-snug ${freeSearch ? '' : 'mt-3'}`}>{card.title}</h3>
                   <p className="mt-2 text-[14.5px] leading-relaxed text-ink-soft">{card.body}</p>
                 </div>
               ))}
@@ -238,7 +268,7 @@ export default async function LeadsLocationPage({
       {/* ================= WHAT YOU GET ================= */}
       <section className="mx-auto max-w-6xl px-5 py-18 sm:py-24">
         <div className="max-w-2xl">
-          <span className="readout text-signal">{page.benefits.eyebrow}</span>
+          {page.benefits.eyebrow && <span className="readout text-signal">{page.benefits.eyebrow}</span>}
           <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
             {page.benefits.heading}
           </h2>
@@ -258,9 +288,9 @@ export default async function LeadsLocationPage({
 
       {/* ================= ROTATING VARIANT SECTION ================= */}
       <section className="topo relative overflow-hidden py-18 text-white sm:py-24">
-        <div className="mx-auto grid max-w-6xl gap-10 px-5 lg:grid-cols-[0.9fr_1.1fr]">
+        <div className={`mx-auto grid max-w-6xl gap-10 px-5 ${page.variant.bullets?.length ? 'lg:grid-cols-[0.9fr_1.1fr]' : ''}`}>
           <div>
-            <span className="readout text-lime">{page.variant.eyebrow}</span>
+            {page.variant.eyebrow && <span className="readout text-lime">{page.variant.eyebrow}</span>}
             <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
               {page.variant.heading}
             </h2>
@@ -268,28 +298,30 @@ export default async function LeadsLocationPage({
               <p className="mt-5 max-w-md text-[17px] leading-relaxed text-white/70">{page.variant.body}</p>
             )}
           </div>
-          <ul className="space-y-3">
-            {page.variant.bullets?.map((b) => (
-              <li
-                key={b}
-                className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.05] p-4"
-              >
-                <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-lime">
-                  <Check className="h-3 w-3 text-forest-900" />
-                </span>
-                <span className="text-[15px] leading-relaxed text-white/85">{b}</span>
-              </li>
-            ))}
-          </ul>
+          {page.variant.bullets && (
+            <ul className="space-y-3">
+              {page.variant.bullets.map((b) => (
+                <li
+                  key={b}
+                  className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.05] p-4"
+                >
+                  <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-lime">
+                    <Check className="h-3 w-3 text-forest-900" />
+                  </span>
+                  <span className="text-[15px] leading-relaxed text-white/85">{b}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
 
       {/* ================= FAQ ================= */}
       <section className="border-b border-sand bg-paper py-18 sm:py-24">
         <div className="mx-auto max-w-3xl px-5">
-          <span className="readout text-signal">Questions</span>
+          {!freeSearch && <span className="readout text-signal">Questions</span>}
           <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
-            {page.kind === 'intl'
+            {freeSearch ? 'Questions about this search' : page.kind === 'intl'
               ? `Searching ${page.linkLabel.split(',')[0]}, answered`
               : `${page.breadcrumbName}: the common questions`}
           </h2>
@@ -390,10 +422,10 @@ export default async function LeadsLocationPage({
           <p className="mx-auto mt-5 max-w-xl text-[17px] leading-relaxed text-white/90">{page.ctaBody}</p>
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
-              href="/signup?plan=pro"
+              href={signupHref}
               className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 font-semibold text-signal transition-transform hover:scale-[1.03] active:scale-95"
             >
-              <Search className="h-4 w-4" /> Start free
+              <Search aria-hidden="true" className="h-4 w-4" /> {freeSearch?.label ?? 'Start free'}
             </Link>
             <Link
               href="/pricing"

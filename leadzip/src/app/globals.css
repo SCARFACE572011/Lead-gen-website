@@ -433,6 +433,48 @@
   line-height: 1.5;
 }
 .article-body figcaption a { display: inline; }
+.article-body .listing-comparison table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--color-sand);
+  border-radius: 1rem;
+  background: var(--color-paper-2);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.listing-comparison caption {
+  padding-bottom: 0.6rem;
+  color: var(--color-ink);
+  font-weight: 700;
+  text-align: left;
+}
+.listing-comparison th, .listing-comparison td {
+  padding: 0.75rem clamp(0.5rem, 2vw, 1.125rem);
+  border-bottom: 1px solid var(--color-sand);
+  text-align: left;
+}
+.listing-comparison thead th { color: var(--color-ink-soft); }
+.listing-comparison tbody th { color: var(--color-ink); }
+.listing-comparison tbody tr:last-child > * { border-bottom: 0; }
+.listing-comparison td {
+  font-family: var(--font-mono-stack);
+  font-variant-numeric: tabular-nums;
+}
+.listing-comparison td:nth-child(2), .listing-comparison th:nth-child(2) { text-align: right; }
+.listing-comparison td:last-child { width: 38%; }
+.listing-comparison .listing-share {
+  display: grid;
+  grid-template-columns: minmax(1.25rem, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+.listing-comparison .listing-share-bar {
+  display: block;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--color-forest) var(--share), var(--color-sand) var(--share));
+}
 .article-body ul, .article-body ol { padding-left: 1.4rem; }
 .article-body ul { list-style: disc; }
 .article-body ol { list-style: decimal; }

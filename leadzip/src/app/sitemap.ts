@@ -40,17 +40,17 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.7,
   }))
 
-  const posts: MetadataRoute.Sitemap = allPosts.map((p) => ({
-    url: `${baseUrl}/blog/${p.slug}`,
-    lastModified: p.date ? new Date(p.date + 'T12:00:00Z') : CONTENT_UPDATED,
-    changeFrequency: 'monthly',
-    priority: 0.7,
-  }))
+  const posts: MetadataRoute.Sitemap = allPosts.map((p) => {
+    const date = p.updated ?? p.date
+    return {
+      url: `${baseUrl}/blog/${p.slug}`,
+      lastModified: date ? new Date(`${date}T12:00:00Z`) : CONTENT_UPDATED,
+      changeFrequency: 'monthly',
+      priority: 0.7,
+    }
+  })
 
-  // The blog index changes whenever the newest post does.
-  const newestPostDate = allPosts[0]?.date
-    ? new Date(allPosts[0].date + 'T12:00:00Z')
-    : CONTENT_UPDATED
+  const blogUpdated = posts[0]?.lastModified ?? CONTENT_UPDATED
 
   return [
     { url: baseUrl, lastModified: CONTENT_UPDATED, changeFrequency: 'weekly', priority: 1.0 },
@@ -62,7 +62,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${baseUrl}/first-territory`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${baseUrl}/sample-territory`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${baseUrl}/resources/web-design-outreach-kit`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${baseUrl}/blog`, lastModified: newestPostDate, changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${baseUrl}/blog`, lastModified: blogUpdated, changeFrequency: 'weekly', priority: 0.8 },
     ...posts,
     { url: `${baseUrl}${LEADS_INDEX_PATH}`, lastModified: CONTENT_UPDATED, changeFrequency: 'weekly', priority: 0.8 },
     ...locationPages,

@@ -10,12 +10,15 @@ export interface PostMeta {
   title: string
   description: string
   date: string
+  updated?: string
   author: string
   category: string
   keywords: string[]
   readingTime: string
   cover: string
+  coverAlt?: string
   excerpt: string
+  exampleSearch?: string
 }
 
 export interface Post extends PostMeta {
@@ -42,12 +45,15 @@ function parsePost(slug: string): Post | null {
     title: (d.title as string) ?? slug,
     description: (d.description as string) ?? '',
     date: (d.date as string) ?? '',
+    updated: typeof d.updated === 'string' ? d.updated : undefined,
     author: (d.author as string) ?? 'LeadZipp Team',
     category: (d.category as string) ?? 'Guides',
     keywords: (d.keywords as string[]) ?? [],
     readingTime: (d.readingTime as string) ?? '',
     cover: (d.cover as string) ?? '',
+    coverAlt: typeof d.coverAlt === 'string' ? d.coverAlt : undefined,
     excerpt: (d.excerpt as string) ?? (d.description as string) ?? '',
+    exampleSearch: typeof d.exampleSearch === 'string' ? d.exampleSearch : undefined,
     html,
   }
 }
@@ -60,7 +66,7 @@ export function getAllPosts(): Post[] {
   return getAllPostSlugs()
     .map(parsePost)
     .filter((p): p is Post => p !== null)
-    .sort((a, b) => (a.date < b.date ? 1 : -1))
+    .sort((a, b) => (b.updated ?? b.date).localeCompare(a.updated ?? a.date) || b.slug.localeCompare(a.slug))
 }
 
 export function formatDate(iso: string): string {

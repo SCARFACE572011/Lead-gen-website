@@ -59,13 +59,13 @@ export default function BlogIndex() {
           <p className="text-ink-soft">New posts are on the way. Check back soon.</p>
         ) : (
           <>
-            {/* Featured post */}
+            {/* Load a fresh document when moving between blog URLs so metadata belongs to the destination. */}
             {featured && (
               <Reveal>
-                <Link href={`/blog/${featured.slug}`} className="group grid overflow-hidden rounded-3xl border border-sand bg-white card-lift md:grid-cols-2">
+                <a href={`/blog/${featured.slug}`} className="group grid overflow-hidden rounded-3xl border border-sand bg-white card-lift md:grid-cols-2">
                   <div className="relative aspect-[16/10] md:aspect-auto">
                     {featured.cover && (
-                      <Image src={featured.cover} alt={featured.title} fill sizes="(max-width:768px) 100vw, 50vw" className="object-cover" priority />
+                      <Image src={featured.cover} alt={featured.coverAlt ?? featured.title} fill sizes="(max-width:768px) 100vw, 50vw" className="object-cover" priority />
                     )}
                   </div>
                   <div className="flex flex-col justify-center p-7 sm:p-10">
@@ -81,7 +81,7 @@ export default function BlogIndex() {
                       Read the guide <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                     </span>
                   </div>
-                </Link>
+                </a>
               </Reveal>
             )}
 
@@ -90,7 +90,7 @@ export default function BlogIndex() {
               <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {rest.map((p, i) => (
                   <Reveal key={p.slug} delay={(i % 3) * 0.07}>
-                    <Link href={`/blog/${p.slug}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-sand bg-white card-lift">
+                    <a href={`/blog/${p.slug}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-sand bg-white card-lift">
                       <div className="relative aspect-[16/10]">
                         {p.cover && <Image src={p.cover} alt={p.title} fill sizes="(max-width:768px) 100vw, 33vw" className="object-cover" />}
                         <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-bold text-signal-600 backdrop-blur">{p.category}</span>
@@ -103,7 +103,7 @@ export default function BlogIndex() {
                           <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{p.readingTime}</span>
                         </div>
                       </div>
-                    </Link>
+                    </a>
                   </Reveal>
                 ))}
               </div>
@@ -114,7 +114,7 @@ export default function BlogIndex() {
         {/* CTA */}
         <div className="mt-16 rounded-3xl bg-forest px-6 py-12 text-center text-white sm:px-10">
           <h2 className="font-display text-2xl font-extrabold sm:text-3xl">Stop reading. Start prospecting.</h2>
-          <p className="mx-auto mt-3 max-w-md text-white/75">Run your first search free — type a ZIP and get a scored list of real local businesses.</p>
+          <p className="mx-auto mt-3 max-w-md text-white/75">Search by ZIP code or city, see available business details, and save the listings you want to research.</p>
           <Link href="/signup" className="mt-6 inline-flex items-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white transition-all hover:bg-signal-600 active:scale-95">
             Find leads free <ArrowRight className="h-4 w-4" />
           </Link>

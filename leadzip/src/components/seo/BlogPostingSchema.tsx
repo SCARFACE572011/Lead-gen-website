@@ -14,7 +14,7 @@ export default function BlogPostingSchema({ post }: { post: PostMeta }) {
       ? `${SITE_URL}${post.cover}`
       : `${SITE_URL}/og?title=${encodeURIComponent(post.title)}`,
     datePublished: post.date,
-    dateModified: post.date,
+    dateModified: post.updated ?? post.date,
     author: { "@type": "Organization", name: post.author, url: SITE_URL },
     publisher: {
       "@type": "Organization",

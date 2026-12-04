@@ -14,7 +14,7 @@ excerpt: "Use one ZIP code to find local businesses, verify an issue on a real w
 exampleSearch: "/search?zip=90026&category=Plumbers&exactZip=true"
 ---
 
-Start with **one ZIP code and one type of business**. Review the listings, open the websites that fit your work, and save the businesses where you can point to something specific. A short list with a reason to contact each business is easier to work through than a spreadsheet full of names.
+Start with **one ZIP code and one type of business**. Review the listings, open the websites that fit your work, and save the businesses where you can point to something specific. A short list with a reason to contact each business is easier to work through than a spreadsheet full of names. If you sell SEO services, use the [local SEO client guide](/blog/how-to-find-local-seo-clients) to check a business’s public profile and website together.
 
 ## 1. Find local businesses in one ZIP code
 
@@ -46,4 +46,4 @@ You can adapt this opener after you’ve verified an issue on the site yourself.
 
 > Hi [Name], I tried to request an estimate from [page] on my phone and noticed [specific issue]. I design websites for local businesses. Would you like me to send a quick screenshot showing one way to fix it?
 
-Give the owner an easy choice about whether to continue. Build your next shortlist in the same trade or in a neighboring ZIP so you can reuse what you’ve learned about the customer’s needs. The [free outreach kit](/resources/web-design-outreach-kit) has a worksheet for organizing your research and follow-ups.
+Give the owner an easy choice about whether to continue. Build your next shortlist in the same trade or in a neighboring ZIP so you can reuse what you’ve learned about the customer’s needs. The [free outreach kit](/resources/web-design-outreach-kit) has a worksheet for organizing your research and follow-ups. Once an owner replies, use the [lead qualification questions](/blog/how-to-qualify-web-design-leads) to decide whether to send a proposal.

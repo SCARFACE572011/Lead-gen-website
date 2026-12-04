@@ -99,7 +99,7 @@ export default async function BlogPost({ params }: { params: Promise<{ slug: str
 
         {post.cover && (
           <div className="relative mt-8 aspect-[16/9] overflow-hidden rounded-2xl border border-sand">
-            <Image src={post.cover} alt={post.coverAlt ?? post.title} fill sizes="(max-width: 768px) calc(100vw - 40px), 728px" className="object-cover" priority />
+            <Image src={post.cover} alt={post.coverAlt ?? post.title} fill sizes="(max-width: 768px) calc(100vw - 40px), 728px" className="object-cover" fetchPriority="high" loading="eager" />
           </div>
         )}
 

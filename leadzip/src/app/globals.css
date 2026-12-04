@@ -475,6 +475,15 @@
   border-radius: 999px;
   background: linear-gradient(to right, var(--color-forest) var(--share), var(--color-sand) var(--share));
 }
+.article-body .article-checklist :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+}
+.article-checklist td:last-child {
+  width: 60%;
+  font-family: inherit;
+}
+.article-checklist td a { display: inline; }
 .article-body ul, .article-body ol { padding-left: 1.4rem; }
 .article-body ul { list-style: disc; }
 .article-body ol { list-style: decimal; }

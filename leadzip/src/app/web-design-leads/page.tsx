@@ -61,9 +61,9 @@ const FAQS = [
       'LeadZipp checks whether a listed page loads over HTTP or is missing its mobile viewport tag or page title. Each finding includes the checked page and date.',
   },
   {
-    question: 'How do I find businesses with an unlisted website?',
+    question: 'What does Website unlisted mean?',
     answer:
-      'Use the Website unlisted filter in Find Leads. It shows businesses whose directory listing has no standalone website link. Check the business before you pitch.',
+      'The directory listing has no standalone website link. Use the Website unlisted filter in Find Leads to see those listings, then check whether the business has a website before you pitch.',
   },
   {
     question: 'What details come with a listing?',
@@ -134,19 +134,20 @@ export default function WebDesignLeadsPage() {
                 businesses you’d pitch.
               </p>
               <Link
-                href={SAMPLE_SIGNUP}
-                className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-signal px-5 py-3 font-semibold text-white hover:bg-signal-600 sm:px-6"
+                href="/sample-territory"
+                className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-signal px-5 py-3 font-semibold text-white hover:bg-signal-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:px-6"
               >
-                Try the LA search free
+                See a real LA search
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </Link>
-              <p className="mt-3 text-sm text-white/80">Free account. No card needed.</p>
+              <p className="mt-3 text-sm text-white/80">The sample is open to everyone.</p>
               <Link
-                href={SEARCH_SIGNUP}
-                className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-white underline decoration-white/55 underline-offset-4 hover:decoration-white"
+                href={SAMPLE_SIGNUP}
+                className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-white underline decoration-white/55 underline-offset-4 hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
               >
-                Search my own area
+                Create a free account to run the LA search
               </Link>
+              <p className="text-sm text-white/80">No card needed.</p>
             </div>
 
             <figure className="overflow-hidden rounded-2xl border border-sand bg-paper text-ink shadow-card">
@@ -225,6 +226,9 @@ export default function WebDesignLeadsPage() {
               Find a business you’d pitch
             </h2>
             <div className="mt-2 flex flex-wrap gap-x-6">
+              <Link href={SEARCH_SIGNUP} className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
+                Search my own area
+              </Link>
               <Link href="/first-territory" className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
                 Get help choosing a territory
               </Link>
@@ -234,7 +238,7 @@ export default function WebDesignLeadsPage() {
             </div>
           </div>
           <Link href={SAMPLE_SIGNUP} className="inline-flex min-h-12 w-fit items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white hover:bg-signal-600">
-            Try the LA search free
+            Create a free account
             <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
         </section>

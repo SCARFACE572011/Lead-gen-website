@@ -204,6 +204,13 @@ export default function WebDesignOutreachKitPage() {
                 signal from the verified date, outreach status, and next step so an old assumption does not turn into
                 repeated bad contact.
               </p>
+              <p className="mt-3 leading-relaxed text-ink-soft">
+                See how to{' '}
+                <Link href="/blog/web-design-prospect-list" className="font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
+                  build a web design prospect list
+                </Link>{' '}
+                and choose the next action for each row.
+              </p>
               <a
                 href="/resources/web-design-prospect-tracker.csv"
                 download

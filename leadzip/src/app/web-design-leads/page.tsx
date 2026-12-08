@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowRight, ExternalLink, MapPin } from 'lucide-react'
+import { HeroSearchWidget } from '@/components/landing/HeroSearchWidget'
 import { SiteFooter, SiteHeader } from '@/components/marketing/MarketingChrome'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
@@ -10,7 +11,7 @@ import { OVERTURE_ATTRIBUTION_URL } from '@/lib/providers/overturePilotCoverage'
 
 const TITLE = 'Find Local Web Design Leads by ZIP Code'
 const DESCRIPTION =
-  'Find local web design leads by ZIP code and business type. Check listed websites for specific issues and save prospects worth pitching. Start free.'
+  'Find local web design leads by city, ZIP code, or postal code. Pick a business type, check listed websites, and save prospects worth pitching.'
 const URL = `${SITE_URL}/web-design-leads`
 const OG = '/og?title=Find+local+web+design+leads&subtitle=Search+a+ZIP+and+find+a+specific+website+issue+to+pitch'
 
@@ -45,14 +46,6 @@ const checkedDateLabel = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'medium',
   timeZone: 'UTC',
 }).format(new Date(SAMPLE.checkedDate))
-
-const sampleQuery = new URLSearchParams({
-  zip: SAMPLE.zip,
-  category: SAMPLE.category,
-  exactZip: 'true',
-})
-const SAMPLE_SIGNUP = `/signup?${new URLSearchParams({ redirectTo: `/search?${sampleQuery}` })}`
-const SEARCH_SIGNUP = '/signup?redirectTo=%2Fsearch'
 
 const FAQS = [
   {
@@ -95,8 +88,8 @@ const pageSchema = {
 
 const WORKFLOW = [
   {
-    title: 'Choose a ZIP and a niche',
-    body: 'Search one area and business type, such as plumbers in ZIP 90026.',
+    title: 'Choose an area and business type',
+    body: 'Enter a city, ZIP code, or postal code and pick the type of business you want to reach.',
   },
   {
     title: 'Check listed websites',
@@ -130,24 +123,19 @@ export default function WebDesignLeadsPage() {
                 Find local web design leads
               </h1>
               <p className="mt-5 max-w-lg text-lg leading-relaxed text-white/85 sm:text-xl">
-                Search by ZIP code and business type. Check listed websites for specific issues, then save the
+                Search by city, ZIP code, or postal code. Check listed websites for specific issues, then save the
                 businesses you’d pitch.
               </p>
+              <div id="search-my-area" tabIndex={-1} className="mt-6 max-w-lg scroll-mt-24">
+                <HeroSearchWidget webDesignLanding />
+              </div>
               <Link
                 href="/sample-territory"
-                className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-signal px-5 py-3 font-semibold text-white hover:bg-signal-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:px-6"
+                className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-white underline decoration-white/55 underline-offset-4 hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
               >
-                See a real LA search
+                See a real search example
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </Link>
-              <p className="mt-3 text-sm text-white/80">The sample is open to everyone.</p>
-              <Link
-                href={SAMPLE_SIGNUP}
-                className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-white underline decoration-white/55 underline-offset-4 hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-              >
-                Create a free account to run the LA search
-              </Link>
-              <p className="text-sm text-white/80">No card needed.</p>
             </div>
 
             <figure className="overflow-hidden rounded-2xl border border-sand bg-paper text-ink shadow-card">
@@ -186,7 +174,7 @@ export default function WebDesignLeadsPage() {
 
         <section aria-labelledby="workflow-heading" className="mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
           <h2 id="workflow-heading" className="font-display text-3xl font-extrabold leading-tight sm:text-4xl">
-            From a ZIP code to a shortlist
+            From a local search to a shortlist
           </h2>
           <ol className="mt-7 grid gap-6 sm:gap-8 md:grid-cols-3">
             {WORKFLOW.map(({ title, body }) => (
@@ -226,9 +214,6 @@ export default function WebDesignLeadsPage() {
               Find a business you’d pitch
             </h2>
             <div className="mt-2 flex flex-wrap gap-x-6">
-              <Link href={SEARCH_SIGNUP} className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
-                Search my own area
-              </Link>
               <Link href="/first-territory" className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
                 Get help choosing a territory
               </Link>
@@ -237,8 +222,8 @@ export default function WebDesignLeadsPage() {
               </Link>
             </div>
           </div>
-          <Link href={SAMPLE_SIGNUP} className="inline-flex min-h-12 w-fit items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white hover:bg-signal-600">
-            Create a free account
+          <Link href="#search-my-area" className="inline-flex min-h-12 w-fit items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white hover:bg-signal-600">
+            Search my area
             <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
         </section>

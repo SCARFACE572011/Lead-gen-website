@@ -24,6 +24,8 @@ Walk through the current site and ask the owner which customer task they want to
 - **URLs and search.** List current URLs. If paths will change, budget time to map old pages to relevant new ones and test redirects. [Google Search Central’s site move guide](https://developers.google.com/search/docs/crawling-indexing/site-move-with-url-changes) documents this process.
 - **Launch and support.** Count revisions, mobile and keyboard testing, handoff, and any support you promise after launch.
 
+Still deciding what the project needs? Learn [how to spot a website redesign opportunity](/blog/website-redesign-leads) and when a smaller fix will do.
+
 ## 2. Calculate the project fee
 
 Use past work to estimate hours where you can. Apply your internal billable rate, add any direct one-time costs you’ll pay, and allow for specific unknowns you can reasonably absorb, such as a difficult content import. Record recurring costs, like hosting or booking software, separately with the party who pays each bill.

@@ -27,6 +27,7 @@ import { useEffect } from 'react'
  * a new event gets defined, so a typo at a call site is a compile error.
  */
 export type AnalyticsEvent =
+  | 'territory_search_setup'
   | 'signup_completed'
   | 'trial_started'
   | 'search_run'
@@ -51,6 +52,11 @@ export type ResultBucket = '0' | '1-10' | '11-25' | '26-50' | '51-100' | '100+'
  * the wrong shape for an event is a compile error.
  */
 export interface AnalyticsEventProps {
+  /** A visitor submitted the web design landing page's search form. */
+  territory_search_setup: {
+    location_type: 'us_zip' | 'city_or_postal'
+    category_selected: boolean
+  }
   /** Fired once a signup succeeds, before any redirect to Stripe. */
   signup_completed: {
     /** True when the visitor arrived from a trial CTA and a plan was preselected. */

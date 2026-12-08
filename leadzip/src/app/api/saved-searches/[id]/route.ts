@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { readSavedSearchOptions, type SavedSearch } from '@/types/saved-search'
+import { readSavedSearchOptions, type SavedSearch, type SavedSearchAlertCadence } from '@/types/saved-search'
 import { savedSearchesLimiter, checkRateLimit } from '@/lib/ratelimit'
 import { requireActiveUser } from '@/lib/requireActiveUser'
 import { getPlanPolicy } from '@/lib/planPolicy'
@@ -32,6 +32,7 @@ function toSavedSearch(row: Record<string, unknown>): SavedSearch {
     radiusKm: (row.radius_km as number | null | undefined) ?? undefined,
     searchOptions: readSavedSearchOptions(row.search_options),
     alertEnabled: row.alert_enabled as boolean,
+    alertCadence: row.alert_cadence === 'weekly' || row.alert_cadence === 'daily' ? row.alert_cadence : undefined,
     lastPlaceIds: row.last_place_ids as string[],
     lastRunAt: (row.last_run_at as string | null) ?? undefined,
     createdAt: row.created_at as string,
@@ -86,7 +87,14 @@ export async function PATCH(
   const limited = await overLimit(user.id)
   if (limited) return limited
 
-  const body = await request.json() as { alertEnabled: boolean }
+  const body = await request.json().catch(() => null) as {
+    alertEnabled?: boolean
+    alertCadence?: SavedSearchAlertCadence
+  } | null
+  if (typeof body?.alertEnabled !== 'boolean' ||
+    (body.alertCadence !== undefined && body.alertCadence !== 'daily' && body.alertCadence !== 'weekly')) {
+    return NextResponse.json({ error: 'Choose a valid alert frequency.' }, { status: 400 })
+  }
 
   const policy = getPlanPolicy(access.plan, access.role)
   if (body.alertEnabled && access.role !== 'admin') {
@@ -118,7 +126,10 @@ export async function PATCH(
 
   const { data, error } = await supabase
     .from('saved_searches')
-    .update({ alert_enabled: body.alertEnabled })
+    .update({
+      alert_enabled: body.alertEnabled,
+      ...(body.alertEnabled && body.alertCadence && { alert_cadence: body.alertCadence }),
+    })
     .eq('id', id)
     .eq('user_id', user.id)
     .select()

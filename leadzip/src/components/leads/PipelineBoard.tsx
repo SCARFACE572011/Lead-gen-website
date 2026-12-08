@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Star, Wand2, GripVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -31,6 +31,7 @@ function BoardCard({
   onDragStart,
   onDragEnd,
   dragging,
+  followUp,
 }: {
   lead: Lead
   onGenerate: (lead: Lead) => void
@@ -38,6 +39,7 @@ function BoardCard({
   onDragStart: (e: React.DragEvent, id: string) => void
   onDragEnd: () => void
   dragging: boolean
+  followUp: ReactNode
 }) {
   return (
     <div
@@ -111,6 +113,7 @@ function BoardCard({
           ))}
         </select>
       </div>
+      {followUp && <div className="mt-1 pl-4">{followUp}</div>}
     </div>
   )
 }
@@ -119,10 +122,12 @@ export default function PipelineBoard({
   leads,
   onStageChange,
   onGenerate,
+  renderFollowUp,
 }: {
   leads: Lead[]
   onStageChange: (id: string, stage: PipelineStage) => void
   onGenerate: (lead: Lead) => void
+  renderFollowUp: (lead: Lead) => ReactNode
 }) {
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [overStage, setOverStage] = useState<PipelineStage | null>(null)
@@ -192,6 +197,7 @@ export default function PipelineBoard({
                     onDragStart={handleDragStart}
                     onDragEnd={() => { setDraggingId(null); setOverStage(null) }}
                     dragging={draggingId === lead.id}
+                    followUp={renderFollowUp(lead)}
                   />
                 ))
               )}

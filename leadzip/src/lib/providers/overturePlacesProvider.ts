@@ -8,6 +8,7 @@ import type { LocationParams } from '../geocode'
 import { calculateLeadScore } from '@/lib/scoring'
 import { sanitizeLead, type LeadSnapshot } from '@/lib/auditReport'
 import { compareDirectoryOutreachPriority } from '@/lib/outreachOpportunity'
+import { normalizeSearchWords as words, tradeCategoryForTerm } from '@/lib/tradeSearch'
 import {
   getOverturePilotLocation,
   OVERTURE_EXACT_ZIP_COVERAGE,
@@ -174,11 +175,6 @@ function circleWithinBounds(bounds: Bounds, lat: number, lon: number, radius: nu
 
 function pointWithinBounds([west, south, east, north]: Bounds, lat: number, lon: number) {
   return lat >= south && lat <= north && lon >= west && lon <= east
-}
-
-function words(value: string) {
-  return value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-    .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
 function listingKey(name: string, address: string, zipCode: string, fallback: string) {
@@ -478,6 +474,8 @@ function searchCatalogRecords(
   const category = params.category?.trim() ?? ''
   const tags = categoryTags(category)
   const keyword = words(params.keyword ?? '')
+  const keywordTrade = tradeCategoryForTerm(keyword)
+  const keywordTags = keywordTrade ? categoryTags(keywordTrade) : undefined
   const candidates = category === 'Custom Keyword' && !keyword ? [] : records
   const discovery = !category && !keyword
   const found: Lead[] = []
@@ -489,7 +487,8 @@ function searchCatalogRecords(
     const distance = distanceMiles(lat, lon, place.lat, place.lon)
     if ((!exactZip || restrictExactZipRadius) && distance > radius) continue
     if (discovery && isPublicCivicListing(place)) continue
-    if (keyword && !words([place.name, place.address, ...place.categories, tags ? category : ''].join(' ')).includes(keyword)) continue
+    const tradeMatch = keywordTags && place.categories.some((tag) => keywordTags.includes(tag))
+    if (keyword && !tradeMatch && !words([place.name, place.address, ...place.categories, tags ? category : ''].join(' ')).includes(keyword)) continue
     const leadSnapshot = snapshot(place, release)
     if (!leadSnapshot || !matchesRefinements(leadSnapshot, params)) continue
     const lead: Lead = {
@@ -497,7 +496,7 @@ function searchCatalogRecords(
       id: `overture_${place.id}`,
       listingSource: OVERTURE_SOURCE,
       websiteStatus: leadSnapshot.website ? 'listed' : 'unknown',
-      category: tags ? category : leadSnapshot.category,
+      category: tags ? category : tradeMatch && keywordTrade ? keywordTrade : leadSnapshot.category,
       countryCode: place.countryCode || (restrictExactZipRadius ? undefined : 'US'),
       latitude: place.lat,
       longitude: place.lon,

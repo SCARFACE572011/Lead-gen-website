@@ -7,6 +7,7 @@ const { mapSavedLeadRow } = await loadTypeScriptModule(
   {
     '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts'),
     '@/lib/leadOpportunity': modulePath('src/lib/leadOpportunity.ts'),
+    '@/lib/leadFollowUp': modulePath('src/lib/leadFollowUp.ts'),
   }
 )
 
@@ -43,6 +44,19 @@ test('invalid legacy status values fail closed to stable defaults', () => {
   assert.equal(lead.pipelineStage, 'new')
   assert.equal(lead.rating, null)
   assert.equal(lead.opportunityEvidence, undefined)
+  assert.equal(lead.followUpDueOn, undefined)
+  assert.equal(lead.followUpRevision, undefined)
+})
+
+test('saved follow-up fields preserve both scheduled dates and explicit clears', () => {
+  const row = {
+    follow_up_due_on: '2026-12-09',
+    follow_up_revision: '8b9eca4a-5436-4aa4-8980-bc15822b15a5',
+  }
+  assert.equal(mapSavedLeadRow(row).followUpDueOn, row.follow_up_due_on)
+  assert.equal(mapSavedLeadRow(row).followUpRevision, row.follow_up_revision)
+  assert.equal(mapSavedLeadRow({ ...row, follow_up_due_on: null }).followUpDueOn, null)
+  assert.equal(mapSavedLeadRow({ ...row, follow_up_due_on: '2026-11-31' }).followUpDueOn, null)
 })
 
 test('saved observations retain their original date and are bound to the persisted website', () => {

@@ -1,14 +1,14 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { Search, Loader2, SlidersHorizontal, X, Zap, ChevronDown, Check } from 'lucide-react'
+import { Activity, Search, Loader2, SlidersHorizontal, X, Zap, ChevronDown, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SearchParams, LEAD_CATEGORIES } from '@/types/lead'
 import { COUNTRIES, POPULAR_COUNTRIES, matchesCountry, countryName } from '@/lib/countries'
 import { isOverturePilotUi } from '@/lib/providers/overturePilotCoverage'
 
 interface SearchFiltersProps {
-  onSearch: (params: SearchParams) => void
+  onSearch: (params: SearchParams, checkWebsites: boolean) => void
   onBulkSearch?: (baseParams: Omit<SearchParams, 'zipCode'>, zips: string[]) => void
   isLoading: boolean
   initialValues?: Partial<SearchParams>
@@ -438,11 +438,13 @@ export function SearchFilters({
 
     const input = trimmedLocation
     if (!input) { setLocationError('Enter a postal code or a city'); return }
+    const submitter = (e.nativeEvent as SubmitEvent).submitter
+    const checkWebsites = websiteProspects || (submitter instanceof HTMLButtonElement && submitter.value === 'website-prospects')
 
     // US ZIP fast path — identical params to the original ZIP-only search
     if (isUSZip) {
       setLocationError('')
-      onSearch({ zipCode: input.slice(0, 5), radiusMiles, exactZip: pilot && exactZip || undefined, category, keyword: keyword.trim() || undefined, ...filters })
+      onSearch({ zipCode: input.slice(0, 5), radiusMiles, exactZip: pilot && exactZip || undefined, category, keyword: keyword.trim() || undefined, ...filters }, checkWebsites)
       return
     }
 
@@ -462,7 +464,7 @@ export function SearchFilters({
       category,
       keyword: keyword.trim() || undefined,
       ...filters,
-    })
+    }, checkWebsites)
   }
 
   const advancedFilterCount = [
@@ -622,12 +624,18 @@ export function SearchFilters({
               {isLoading ? (
                 <><Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />Searching…</>
               ) : (
-                <><Search className="h-4 w-4 shrink-0" />{searchMode === 'bulk' ? `Search ${bulkZips.length || ''} ZIP${bulkZips.length === 1 ? '' : 's'}` : 'Find leads'}</>
+                <><Search className="h-4 w-4 shrink-0" aria-hidden="true" />{searchMode === 'bulk' ? `Search ${bulkZips.length || ''} ZIP${bulkZips.length === 1 ? '' : 's'}` : websiteProspects ? 'Find website opportunities' : 'Find leads'}</>
               )}
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-t border-sand pt-4">
+            {!websiteProspects && searchMode === 'single' && (
+              <button type="submit" value="website-prospects" disabled={isLoading}
+                className="focus-signal inline-flex min-h-11 items-center gap-1.5 rounded-full border border-sand px-3 text-sm font-semibold text-ink hover:border-signal hover:text-signal disabled:opacity-60 sm:order-last sm:ml-auto">
+                <Activity className="size-4" aria-hidden="true" />Find website opportunities
+              </button>
+            )}
             {!pilot && <span className="mr-1 inline-flex items-center gap-1 text-xs font-semibold text-stone">
               <Zap className="h-3 w-3 text-signal" aria-hidden="true" />
               Quick filters

@@ -1,31 +1,35 @@
-// src/app/(dashboard)/saved-searches/page.tsx
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
-import { Bell, Trash2, Search, AlertCircle, RefreshCw } from 'lucide-react'
-import { savedSearchUrl, type SavedSearch } from '@/types/saved-search'
-import { isOverturePilotUi } from '@/lib/providers/overturePilotCoverage'
+import { AlertCircle, Bell, MapPin, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { savedSearchUrl, type SavedSearch, type SavedSearchAlertCadence } from '@/types/saved-search'
+import type { TerritoryFeed } from '@/lib/savedTerritories'
 
-function formatRelativeTime(dateStr: string): string {
-  const diffMs = Date.now() - new Date(dateStr).getTime()
-  const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
-  if (diffHours < 1) return 'Just now'
-  if (diffHours < 24) return `${diffHours}h ago`
-  const diffDays = Math.floor(diffHours / 24)
-  if (diffDays === 1) return 'Yesterday'
-  return `${diffDays} days ago`
+const refreshMessages: Record<string, string> = {
+  complete: 'Territory checked. Any changes are listed below.',
+  filters: 'This territory uses filters the directory cannot check. Run a new search with supported filters and save it.',
+  outside: 'The directory could not resolve this saved area. Try a city or postal code and save that search.',
+  partial: 'The directory checked only part of this area. Your last complete check is still saved. Try a smaller radius around a city or postal code.',
+  too_broad: 'This territory has more than 300 matches. Previous updates are still available. Save a narrower search to track changes.',
+  unavailable: 'The directory is temporarily unavailable. Previous updates are still available. Try again later.',
+  unsupported_provider: 'Change tracking is unavailable for the current directory. Previous updates are still available.',
+}
+
+function shortDate(value: string) {
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(value))
 }
 
 export default function SavedSearchesPage() {
   const [searches, setSearches] = useState<SavedSearch[]>([])
+  const [territory, setTerritory] = useState<TerritoryFeed | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [isPaidUser, setIsPaidUser] = useState(false)
-  const [togglingId, setTogglingId] = useState<string | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [pending, setPending] = useState<string | null>(null)
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null)
-  const [actionError, setActionError] = useState('')
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean; searchId?: string } | null>(null)
 
   const load = useCallback(async () => {
     setIsLoading(true)
@@ -36,15 +40,14 @@ export default function SavedSearchesPage() {
         fetch('/api/usage', { cache: 'no-store' }),
       ])
       if (!res.ok) throw new Error('Failed to load saved searches')
-      const data = await res.json() as { searches: SavedSearch[] }
+      const data = await res.json() as { searches: SavedSearch[]; territory?: TerritoryFeed }
       setSearches(data.searches)
+      setTerritory(data.territory ?? null)
       if (usageRes.ok) {
         const usage = await usageRes.json() as { plan?: string; isPlatformAdmin?: boolean }
         setIsPaidUser(usage.isPlatformAdmin === true || usage.plan === 'pro' || usage.plan === 'agency')
       }
     } catch {
-      // Surface a distinct error state so a failed fetch is not mistaken for
-      // an empty list
       setLoadError(true)
     } finally {
       setIsLoading(false)
@@ -52,256 +55,258 @@ export default function SavedSearchesPage() {
   }, [])
 
   useEffect(() => {
-    // Fetch on mount. `load` is a stable useCallback that sets state only after
-    // the request settles, so this is synchronising with an external system
-    // rather than the cascading-render pattern the rule targets.
+    // Synchronize this dashboard with the authenticated saved-search API.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load()
   }, [load])
 
-  async function handleToggleAlert(search: SavedSearch) {
-    if (!isPaidUser && !search.alertEnabled) return
-    setTogglingId(search.id)
-    setActionError('')
+  async function changeAlert(searchId: string, cadence: 'off' | SavedSearchAlertCadence) {
+    setPending(searchId)
+    setFeedback(null)
     try {
-      const res = await fetch(`/api/saved-searches/${search.id}`, {
+      const res = await fetch(`/api/saved-searches/${searchId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ alertEnabled: !search.alertEnabled }),
+        body: JSON.stringify({
+          alertEnabled: cadence !== 'off',
+          ...(cadence !== 'off' && searches.find((search) => search.id === searchId)?.alertCadence && { alertCadence: cadence }),
+        }),
       })
       const data = await res.json() as { search?: SavedSearch; error?: string }
-      if (res.ok && data.search) {
-        setSearches((prev) => prev.map((s) => s.id === search.id ? data.search! : s))
-      } else {
-        setActionError(data.error || 'Could not update that alert.')
-      }
-    } catch {
-      setActionError('Could not update that alert. Please try again.')
+      if (!res.ok || !data.search) throw new Error(data.error || 'Could not update that alert.')
+      const updated = data.search
+      setSearches((current) => current.map((search) => search.id === searchId ? updated : search))
+    } catch (error) {
+      setFeedback({ text: error instanceof Error ? error.message : 'Could not update that alert.', error: true, searchId })
     } finally {
-      setTogglingId(null)
+      setPending(null)
     }
   }
 
-  async function handleDelete(id: string) {
-    setDeletingId(id)
-    setActionError('')
-    setSearches((prev) => prev.filter((s) => s.id !== id))
+  async function updateTerritory(searchId: string, updateId?: string) {
+    setPending(updateId ?? searchId)
+    setFeedback(null)
+    try {
+      const res = await fetch(`/api/saved-searches/${searchId}/updates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updateId ? { action: 'dismiss', updateId } : { action: 'refresh' }),
+      })
+      const data = await res.json() as { territory?: TerritoryFeed; outcome?: string; error?: string }
+      if (!res.ok || !data.territory) throw new Error(data.error || 'Could not update this territory.')
+      setTerritory(data.territory)
+      if (data.outcome) {
+        setFeedback({ text: refreshMessages[data.outcome] ?? 'Territory checked.', error: data.outcome === 'unavailable', searchId })
+      }
+    } catch (error) {
+      setFeedback({ text: error instanceof Error ? error.message : 'Could not update this territory.', error: true, searchId: updateId ? undefined : searchId })
+    } finally {
+      setPending(null)
+    }
+  }
+
+  async function deleteSearch(id: string) {
+    setPending(id)
+    setFeedback(null)
     try {
       const res = await fetch(`/api/saved-searches/${id}`, { method: 'DELETE' })
-      if (!res.ok) {
-        setActionError('Could not delete that saved search. Please try again.')
-        const listRes = await fetch('/api/saved-searches')
-        if (listRes.ok) {
-          const data = await listRes.json() as { searches: SavedSearch[] }
-          setSearches(data.searches)
-        }
-      }
+      if (!res.ok) throw new Error('Could not remove that saved search.')
+      await load()
     } catch {
-      setActionError('Could not delete that saved search. Please try again.')
-      const res = await fetch('/api/saved-searches').catch(() => null)
-      if (res?.ok) {
-        const data = await res.json() as { searches: SavedSearch[] }
-        setSearches(data.searches)
-      }
+      setFeedback({ text: 'Could not remove that saved search. Please try again.', error: true })
     } finally {
-      setDeletingId(null)
+      setPending(null)
       setConfirmingDeleteId(null)
     }
   }
 
-  if (isLoading) {
-    return (
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div>
-          <span className="readout text-signal">Alerts</span>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-ink">Saved Searches</h1>
-          <p className="mt-1.5 text-sm text-ink-soft">Get daily email alerts when new businesses match your search</p>
-        </div>
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-14 animate-pulse rounded-2xl bg-paper-2" />
-          ))}
-        </div>
-      </div>
-    )
-  }
-
-  if (loadError) {
-    return (
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div>
-          <span className="readout text-signal">Alerts</span>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-ink">Saved Searches</h1>
-          <p className="mt-1.5 text-sm text-ink-soft">Get daily email alerts when new businesses match your search</p>
-        </div>
-        <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-sand bg-card py-20 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-signal-50">
-            <AlertCircle className="h-7 w-7 text-signal" aria-hidden="true" />
-          </div>
-          <div>
-            <p className="font-display text-base font-bold text-ink">Couldn&rsquo;t load your saved searches</p>
-            <p className="mt-1 max-w-xs text-sm text-stone">
-              Something went wrong. Check your connection and try again.
-            </p>
-          </div>
-          <button
-            onClick={() => load()}
-            className="inline-flex items-center gap-2 rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-signal-600 active:scale-95"
-          >
-            <RefreshCw className="h-4 w-4 shrink-0" />
-            Retry
-          </button>
-        </div>
-      </div>
-    )
-  }
+  const searchesById = new Map(searches.map((search) => [search.id, search]))
+  const isWorking = pending !== null
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <span className="readout text-signal">Alerts</span>
-        <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-ink">Saved Searches</h1>
-        <p className="mt-1.5 text-sm text-ink-soft">
-          Get daily email alerts when new businesses match your search
-        </p>
-        {isOverturePilotUi() && (
-          <p className="mt-1 text-sm text-stone">Alerts monitor searches with up to 300 matching businesses. Narrow larger searches with a business type or keyword.</p>
-        )}
-      </div>
+      <header>
+        <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink">Saved Searches</h1>
+        <p className="mt-1.5 text-sm text-ink-soft">Revisit a territory and see what changed since the last complete check.</p>
+      </header>
 
-      {actionError && (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
-          {actionError}
+      {feedback && !feedback.searchId && (
+        <p role={feedback.error ? 'alert' : 'status'} className={`rounded-xl border px-4 py-3 text-sm ${feedback.error
+          ? 'border-red-200 bg-red-50 text-red-700'
+          : 'border-sand bg-paper-2 text-ink'}`}>
+          {feedback.text}
         </p>
       )}
 
-      {searches.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-sand bg-card py-20 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-signal-50">
-            <Bell className="h-7 w-7 text-signal" aria-hidden="true" />
-          </div>
-          <div>
-            <p className="font-display text-base font-bold text-ink">No saved searches yet</p>
-            <p className="mt-1 text-sm text-stone max-w-xs">
-              Run a search and click &ldquo;Save search&rdquo; to get started
-            </p>
-          </div>
-          <a
-            href="/search"
-            className="inline-flex items-center gap-2 rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-signal-600 active:scale-95"
-          >
-            <Search className="h-4 w-4 shrink-0" />
-            Search Leads
-          </a>
+      {isLoading && <p role="status" className="text-sm text-stone">Loading saved searches…</p>}
+
+      {loadError && (
+        <div className="flex flex-col items-start gap-3 rounded-2xl border border-sand bg-card p-6">
+          <p role="alert" className="flex items-center gap-2 font-semibold text-ink">
+            <AlertCircle className="size-4 text-signal" aria-hidden="true" />
+            Couldn’t load your saved searches.
+          </p>
+          <button type="button" onClick={load} className="focus-signal rounded-full border border-sand px-4 py-2 text-sm font-semibold hover:border-signal">
+            Try again
+          </button>
         </div>
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-sand bg-card">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-sand bg-paper-2 text-left">
-                <th className="px-4 py-3 readout font-medium text-stone">Name</th>
-                <th className="hidden px-4 py-3 readout font-medium text-stone sm:table-cell">Location</th>
-                <th className="hidden px-4 py-3 readout font-medium text-stone md:table-cell">Category</th>
-                <th className="px-4 py-3 text-center readout font-medium text-stone">Alerts</th>
-                <th className="hidden px-4 py-3 readout font-medium text-stone lg:table-cell">Last run</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-sand">
-              {searches.map((search) => (
-                <tr key={search.id} className="transition-colors hover:bg-signal-50/50">
-                  <td className="px-4 py-3 font-semibold text-ink">
-                    <Link href={savedSearchUrl(search)} className="rounded-sm underline decoration-sand underline-offset-4 hover:decoration-signal focus-visible:outline-2 focus-visible:outline-signal">
-                      {search.name}
-                    </Link>
-                  </td>
-                  <td className="hidden px-4 py-3 text-ink-soft sm:table-cell">
-                    {/* International rows are stored in km. Rendering their
-                        converted miles showed "16 mi" for a 25 km search, which
-                        is true but reads as wrong to whoever picked 25 km. */}
-                    <span className="font-mono">{search.zip}</span> ·{' '}
-                    {search.searchOptions?.exactZip ? 'ZIP only' : search.radiusKm != null ? `${search.radiusKm} km` : `${search.radius} mi`}
-                  </td>
-                  <td className="hidden px-4 py-3 capitalize text-ink-soft md:table-cell">
-                    {search.category || 'All business types'}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    {isPaidUser ? (
-                      <button
-                        onClick={() => handleToggleAlert(search)}
-                        disabled={togglingId === search.id}
-                        aria-label={search.alertEnabled ? 'Disable alert' : 'Enable alert'}
-                        className={`inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
-                          search.alertEnabled ? 'bg-signal' : 'bg-sand'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                            search.alertEnabled ? 'translate-x-6' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    ) : (
-                      <div className="group relative inline-block">
-                        <button
-                          disabled
-                          aria-label="Upgrade to enable alerts"
-                          className="inline-flex h-6 w-11 cursor-not-allowed items-center rounded-full bg-sand opacity-60"
-                        >
-                          <span className="inline-block h-4 w-4 translate-x-1 transform rounded-full bg-white shadow" />
-                        </button>
-                        <div className="absolute bottom-full left-1/2 z-10 mb-1 hidden w-40 -translate-x-1/2 rounded-lg bg-ink px-2 py-1.5 text-center text-xs text-paper shadow-lg group-hover:block">
-                          Upgrade to enable alerts
+      )}
+
+      {!isLoading && !loadError && (
+        <>
+          {searches.length === 0 ? (
+            <section id="territory-updates" className="scroll-mt-6 rounded-2xl border border-dashed border-sand bg-card p-6 sm:p-8">
+              <MapPin className="size-5 text-signal" aria-hidden="true" />
+              <h2 className="mt-3 font-display text-lg font-bold text-ink">No territories saved yet</h2>
+              <p className="mt-1 text-sm text-ink-soft">Run a search for a location and business type, then select “Save search.”</p>
+              <Link href="/search" className="focus-signal mt-4 inline-flex items-center gap-2 rounded-full bg-signal px-4 py-2 text-sm font-semibold text-white hover:bg-signal-600">
+                <Search className="size-4" aria-hidden="true" /> Find leads
+              </Link>
+            </section>
+          ) : (
+            <>
+              <section id="territory-updates" className="scroll-mt-6 overflow-hidden rounded-2xl border border-sand bg-card" aria-labelledby="territory-heading">
+                <div className="flex items-start gap-3 border-b border-sand bg-paper-2 px-5 py-4 sm:px-6">
+                  <MapPin className="mt-1 size-5 shrink-0 text-signal" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <h2 id="territory-heading" className="font-display text-lg font-bold text-ink">What’s new in your territories</h2>
+                    <p className="mt-1 text-sm text-ink-soft">New matches and changes backed by a fresh website check.</p>
+                  </div>
+                </div>
+                {!territory ? (
+                  <p className="p-5 text-sm text-stone sm:px-6">Territory updates are temporarily unavailable. You can still open saved searches.</p>
+                ) : territory.updates.length === 0 ? (
+                  <div className="p-5 text-sm sm:px-6">
+                    <p className="font-semibold text-ink">No updates to review</p>
+                    <p className="mt-1 text-ink-soft">
+                      Use “Check for changes” below. Your first complete check gives us a starting point for future comparisons.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <ul className="divide-y divide-sand">
+                      {territory.updates.map((update) => {
+                        const search = searchesById.get(update.searchId)
+                        if (!search) return null
+                        const checked = update.kind === 'website_change'
+                        return (
+                          <li key={update.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 sm:px-6">
+                            <div className="min-w-0 max-w-2xl">
+                              <p className="text-xs font-semibold text-signal">{checked ? 'Website check changed' : 'New match'}</p>
+                              <p className="mt-0.5 break-words font-semibold text-ink">{update.businessName}</p>
+                              <p className="mt-0.5 break-words text-xs text-stone">
+                                {update.territoryName} <span aria-hidden="true">·</span>{' '}
+                                <time dateTime={checked ? update.checkedAt : update.observedAt}>
+                                  {checked ? 'Checked' : 'Matched'} {shortDate(checked ? update.checkedAt : update.observedAt)}
+                                </time>
+                              </p>
+                              {checked && (
+                                <div className="mt-2 space-y-0.5 text-sm text-ink-soft">
+                                  <p className="text-xs text-stone">Compared with <time dateTime={update.previouslyCheckedAt}>{shortDate(update.previouslyCheckedAt)}</time></p>
+                                  {update.added.map((finding) => <p key={finding}>This check found {finding.charAt(0).toLowerCase() + finding.slice(1)}.</p>)}
+                                  {update.cleared.map((finding) => <p key={finding}>Earlier finding no longer observed ({finding}).</p>)}
+                                  <a href={update.checkedPage} target="_blank" rel="noreferrer" className="focus-signal inline-flex rounded-sm font-semibold text-signal underline underline-offset-2">
+                                    Open checked page <span className="sr-only">(opens in a new tab)</span>
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link href={savedSearchUrl(search)} className="focus-signal rounded-full border border-sand px-3 py-1.5 text-xs font-semibold text-ink hover:border-signal">Review search</Link>
+                              <button type="button" disabled={isWorking} onClick={() => updateTerritory(search.id, update.id)}
+                                aria-label={`Dismiss update for ${update.businessName}`}
+                                className="focus-signal rounded-full px-2.5 py-1.5 text-xs font-semibold text-stone hover:text-ink disabled:opacity-60">
+                                {pending === update.id ? 'Dismissing…' : 'Dismiss'}
+                              </button>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    {territory.count > territory.updates.length && (
+                      <p className="border-t border-sand px-5 py-3 text-xs text-stone sm:px-6">
+                        Showing the latest {territory.updates.length} of {territory.count} updates. Dismiss an update to see earlier ones.
+                      </p>
+                    )}
+                  </>
+                )}
+              </section>
+
+              <section aria-labelledby="your-searches" className="space-y-2">
+                <h2 id="your-searches" className="font-display text-lg font-bold text-ink">Your searches</h2>
+                <p className="mb-3 text-sm text-ink-soft">
+                  {isPaidUser ? 'Choose weekly updates or daily new-match alerts for each territory.' : 'Email alerts are available with Pro and Agency.'}
+                </p>
+                <ul className="divide-y divide-sand overflow-hidden rounded-2xl border border-sand bg-card">
+                  {searches.map((search) => {
+                    const completed = territory?.completedAt[search.id]
+                    const radius = search.searchOptions?.exactZip ? 'ZIP only' : search.radiusKm != null ? `${search.radiusKm} km` : `${search.radius} mi`
+                    return (
+                      <li key={search.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5">
+                        <div className="min-w-0">
+                          <Link href={savedSearchUrl(search)} className="focus-signal break-words rounded-sm text-sm font-semibold text-ink underline decoration-sand underline-offset-4 hover:decoration-signal">
+                            {search.name}
+                          </Link>
+                          <p className="mt-1 break-words text-xs text-ink-soft">
+                            {search.zip} <span aria-hidden="true">·</span> {radius} <span aria-hidden="true">·</span> {search.category || 'All business types'}
+                          </p>
+                          {completed && <p className="mt-1 text-xs text-stone">Last complete check <time dateTime={completed}>{shortDate(completed)}</time></p>}
+                          {!completed && search.alertEnabled && search.alertCadence !== 'weekly' && search.lastRunAt && (
+                            <p className="mt-1 text-xs text-stone">Last daily alert check <time dateTime={search.lastRunAt}>{shortDate(search.lastRunAt)}</time></p>
+                          )}
                         </div>
-                      </div>
-                    )}
-                  </td>
-                  <td className="hidden px-4 py-3 text-xs text-stone lg:table-cell">
-                    {search.lastRunAt ? formatRelativeTime(search.lastRunAt) : 'Never'}
-                  </td>
-                  <td className="px-4 py-3">
-                    {confirmingDeleteId === search.id ? (
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => handleDelete(search.id)}
-                          disabled={deletingId === search.id}
-                          className="rounded-full bg-red-500 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-red-600 disabled:opacity-50"
-                        >
-                          {deletingId === search.id ? 'Deleting…' : 'Delete?'}
-                        </button>
-                        <button
-                          onClick={() => setConfirmingDeleteId(null)}
-                          disabled={deletingId === search.id}
-                          className="rounded-full px-2 py-1 text-xs font-medium text-stone transition-colors hover:text-ink disabled:opacity-50"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => setConfirmingDeleteId(search.id)}
-                        aria-label={`Delete saved search ${search.name}`}
-                        className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-stone transition-colors hover:bg-red-50 hover:text-red-500"
-                      >
-                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!isPaidUser && (
-            <div className="border-t border-sand bg-paper-2 px-4 py-3">
-              <p className="text-xs text-stone">
-                <span className="font-mono">{searches.length}</span> of <span className="font-mono">3</span> saved searches used on Free ·{' '}
-                <a href="/settings" className="font-semibold text-signal hover:text-signal-600">
-                  Upgrade for more saved searches + alerts
-                </a>
-              </p>
-            </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {territory && (
+                            <button type="button" disabled={isWorking} onClick={() => updateTerritory(search.id)}
+                              className="focus-signal inline-flex items-center gap-1.5 rounded-full border border-sand px-3 py-1.5 text-xs font-semibold text-ink hover:border-signal disabled:opacity-60">
+                              <RefreshCw className="size-3.5" aria-hidden="true" />
+                              Check for changes
+                            </button>
+                          )}
+                          {isPaidUser || search.alertEnabled ? (
+                            <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-soft">
+                              <Bell className="size-3.5" aria-hidden="true" />
+                              <span className="sr-only">Email updates for {search.name}</span>
+                              <select aria-label={`Email updates for ${search.name}`}
+                                value={search.alertEnabled ? search.alertCadence ?? 'daily' : 'off'}
+                                disabled={isWorking} onChange={(event) => changeAlert(search.id, event.target.value as 'off' | SavedSearchAlertCadence)}
+                                className="focus-signal rounded-lg border border-sand bg-card px-2 py-1.5 disabled:opacity-60">
+                                <option value="off">Email off</option>
+                                <option value="daily" disabled={!isPaidUser}>Daily new matches</option>
+                                {search.alertCadence && <option value="weekly" disabled={!isPaidUser}>Weekly changes</option>}
+                              </select>
+                            </label>
+                          ) : null}
+                          {confirmingDeleteId === search.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <button type="button" disabled={isWorking} onClick={() => deleteSearch(search.id)}
+                                className="focus-signal rounded-full bg-red-700 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60">Remove search</button>
+                              <button type="button" onClick={() => setConfirmingDeleteId(null)} className="focus-signal rounded-full px-2.5 py-1.5 text-xs font-semibold text-stone">Cancel</button>
+                            </div>
+                          ) : (
+                            <button type="button" disabled={isWorking} onClick={() => setConfirmingDeleteId(search.id)}
+                              aria-label={`Remove saved search ${search.name}`}
+                              className="focus-signal flex size-8 items-center justify-center rounded-lg text-stone hover:bg-red-50 hover:text-red-700 disabled:opacity-60">
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                        {feedback?.searchId === search.id && (
+                          <p role={feedback.error ? 'alert' : 'status'}
+                            className={`w-full rounded-xl border px-3 py-2 text-xs ${feedback.error
+                              ? 'border-red-200 bg-red-50 text-red-700'
+                              : 'border-sand bg-paper-2 text-ink'}`}>
+                            {feedback.text}
+                          </p>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            </>
           )}
-        </div>
+        </>
       )}
     </div>
   )

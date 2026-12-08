@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import {
   Search,
   Download,
@@ -25,10 +25,12 @@ import {
 import { toast } from 'sonner'
 import { Lead, LeadStatus, PipelineStage, PIPELINE_STAGES, STATUS_LABELS, STATUS_COLORS } from '@/types/lead'
 import { exportAllSavedLeadsCsv, exportReturnedLeadsCsv, LeadBulkActionError } from '@/lib/leadBulkActions'
+import { FollowUpUpdateError, updateLeadFollowUp } from '@/lib/leadFollowUpClient'
 import { cn } from '@/lib/utils'
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
-import { fetchSavedLeadsPage, readDemoSavedLeads, writeDemoSavedLeads } from '@/lib/savedLeadClient'
+import { fetchSavedLeadsByIds, fetchSavedLeadsPage, readDemoSavedLeads, writeDemoSavedLeads } from '@/lib/savedLeadClient'
 import PipelineBoard from '@/components/leads/PipelineBoard'
+import FollowUpControl from '@/components/leads/FollowUpControl'
 import ProposalModal from '@/components/leads/ProposalModal'
 import { WebsiteCheckSummary } from '@/components/leads/WebsiteCheckSummary'
 
@@ -187,6 +189,7 @@ function LeadRow({
   onNotesChange,
   onDelete,
   onGenerate,
+  followUp,
 }: {
   lead: Lead
   selected: boolean
@@ -195,6 +198,7 @@ function LeadRow({
   onNotesChange: (id: string, notes: string) => void
   onDelete: (id: string) => void
   onGenerate: (lead: Lead) => void
+  followUp: ReactNode
 }) {
   const [editingNotes, setEditingNotes] = useState(false)
   const [noteDraft, setNoteDraft] = useState(lead.notes)
@@ -220,9 +224,10 @@ function LeadRow({
           className="w-4 h-4 rounded border-sand text-signal accent-signal"
         />
       </td>
-      <td className="px-3 py-3">
+      <td className="min-w-36 px-3 py-3">
         <div className="font-semibold text-ink text-sm leading-tight">{lead.businessName}</div>
         <div className="text-xs text-stone mt-0.5">{lead.city}, {lead.state}</div>
+        {followUp && <div className="-ml-1.5 mt-1.5">{followUp}</div>}
       </td>
       <td className="px-3 py-3">
         <span className="text-xs bg-paper-2 text-ink-soft px-2 py-1 rounded-md font-medium border border-sand">
@@ -526,10 +531,45 @@ export default function SavedLeadsPage() {
     setLeads(updated)
   }, [])
 
+  const patchLead = useCallback((id: string, accountId: string | null, change: (lead: Lead) => Lead) => {
+    setLeads((previous) => {
+      const updated = previous.map((lead) => (
+        lead.id === id && (!useServerSavedLeads || accountId === lead.userId) ? change(lead) : lead
+      ))
+      if (!useServerSavedLeads) writeDemoSavedLeads(updated)
+      return updated
+    })
+  }, [])
+
+  function followUpControl(lead: Lead) {
+    const closed = ['converted', 'not_interested'].includes(lead.status) ||
+      lead.pipelineStage === 'won' || lead.pipelineStage === 'lost'
+    if ((!lead.followUpDueOn && closed) ||
+      (useServerSavedLeads && (lead.followUpDueOn === undefined || lead.followUpRevision === undefined))) return null
+    const accountId = lead.userId ?? null
+    return (
+      <FollowUpControl
+        key={accountId}
+        leadId={lead.id}
+        businessName={lead.businessName}
+        dueOn={lead.followUpDueOn}
+        revision={lead.followUpRevision}
+        accountId={accountId}
+        onChange={({ dueOn, revision }) => patchLead(lead.id, accountId, (current) => ({
+          ...current, followUpDueOn: dueOn, followUpRevision: revision,
+        }))}
+        saveLocally={useServerSavedLeads ? undefined : (dueOn) => ({
+          id: lead.id, dueOn, revision: window.crypto.randomUUID(),
+        })}
+      />
+    )
+  }
+
   const handleStatusChange = async (id: string, status: LeadStatus) => {
-    const snapshot = leads
-    const updated = leads.map((l) => (l.id === id ? { ...l, status } : l))
-    saveToStorage(updated)
+    const before = leads.find((lead) => lead.id === id)
+    if (!before) return
+    const accountId = before.userId ?? null
+    patchLead(id, accountId, (lead) => ({ ...lead, status }))
 
     if (useServerSavedLeads) {
       try {
@@ -544,16 +584,17 @@ export default function SavedLeadsPage() {
       } catch {
         // Persisting the status failed — roll back so the row doesn't quietly
         // revert on the next load
-        saveToStorage(snapshot)
+        patchLead(id, accountId, (lead) => (lead.status === status ? { ...lead, status: before.status } : lead))
         toast.error('Failed to update status')
       }
     }
   }
 
   const handleNotesChange = async (id: string, notes: string) => {
-    const snapshot = leads
-    const updated = leads.map((l) => (l.id === id ? { ...l, notes } : l))
-    saveToStorage(updated)
+    const before = leads.find((lead) => lead.id === id)
+    if (!before) return
+    const accountId = before.userId ?? null
+    patchLead(id, accountId, (lead) => ({ ...lead, notes }))
 
     if (useServerSavedLeads) {
       try {
@@ -568,20 +609,18 @@ export default function SavedLeadsPage() {
       } catch {
         // Persisting the note failed — roll back so the edit doesn't quietly
         // revert on the next load
-        saveToStorage(snapshot)
+        patchLead(id, accountId, (lead) => (lead.notes === notes ? { ...lead, notes: before.notes } : lead))
         toast.error('Failed to save note')
       }
     }
   }
 
   const handleStageChange = async (id: string, stage: PipelineStage) => {
-    const snapshot = leads
-    const updated = leads.map((l) =>
-      l.id === id
-        ? { ...l, pipelineStage: stage, stageUpdatedAt: new Date().toISOString() }
-        : l
-    )
-    saveToStorage(updated)
+    const before = leads.find((lead) => lead.id === id)
+    if (!before) return
+    const ownerId = before.userId ?? null
+    const stageUpdatedAt = new Date().toISOString()
+    patchLead(id, ownerId, (lead) => ({ ...lead, pipelineStage: stage, stageUpdatedAt }))
 
     if (!useServerSavedLeads) return
     try {
@@ -603,7 +642,9 @@ export default function SavedLeadsPage() {
         throw new Error(data?.error ?? 'Stage update failed')
       }
     } catch {
-      saveToStorage(snapshot)
+      patchLead(id, ownerId, (lead) => (lead.stageUpdatedAt === stageUpdatedAt
+        ? { ...lead, pipelineStage: before.pipelineStage, stageUpdatedAt: before.stageUpdatedAt }
+        : lead))
       toast.error('Failed to move lead')
     }
   }
@@ -614,6 +655,8 @@ export default function SavedLeadsPage() {
       return next
     }
 
+    const accountId = lead.userId ?? null
+    if (useServerSavedLeads && accountIdRef.current !== accountId) return
     setLeads((prev) => writeLocal([lead, ...prev.filter((l) => l.id !== lead.id)]))
 
     if (!useServerSavedLeads) {
@@ -637,12 +680,37 @@ export default function SavedLeadsPage() {
       // missing field as one row rather than losing the increment.
       const inserted = typeof data.insertedCount === 'number' ? data.insertedCount : 1
       if (inserted > 0) setTotalLeads((previous) => previous + 1)
+      if (accountId && lead.followUpDueOn !== undefined) {
+        let followUpDueOn: string | null | undefined = null
+        let followUpRevision: string | null | undefined = null
+        try {
+          if (inserted === 0) {
+            const [existing] = await fetchSavedLeadsByIds(accountId, [lead.id])
+            followUpDueOn = existing?.followUpDueOn
+            followUpRevision = existing?.followUpRevision
+          } else if (lead.followUpDueOn) {
+            const restored = await updateLeadFollowUp(accountId, lead.id, lead.followUpDueOn, null)
+            followUpDueOn = restored.dueOn
+            followUpRevision = restored.revision
+          }
+        } catch (error) {
+          if (error instanceof FollowUpUpdateError && error.latest) {
+            followUpDueOn = error.latest.dueOn
+            followUpRevision = error.latest.revision
+          } else {
+            toast.error('Lead restored. Could not restore its follow-up date.')
+          }
+        }
+        patchLead(lead.id, accountId, (current) => (current.followUpRevision === lead.followUpRevision
+          ? { ...current, followUpDueOn, followUpRevision }
+          : current))
+      }
     } catch (error) {
       console.error('[saved] undo restore failed', error)
       setLeads((prev) => writeLocal(prev.filter((l) => l.id !== lead.id)))
       toast.error('Could not restore that lead. Please try again.')
     }
-  }, [])
+  }, [patchLead])
 
   const handleDelete = async (id: string) => {
     const removed = leads.find((l) => l.id === id)
@@ -994,6 +1062,12 @@ export default function SavedLeadsPage() {
           </span>
         </div>
 
+        {useServerSavedLeads && !loading && leads.some((lead) => lead.followUpDueOn === undefined) && (
+          <p className="mb-4 rounded-xl border border-sand bg-paper-2 px-4 py-3 text-sm text-ink-soft" role="status">
+            Follow-up scheduling is temporarily unavailable.
+          </p>
+        )}
+
         {loading ? (
           <div className="bg-card border border-sand rounded-2xl overflow-hidden">
             <div className="divide-y divide-sand">
@@ -1072,6 +1146,7 @@ export default function SavedLeadsPage() {
               leads={filtered}
               onStageChange={handleStageChange}
               onGenerate={setProposalLead}
+              renderFollowUp={followUpControl}
             />
           </div>
         ) : (
@@ -1112,6 +1187,7 @@ export default function SavedLeadsPage() {
                       onNotesChange={handleNotesChange}
                       onDelete={handleDelete}
                       onGenerate={setProposalLead}
+                      followUp={followUpControl(lead)}
                     />
                   ))}
                 </tbody>

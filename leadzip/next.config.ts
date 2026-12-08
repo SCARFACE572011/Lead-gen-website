@@ -23,6 +23,7 @@ const NOINDEX_PATHS = [
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/{leads,cron,v1}/**": ["./data/overture-pilot.json.gz"],
+    "/api/saved-searches{,/**}": ["./data/overture-pilot.json.gz"],
     "/api/free-audit": ["./data/overture-pilot.json.gz"],
   },
   async redirects() {

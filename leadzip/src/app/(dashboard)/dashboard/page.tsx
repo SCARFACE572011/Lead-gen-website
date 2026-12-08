@@ -3,9 +3,11 @@ import { ArrowRight, Search, ShieldCheck } from 'lucide-react'
 import { StatsCards } from '@/components/dashboard/StatsCards'
 import { LeadChart } from '@/components/dashboard/LeadChart'
 import { DashboardRecentSearches } from '@/components/dashboard/DashboardRecentSearches'
+import { ProspectingOverview, type DashboardFollowUp } from '@/components/dashboard/ProspectingOverview'
 import { MOCK_PROFILE } from '@/lib/mock-auth'
 import { TrialStartedTracker, type BillingPeriod } from '@/lib/analytics'
 import { SearchHistory } from '@/types/lead'
+import { normalizeWebsiteCheckEvidence } from '@/lib/leadOpportunity'
 
 // A period longer than this is an annual subscription. Stripe's success_url
 // carries the plan but not the billing period, so it is derived from the synced
@@ -132,6 +134,8 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   let firstName = MOCK_PROFILE.fullName.split(' ')[0]
   let showFirstSearchGuide = false
   let showFindLeadsUpdate = false
+  let accountId: string | undefined
+  let followUps: DashboardFollowUp[] | null = null
 
   if (isSupabaseConfigured) {
     // Real instance: start from a clean zero/empty state and only overwrite
@@ -146,6 +150,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
         data: { user },
       } = await supabase.auth.getUser()
       const userId = user?.id
+      accountId = userId
       showFindLeadsUpdate = !paymentSuccess && now.getTime() < FIND_LEADS_NOTICE_END &&
         Date.parse(user?.created_at ?? '') < FIND_LEADS_UPDATE
 
@@ -195,7 +200,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
         // usage_limits / users_profile use .maybeSingle(): a brand-new user has
         // no row yet, and .single() errors on zero rows (which previously left
         // the mock 847/23/5/12 numbers in place). Every metric defaults to 0.
-        const [usageRes, searchRes, profileRes, totalsRes] = await Promise.all([
+        const [usageRes, searchRes, profileRes, totalsRes, followUpsRes] = await Promise.all([
           supabase
             .from('usage_limits')
             .select('*')
@@ -216,7 +221,27 @@ export default async function DashboardPage({ searchParams }: PageProps) {
             .from('search_history')
             .select('result_count')
             .eq('user_id', userId),
+          supabase
+            .from('leads')
+            .select('id, business_name, notes, website, opportunity_evidence, follow_up_due_on, follow_up_revision')
+            .eq('user_id', userId)
+            .not('follow_up_due_on', 'is', null)
+            .order('follow_up_due_on')
+            .order('id')
+            .limit(6),
         ])
+
+        if (!followUpsRes.error) {
+          followUps = (followUpsRes.data ?? []).map((row) => ({
+            id: row.id,
+            businessName: row.business_name,
+            notes: row.notes,
+            website: row.website ?? '',
+            opportunityEvidence: normalizeWebsiteCheckEvidence(row.opportunity_evidence, row.website ?? ''),
+            dueOn: row.follow_up_due_on,
+            revision: row.follow_up_revision,
+          }))
+        }
 
         // "Total leads found" is a real aggregate: the sum of result counts
         // across every search this user has run (0 when they've run none) —
@@ -343,6 +368,10 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           </div>
         )}
       </div>
+
+      {!showFirstSearchGuide && (
+        <ProspectingOverview key={accountId ?? 'guest'} accountId={accountId} followUps={followUps} />
+      )}
 
       {showFindLeadsUpdate && (
         <section aria-labelledby="find-leads-update" className="flex flex-col gap-2 rounded-2xl border border-sand bg-paper-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">

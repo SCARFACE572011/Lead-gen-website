@@ -8,6 +8,7 @@ import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-modu
 
 const originalDirectory = process.cwd()
 const fixtureDirectory = await mkdtemp(join(tmpdir(), 'leadzipp-pilot-test-'))
+const { tradeSearchSuggestions } = await loadTypeScriptModule(modulePath('src/lib/tradeSearch.ts'))
 const {
   searchLeadsOverturePilot,
   resolveOvertureSearchLocation,
@@ -22,6 +23,7 @@ const {
     '@/lib/leadOpportunity': modulePath('src/lib/leadOpportunity.ts'),
     '@/lib/outreachOpportunity': modulePath('src/lib/outreachOpportunity.ts'),
     '@/lib/scoring': modulePath('src/lib/scoring.ts'),
+    '@/lib/tradeSearch': modulePath('src/lib/tradeSearch.ts'),
     '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts'),
   },
 )
@@ -78,9 +80,13 @@ const civicAndPrivateFixtures = [
   categories: [basicCategory, 'community_and_government'],
   websites: website ? [website] : restaurant.websites,
 }))
+const hvac = {
+  ...restaurant, id: 'hvac-company', name: 'Comfort Pros', address: '410 Example Street',
+  basicCategory: 'heating_and_air_conditioning', categories: ['heating_and_air_conditioning'],
+}
 const market = {
   bounds: [-75.204, 40.232, -75.047, 40.381],
-  records: [restaurant, second, secondDuplicate, comparisonChain, workshop, bakery, distantAdvisors, ...civicAndPrivateFixtures,
+  records: [restaurant, second, secondDuplicate, comparisonChain, workshop, bakery, distantAdvisors, hvac, ...civicAndPrivateFixtures,
     ...Array.from({ length: 300 }, (_, i) => ({
       ...distantAdvisors, id: `advisor-${i}`, name: `Advisor ${i}`, address: `${i + 10} Example Street`,
       lat: 40.31 + i / 100_000, websites: ['https://financial.example.com'],
@@ -146,6 +152,24 @@ test('coverage lists the archive release and available ZIPs by region', async ()
     { label: 'Doylestown area', zipCodes: ['18901', '18902'] },
     { label: 'Los Angeles area', zipCodes: ['90012'] },
   ])
+})
+
+test('common service terms match catalog categories without overriding a selected business type', async () => {
+  const query = { zipCode: '18901', radiusMiles: 5, exactZip: true, keyword: 'A/C repair' }
+  const result = await searchLeadsOverturePilot({ ...query, category: 'Custom Keyword' })
+  assert.deepEqual(result.leads.map(({ businessName, category }) => [businessName, category]), [['Comfort Pros', 'HVAC Services']])
+  assert.equal((await searchLeadsOverturePilot({ ...query, category: 'HVAC Services' })).total, 1)
+  assert.equal((await searchLeadsOverturePilot({ ...query, category: 'Restaurants' })).total, 0)
+  assert.equal((await searchLeadsOverturePilot({ ...query, category: 'Custom Keyword', keyword: 'ABC AC Repair' })).total, 0)
+})
+
+test('suggested searches keep the user’s other filters and offer distinct changes', () => {
+  const search = { zipCode: '18901', radiusMiles: 25, exactZip: true, category: 'Custom Keyword', keyword: 'A/C repair', hasPhone: true }
+  const [nearby, related] = tradeSearchSuggestions(search)
+  assert.deepEqual(nearby.params, { ...search, exactZip: false, radiusMiles: 5 })
+  assert.deepEqual(related.params, { ...search, category: 'Electricians', keyword: undefined })
+  const atMax = { zipCode: '', location: 'Berlin', radiusKm: 10, radiusMiles: 6.21, category: '' }
+  assert.deepEqual(tradeSearchSuggestions(atMax), [])
 })
 
 test('exact ZIP search matches postal-code prefixes rather than filtering by the radius', async () => {

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { readSavedSearchOptions, type SavedSearch } from '@/types/saved-search'
 import { savedSearchesLimiter, checkRateLimit } from '@/lib/ratelimit'
@@ -6,6 +6,7 @@ import { requireActiveUser } from '@/lib/requireActiveUser'
 import { getPlanPolicy } from '@/lib/planPolicy'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { resolveProductAccess } from '@/lib/productAccess'
+import { readTerritoryFeed, refreshSavedTerritory } from '@/lib/savedTerritories'
 
 function serviceClient() {
   return createServiceClient(
@@ -37,6 +38,7 @@ function toSavedSearch(row: Record<string, unknown>): SavedSearch {
     radiusKm: radiusKm ?? undefined,
     searchOptions: readSavedSearchOptions(row.search_options),
     alertEnabled: row.alert_enabled as boolean,
+    alertCadence: row.alert_cadence === 'weekly' || row.alert_cadence === 'daily' ? row.alert_cadence : undefined,
     lastPlaceIds: row.last_place_ids as string[],
     lastRunAt: (row.last_run_at as string | null) ?? undefined,
     createdAt: row.created_at as string,
@@ -101,7 +103,13 @@ export async function GET() {
     return NextResponse.json({ error: 'Failed to fetch saved searches' }, { status: 500 })
   }
 
-  return NextResponse.json({ searches: (data ?? []).map(toSavedSearch) })
+  const territory = process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? await readTerritoryFeed(serviceClient(), user.id).catch(() => null)
+    : null
+  return NextResponse.json({
+    searches: (data ?? []).map(toSavedSearch),
+    ...(territory && { territory, territoryUpdateCount: territory.count }),
+  }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 export async function POST(request: NextRequest) {
@@ -113,7 +121,8 @@ export async function POST(request: NextRequest) {
   if (!auth.ok) return auth.response
   const { user } = auth
 
-  const access = await resolveProductAccess(serviceClient(), user.id, auth.profile)
+  const db = serviceClient()
+  const access = await resolveProductAccess(db, user.id, auth.profile)
   if (!access) {
     return NextResponse.json(
       { error: 'Could not verify your saved-search allowance. Please retry.' },
@@ -248,5 +257,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Failed to save search' }, { status: 500 })
   }
 
-  return NextResponse.json({ search: toSavedSearch(data as Record<string, unknown>) }, { status: 201 })
+  const saved = data as Record<string, unknown>
+  if ('alert_cadence' in saved) {
+    after(async () => {
+      try {
+        await refreshSavedTerritory(db, saved)
+      } catch (error) {
+        // Saving the filters succeeds even when a baseline needs a retry.
+        console.warn('[saved-searches] baseline unavailable', error)
+      }
+    })
+  }
+  return NextResponse.json({ search: toSavedSearch(saved) }, { status: 201 })
 }

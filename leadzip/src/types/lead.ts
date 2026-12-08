@@ -52,6 +52,8 @@ export interface Lead {
   screenshotUrl?: string
   pipelineStage?: PipelineStage
   stageUpdatedAt?: string
+  followUpDueOn?: string | null
+  followUpRevision?: string | null
 }
 
 export interface DigitalHealthDetails {

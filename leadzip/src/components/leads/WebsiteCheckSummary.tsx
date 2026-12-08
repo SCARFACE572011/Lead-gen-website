@@ -9,7 +9,7 @@ const checkDateFormat = new Intl.DateTimeFormat('en', {
   timeZone: 'UTC',
 })
 
-export function WebsiteCheckSummary({ lead, className }: { lead: Lead; className?: string }) {
+export function WebsiteCheckSummary({ lead, className }: { lead: Pick<Lead, 'website' | 'opportunityEvidence'>; className?: string }) {
   const check = getWebsiteCheck(lead)
   if (!check) return null
   const findings = websiteOpportunityFindings(lead)

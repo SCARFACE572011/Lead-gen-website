@@ -35,6 +35,8 @@ export type AnalyticsEvent =
   | 'first_nonempty_lead_search'
   | 'first_lead_saved'
   | 'first_verified_lead_saved'
+  | 'lead_saved'
+  | 'follow_up_completed'
   | 'checkout_started'
   | 'first_territory_request_submitted'
   | 'free_audit_started'
@@ -92,6 +94,9 @@ export interface AnalyticsEventProps {
   first_lead_saved: { within_24_hours: boolean }
   /** First saved prospect with a fresh website finding after the measured search. */
   first_verified_lead_saved: { within_five_minutes: boolean }
+  /** Confirmed prospecting actions for measuring repeat use. */
+  lead_saved: Record<string, never>
+  follow_up_completed: Record<string, never>
   /**
    * Owned by the pricing page. Fired when the visitor clicks a plan CTA and we
    * are about to hand off to Stripe Checkout, BEFORE the redirect.

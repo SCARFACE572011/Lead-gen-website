@@ -29,6 +29,12 @@ aliases['@/types/saved-search'] = modulePath('src/types/saved-search.ts')
 aliases['@/lib/providers/overturePilotCoverage'] = modulePath('src/lib/providers/overturePilotCoverage.ts')
 aliases['@/lib/auditReport'] = modulePath('src/lib/auditReport.ts')
 aliases['@/lib/healthScore'] = modulePath('src/lib/healthScore.ts')
+aliases['server-only'] = stub
+aliases['@/lib/savedTerritories'] = modulePath('src/lib/savedTerritories.ts')
+aliases['@/lib/savedTerritoryDiff'] = modulePath('src/lib/savedTerritoryDiff.ts')
+aliases['@/lib/territoryWeeklyDigest'] = modulePath('src/lib/territoryWeeklyDigest.ts')
+aliases['@/lib/websiteCheckCache'] = modulePath('src/lib/websiteCheckCache.ts')
+aliases['@/lib/leadOpportunity'] = modulePath('src/lib/leadOpportunity.ts')
 
 // Each import and request uses the test doubles above, including the mail transport.
 Object.assign(process.env, {
@@ -119,6 +125,21 @@ test('a limited worldwide scan can offer other listings without logging a false 
   assert.equal(result.alternatives.total, 500)
   assert.deepEqual(state.released, ['test-receipt'])
   assert.deepEqual(state.writes, [])
+})
+
+test('a completed search with no matches leaves broader searches to the user', async (t) => {
+  process.env.LEADZIPP_DATA_MODE = 'overture-pilot'
+  t.after(() => { delete process.env.LEADZIPP_DATA_MODE })
+  installProvider((params) => {
+    assert.equal(params.category, 'Roofing')
+    assert.equal(params.exactZip, true)
+    return { leads: [], total: 0, coverage: 'covered' }
+  })
+  const response = await interactive.POST(post('leads/search', { zipCode: '18901', exactZip: true, category: 'Roofing', includeAlternatives: false }))
+  assert.equal(response.status, 200)
+  const result = await response.json()
+  assert.equal(result.total, 0)
+  assert.equal(result.alternatives, undefined)
 })
 
 test('interactive search reports an outage without saving a zero-result history entry', async () => {

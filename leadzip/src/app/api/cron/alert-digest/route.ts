@@ -3,13 +3,14 @@ import { createClient } from '@supabase/supabase-js'
 import { createLeadZippMailer } from '@/lib/leadZippMail'
 import { searchLeadsCombined } from '@/lib/providers/combinedProvider'
 import { buildCacheKey, CACHE_TTL_MS } from '@/lib/leadsCache'
-import { isUsZip } from '@/lib/geocode'
-import type { SearchParams, SearchResult, Lead } from '@/types/lead'
+import type { SearchResult, Lead } from '@/types/lead'
 import { SITE_URL } from '@/lib/siteUrl'
 import { resolveProductAccess } from '@/lib/productAccess'
 import { getPlanPolicy } from '@/lib/planPolicy'
 import { isOvertureLeadId, isOverturePilot, OVERTURE_SOURCE } from '@/lib/providers/overturePilotCoverage'
 import { readSavedSearchOptions, savedSearchUrl } from '@/types/saved-search'
+import { filterTerritoryMatches, paramsForSavedSearch, recordTerritorySnapshot, territorySnapshotOutcome } from '@/lib/savedTerritories'
+import { sendTerritoryWeeklyDigest } from '@/lib/territoryWeeklyDigest'
 
 const siteUrl = SITE_URL
 
@@ -39,58 +40,6 @@ const ADMIN_ALERT_REFRESH_CAP_PER_RUN = 50
 // Cache key + TTL come from src/lib/leadsCache.ts. Every cache MISS bills the paid
 // Google Places API, so alert diffs must reuse the same leads_cache pool the search
 // route warms instead of re-billing on every run.
-
-/**
- * Rebuild the SearchParams an interactive search would have used for a saved row,
- * so this cron lands on the SAME cache key.
- *
- * saved_searches stores the location in one text `zip` column: a US ZIP for the ZIP
- * fast path, or free text ("Berlin, Germany") for a worldwide search. Treating that
- * free text as a ZIP built the key "Berlin, Germany|Plumbers|6", which no
- * interactive search can ever produce, so every nightly run re-billed the provider
- * and shared nothing back. Mirroring the search route's own mode detection puts
- * international rows on the "intl:" key instead.
- *
- * country_code and radius_km are FEATURE-DETECTED: saved_searches may or may not
- * have those columns yet (20260812_saved_search_country.sql is applied by hand),
- * and the row comes from a `select('*')`, so a missing column is simply absent.
- * When they are absent this behaves exactly as it did before they existed.
- */
-function paramsForSavedSearch(row: Record<string, unknown>): SearchParams {
-  const locationText = ((row.zip as string | null) ?? '').trim()
-  const countryCode = ((row.country_code as string | null | undefined) ?? '').trim().toUpperCase()
-  const usIntent = countryCode === '' || countryCode === 'US'
-  const radiusMiles = (row.radius as number | null) ?? 25
-  // radius_km is the canonical radius for a worldwide row, because the legacy
-  // `radius` column is integer MILES and km -> miles -> km is LOSSY for two of the
-  // five radius options the UI offers: 1 km saves as 1 mi and re-keys as 2km,
-  // 25 km saves as 16 mi and re-keys as 26km (5/10/50 km land back on themselves).
-  // Those two therefore keyed off the interactive cache pool entirely and re-billed
-  // the provider every night. Rows saved before the migration have no radius_km, so
-  // they keep the old converted-miles behavior rather than changing key mid-life.
-  const rawKm = row.radius_km as number | null | undefined
-  const radiusKm = typeof rawKm === 'number' && rawKm > 0 ? Math.round(rawKm) : undefined
-  const keyword = (row.keyword as string | null) ?? undefined
-  const category = (row.category as string | null) ?? ''
-  const options = readSavedSearchOptions(row.search_options)
-
-  // US ZIP fast path — byte-for-byte the legacy params (no radiusKm, no country),
-  // so the legacy cache key `{zip}|{category}|{miles}` is reproduced exactly.
-  if (usIntent && isUsZip(locationText)) {
-    return { zipCode: locationText, radiusMiles, category, keyword, ...options }
-  }
-  return {
-    ...options,
-    exactZip: undefined,
-    zipCode: '',
-    location: locationText,
-    countryCode: countryCode || undefined,
-    radiusMiles,
-    radiusKm,
-    category,
-    keyword,
-  }
-}
 
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
@@ -160,6 +109,8 @@ export async function GET(request: NextRequest) {
     (profiles ?? []).map((p) => [p.id as string, { email: p.email as string, full_name: p.full_name as string | undefined }])
   )
 
+  const runAt = new Date()
+  const weeklyDay = runAt.getUTCDay() === 1
   const alertAccess = new Map<
     string,
     { subjectUserId: string; limit: number | null }
@@ -184,6 +135,7 @@ export async function GET(request: NextRequest) {
   let entitlementSkipped = 0
   let providerSkipped = 0
   let coverageSkipped = 0
+  let weeklyEmailed = 0
   const processedBySubject = new Map<string, number>()
   const refreshedBySubject = new Map<string, number>()
 
@@ -198,10 +150,16 @@ export async function GET(request: NextRequest) {
       continue
     }
     processedBySubject.set(access.subjectUserId, alreadyProcessed + 1)
+    const weekly = row.alert_cadence === 'weekly'
+    if (weekly && !weeklyDay) continue
 
     try {
       const params = paramsForSavedSearch(row as Record<string, unknown>)
       const pilot = isOverturePilot()
+      if (weekly && !pilot) {
+        coverageSkipped++
+        continue
+      }
       const canTrackSource = 'last_result_source' in row
       if (pilot && !canTrackSource) {
         // A pilot alert needs a durable seed marker to stop it comparing
@@ -216,6 +174,7 @@ export async function GET(request: NextRequest) {
         continue
       }
 
+      const observedAt = new Date().toISOString()
       let result: SearchResult
       if (pilot) {
         // Pilot refinements query the local dataset directly. The old cache
@@ -289,16 +248,34 @@ export async function GET(request: NextRequest) {
         continue
       }
 
-      const keyword = pilot || params.category === 'Custom Keyword' ? '' : params.keyword?.trim().toLowerCase() ?? ''
-      const matchingLeads = result.leads.filter((lead) => (
-        (!keyword || lead.businessName.toLowerCase().includes(keyword)) &&
-        (!params.hasWebsite || Boolean(lead.website)) &&
-        (!params.noWebsite || (!lead.website && lead.websiteStatus !== 'unknown')) &&
-        (!params.websiteUnlisted || lead.websiteStatus === 'unknown') &&
-        (!params.hasPhone || Boolean(lead.phone)) &&
-        (!params.minRating || (lead.rating != null && lead.rating >= params.minRating)) &&
-        (!params.minReviews || (lead.reviewCount != null && lead.reviewCount >= params.minReviews))
-      ))
+      const matchingLeads = filterTerritoryMatches(result.leads, params, pilot)
+      const completeTerritory = pilot && territorySnapshotOutcome(result) === 'complete'
+      if (completeTerritory) {
+        try {
+          await recordTerritorySnapshot(supabase, row.id, row.user_id, OVERTURE_SOURCE, matchingLeads, observedAt)
+        } catch (error) {
+          if (weekly) throw error
+          // The in-product feed can fail independently of existing daily alerts.
+          console.warn('alert-digest: territory comparison failed', error)
+        }
+      }
+      if (weekly) {
+        const profile = profileMap.get(row.user_id as string)
+        if (profile?.email && await sendTerritoryWeeklyDigest(supabase, mailer, row.id, row.user_id, profile.email, runAt)) {
+          weeklyEmailed++
+        }
+        if (completeTerritory) {
+          const snapshot = await supabase.from('saved_searches').update({
+            last_place_ids: matchingLeads.map((lead) => lead.id),
+            last_run_at: observedAt,
+            last_result_source: OVERTURE_SOURCE,
+          }).eq('id', row.id as string).eq('alert_cadence', 'weekly')
+          if (snapshot.error) throw snapshot.error
+        }
+        processed++
+        continue
+      }
+
       const newIds = matchingLeads.map((l) => l.id)
       const lastIds: string[] = (row.last_place_ids as string[]) ?? []
       const switchedProvider = newIds.length > 0 && lastIds.length > 0 &&
@@ -333,7 +310,7 @@ export async function GET(request: NextRequest) {
         const text = [
           `Hey ${firstName},`,
           '',
-          `Your saved search "${row.name}" found ${n} new business${n === 1 ? '' : 'es'} since yesterday.`,
+          `Your saved search "${row.name}" found ${n} new match${n === 1 ? '' : 'es'} since the last check.`,
           '',
           `→ View in LeadZipp: ${searchUrl}`,
           '',
@@ -372,5 +349,5 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ processed, emailed, quotaSkipped, entitlementSkipped, providerSkipped, coverageSkipped })
+  return NextResponse.json({ processed, emailed, weeklyEmailed, quotaSkipped, entitlementSkipped, providerSkipped, coverageSkipped })
 }

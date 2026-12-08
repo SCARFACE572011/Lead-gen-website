@@ -1,5 +1,6 @@
 import type { Lead, LeadStatus, PipelineStage } from '@/types/lead'
 import { normalizeWebsiteCheckEvidence } from '@/lib/leadOpportunity'
+import { isCalendarDate, isFollowUpRevision } from '@/lib/leadFollowUp'
 import { isOvertureLeadId, OVERTURE_LICENSES, OVERTURE_SOURCE } from '@/lib/providers/overturePilotCoverage'
 
 type SavedLeadRow = Record<string, unknown>
@@ -87,5 +88,9 @@ export function mapSavedLeadRow(row: SavedLeadRow): Lead {
     digitalHealthScore: nullableNumber(row.digital_health_score) ?? undefined,
     pipelineStage: PIPELINE_STAGES.has(rawPipelineStage) ? rawPipelineStage : 'new',
     stageUpdatedAt: optionalText(row.stage_updated_at),
+    ...('follow_up_due_on' in row && 'follow_up_revision' in row ? {
+      followUpDueOn: isCalendarDate(row.follow_up_due_on) ? row.follow_up_due_on : null,
+      followUpRevision: isFollowUpRevision(row.follow_up_revision) ? row.follow_up_revision : null,
+    } : {}),
   }
 }

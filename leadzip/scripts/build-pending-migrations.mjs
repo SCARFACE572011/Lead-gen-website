@@ -49,6 +49,9 @@ const PENDING = [
   '20260818_email_credits.sql',
   '20261207_pro_trial_search_limit.sql',
   '20261208_free_live_search_limit.sql',
+  '20261208_lead_provider_ids.sql',
+  '20261208010000_saved_territory_updates.sql',
+  '20261209_lead_follow_ups.sql',
 ]
 
 const DESCRIPTIONS = {
@@ -66,6 +69,9 @@ const DESCRIPTIONS = {
   '20260818_email_credits.sql': 'Email Finder credit ledger, accounts, purchases',
   '20261207_pro_trial_search_limit.sql': 'five live searches during the Pro trial',
   '20261208_free_live_search_limit.sql': 'five live searches per month on the Free plan',
+  '20261208_lead_provider_ids.sql': 'allows directory provider IDs on older UUID-based lead tables',
+  '20261208010000_saved_territory_updates.sql': 'saved-territory comparisons and weekly opt-in email',
+  '20261209_lead_follow_ups.sql': 'calendar dates for saved-lead follow-ups',
 }
 
 function build() {

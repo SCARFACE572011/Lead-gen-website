@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return searchError('Enter a ZIP code or city to start.', 'invalid_location', 400)
     }
-    const body = parsed as SearchParams
+    const body = parsed as SearchParams & { includeAlternatives?: boolean }
     const pilot = isOverturePilot()
     const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
     const addressText = (value: unknown) => typeof value === 'string' ? value.trim().slice(0, 160) : ''
@@ -560,10 +560,11 @@ export async function POST(request: NextRequest) {
       results.leads = applyPoolFilters(poolLeads, body)
       results.total = results.leads.length
       results.alternatives = cacheAlternatives(poolLeads, results.leads)
-    } else if (results.total === 0 && !body.offset &&
+    } else if ((body.includeAlternatives !== false || (incompleteArea && results.degraded)) && results.total === 0 && !body.offset &&
       (body.category || body.keyword || body.hasPhone || body.hasWebsite || body.websiteUnlisted || body.exactZip)) {
-      // Offer alternatives separately. If a ZIP-only search had no refinements,
-      // nearby radius results can still help when listings omit the ZIP field.
+      // Preserve the default alternatives for existing callers and recover
+      // available listings if only part of the source could be read. The search
+      // form lets the user pick a broader query after a completed search.
       try {
         const narrow = Boolean(body.category || body.keyword || body.hasPhone || body.hasWebsite || body.websiteUnlisted)
         const exactZip = narrow && body.exactZip

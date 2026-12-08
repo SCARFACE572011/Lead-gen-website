@@ -33,6 +33,8 @@ export function savedSearchUrl(search: Pick<SavedSearch, 'zip' | 'radius' | 'cat
   return `/search?${query.toString()}`
 }
 
+export type SavedSearchAlertCadence = 'daily' | 'weekly'
+
 export interface SavedSearch {
   id: string
   userId: string
@@ -54,6 +56,7 @@ export interface SavedSearch {
   radiusKm?: number
   searchOptions?: SavedSearchOptions
   alertEnabled: boolean
+  alertCadence?: SavedSearchAlertCadence
   lastPlaceIds: string[]
   lastRunAt?: string
   createdAt: string

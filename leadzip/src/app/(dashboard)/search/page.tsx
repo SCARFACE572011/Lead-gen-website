@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from 'react'
+import { useState, useCallback, useEffect, useEffectEvent, useMemo, useRef, Suspense } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
@@ -30,8 +30,9 @@ import {
 } from '@/lib/leadBulkActions'
 import { getLeadEntitlements } from '@/lib/leadEntitlements'
 import { isOverturePilotUi, OVERTURE_ATTRIBUTION_URL, OVERTURE_LICENSE_URL, OVERTURE_LIMITED_COVERAGE, overtureCoverageFromSource } from '@/lib/providers/overturePilotCoverage'
-import { getWebsiteCheck, hasFreshWebsiteCheck, requestWebsiteCheckOutcome, shortlistWebsiteProspects, websiteCheckHostname, WEBSITE_PROSPECT_LIMIT, type WebsiteCheckResult } from '@/lib/leadOpportunity'
-import { rankOutreachOpportunities } from '@/lib/outreachOpportunity'
+import { getWebsiteCheck, hasFreshWebsiteCheck, requestWebsiteCheckOutcome, shortlistWebsiteProspects, websiteCheckHostname, websiteOpportunityFindings, WEBSITE_PROSPECT_LIMIT, type WebsiteCheckResult } from '@/lib/leadOpportunity'
+import { compareDirectoryOutreachPriority, rankOutreachOpportunities } from '@/lib/outreachOpportunity'
+import { tradeSearchSuggestions } from '@/lib/tradeSearch'
 import { mergeLeadEmail, type LeadEmail, type LeadEmailFound } from '@/lib/leadEmail'
 import { SearchFilters } from '@/components/leads/SearchFilters'
 import { SearchCoverage } from '@/components/leads/SearchCoverage'
@@ -69,7 +70,7 @@ type SearchResponse = SearchResult & { fetchedAt?: string; fromCache?: boolean }
 type WebsiteCacheResponse = { checks: Array<{ website: string; result: WebsiteCheckResult }> }
 type SearchProblem = { code?: string; message: string }
 type SearchAttempt =
-  | { mode: 'single'; params: SearchParams; offset?: number }
+  | { mode: 'single'; params: SearchParams; offset?: number; checkWebsites?: boolean }
   | { mode: 'bulk'; baseParams: Omit<SearchParams, 'zipCode'>; zips: string[] }
 
 function uncheckedWebsiteUrls(leads: Lead[], lookedUp: ReadonlySet<string>) {
@@ -296,6 +297,8 @@ function SearchPageInner() {
   const [healthCheckProgress, setHealthCheckProgress] = useState<{ done: number; total: number } | null>(null)
   const healthCheckAbortRef = useRef(false)
   const healthCheckScopeRef = useRef(0)
+  const autoCheckScope = useRef<number | undefined>(undefined)
+  const healthCheckRunning = useRef(false)
   const [attemptedWebsiteHosts, setAttemptedWebsiteHosts] = useState(() => new Set<string>())
   const [lookedUpWebsites, setLookedUpWebsites] = useState(() => new Set<string>())
   const [websiteCacheFailed, setWebsiteCacheFailed] = useState(false)
@@ -320,7 +323,10 @@ function SearchPageInner() {
   }
 
   useEffect(() => {
-    if (resultMode === 'all') healthCheckAbortRef.current = true
+    if (resultMode === 'all') {
+      healthCheckAbortRef.current = true
+      autoCheckScope.current = undefined
+    }
   }, [resultMode])
 
   // The browser cache is only a convenience for badges, scoped to this account.
@@ -466,13 +472,13 @@ function SearchPageInner() {
     }
   }, [loadRecentWebsiteChecks, lookedUpWebsites])
 
-  const handleSearch = useCallback(async (params: SearchParams, offset?: number, queuedUrl?: string) => {
+  const handleSearch = useCallback(async (params: SearchParams, offset?: number, queuedUrl?: string, checkWebsites = false) => {
     if (searchInFlight.current) return
     const startedAt = Date.now()
     searchInFlight.current = true
     editingDuringSearch.current = false
     const appending = offset !== undefined
-    setLastAttempt({ mode: 'single', params, offset })
+    setLastAttempt({ mode: 'single', params, offset, checkWebsites })
     setSearchProblem(null)
     setHasSearched(true)
     if (appending) setIsLoadingMore(true)
@@ -491,7 +497,7 @@ function SearchPageInner() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...params,
-          ...(pilot && { offset: offset ?? 0, pageSize: PILOT_PAGE_SIZE, searchToken: searchToken.current, outreachOrder: true }),
+          ...(pilot && { offset: offset ?? 0, pageSize: PILOT_PAGE_SIZE, searchToken: searchToken.current, outreachOrder: true, includeAlternatives: false }),
         }),
       })
 
@@ -545,6 +551,9 @@ function SearchPageInner() {
       setFromCache(result.fromCache ?? false)
       setSourceBannerDismissed(false)
       setLocationLabel(result.locationLabel ?? params.location ?? params.zipCode)
+      if (checkWebsites && !result.degraded && !result.stale && !alternatives && result.source !== 'demo') {
+        autoCheckScope.current = healthCheckScopeRef.current
+      }
       if (!editingDuringSearch.current) setFiltersOpen(false)
 
       // Aggregate usage only, with no search terms or personal data.
@@ -780,11 +789,12 @@ function SearchPageInner() {
       void handleBulkSearch(lastAttempt.baseParams, lastAttempt.zips)
       return
     }
+    const checkWebsites = resultMode === 'prospects' && lastAttempt.checkWebsites
     if (searchProblem?.code === 'search_session_expired') {
       searchToken.current = undefined
-      void handleSearch(lastAttempt.params)
+      void handleSearch(lastAttempt.params, undefined, undefined, checkWebsites)
     } else {
-      void handleSearch(lastAttempt.params, lastAttempt.offset)
+      void handleSearch(lastAttempt.params, lastAttempt.offset, undefined, checkWebsites)
     }
   }
 
@@ -806,6 +816,11 @@ function SearchPageInner() {
       setFormOverride({ url: urlSearch, params: broader })
       void handleSearch(broader)
     }
+  }
+
+  function runRefinedSearch(params: SearchParams) {
+    setFormOverride({ url: urlSearch, params })
+    void handleSearch(params)
   }
 
   const handleWebsiteCheck = useCallback((lead: Lead, result: WebsiteCheckResult) => {
@@ -982,7 +997,8 @@ function SearchPageInner() {
 
   const candidateWebsites = useMemo(() => {
     const sites = new Map<string, Lead>()
-    for (const lead of allLeads) {
+    const ordered = [...allLeads].sort(compareDirectoryOutreachPriority)
+    for (const lead of ordered) {
       const host = websiteCheckHostname(lead.website)
       if (!host) continue
       const previous = sites.get(host)
@@ -997,18 +1013,21 @@ function SearchPageInner() {
   const loadingWebsiteCache = pendingWebsiteLookups.length > 0 && !websiteCacheFailed
 
   async function handleBatchHealthCheck() {
-    if (websitesToCheck.length === 0 || healthCheckProgress || loadingWebsiteCache || websiteCheckLimitReached || searchInFlight.current) return
+    if (websitesToCheck.length === 0 || healthCheckRunning.current || loadingWebsiteCache || websiteCheckLimitReached || searchInFlight.current) return
     const scope = healthCheckScopeRef.current
+    healthCheckRunning.current = true
     let checked = 0
     let attempted = 0
+    let verified = prospects.length
     let interruption: string | undefined
     healthCheckAbortRef.current = false
     setHealthCheckProgress({ done: 0, total: websitesToCheck.length })
     setWebsiteCheckNotice(undefined)
 
     for (const { host, lead } of websitesToCheck) {
-      if (healthCheckAbortRef.current) break
+      if (healthCheckAbortRef.current || verified >= WEBSITE_PROSPECT_LIMIT) break
       const outcome = await requestWebsiteCheckOutcome(lead.website)
+      if (scope !== healthCheckScopeRef.current) break
       if (outcome.status === 'quota_exhausted') {
         setWebsiteCheckLimitReached(true)
         interruption = 'Your website check allowance has been reached.'
@@ -1021,7 +1040,11 @@ function SearchPageInner() {
       attempted++
       setAttemptedWebsiteHosts((previous) => new Set([...previous, host]))
       if (outcome.status === 'checked') {
-        if (hasFreshWebsiteCheck({ ...lead, opportunityEvidence: outcome.result.opportunityEvidence })) checked++
+        const checkedLead = { ...lead, opportunityEvidence: outcome.result.opportunityEvidence }
+        if (hasFreshWebsiteCheck(checkedLead)) {
+          checked++
+          if (websiteOpportunityFindings(checkedLead).length > 0) verified++
+        }
         handleWebsiteCheck(lead, outcome.result)
       }
       setHealthCheckProgress((previous) => previous ? { ...previous, done: previous.done + 1 } : null)
@@ -1031,8 +1054,22 @@ function SearchPageInner() {
       const completed = attempted ? `${checked} of ${attempted} website checks completed.` : ''
       setWebsiteCheckNotice([completed, interruption].filter(Boolean).join(' ') || undefined)
     }
+    healthCheckRunning.current = false
     setHealthCheckProgress(null)
   }
+
+  const checkSearchResults = useEffectEvent(() => {
+    if (autoCheckScope.current !== healthCheckScopeRef.current) return
+    autoCheckScope.current = undefined
+    if (prospects.length < WEBSITE_PROSPECT_LIMIT) void handleBatchHealthCheck()
+  })
+
+  useEffect(() => {
+    if (resultMode !== 'prospects' || isLoading || isLoadingMore || loadingWebsiteCache || healthCheckProgress) return
+    if (autoCheckScope.current !== healthCheckScopeRef.current) return
+    const timer = window.setTimeout(checkSearchResults, 0)
+    return () => window.clearTimeout(timer)
+  }, [resultMode, isLoading, isLoadingMore, loadingWebsiteCache, healthCheckProgress])
 
   const sortedLeads = useMemo(() => {
     if (sortOption === 'outreach') return rankedLeads
@@ -1071,7 +1108,15 @@ function SearchPageInner() {
         lastAttempt.params.hasWebsite || lastAttempt.params.websiteUnlisted || lastAttempt.params.noWebsite ||
         lastAttempt.params.minRating || lastAttempt.params.minReviews || lastAttempt.params.excludeSaved)
     : Boolean(lastAttempt)
+  const searchSuggestions = pilot && lastAttempt?.mode === 'single' ? tradeSearchSuggestions(lastAttempt.params) : []
+  const showFewMatches = !isLoading && !isLoadingMore && !searchProblem && !showAlternatives &&
+    !degraded && !stale && totalFound > 0 && totalFound <= 3 && allLeads.length > 0 && searchSuggestions.length > 0
+  const researchLeads = resultMode === 'prospects'
+    ? rankedLeads.filter(({ id }) => outreachByLeadId.get(id)?.priority === 'research').slice(0, 3) : []
   const secondaryAction = 'inline-flex min-h-11 items-center gap-2 rounded-full border border-sand bg-card px-4 text-sm font-semibold text-ink-soft transition-colors hover:bg-paper-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal disabled:opacity-60'
+  const refinementActions = searchSuggestions.map(({ label, params }) => (
+    <button key={label} type="button" className={secondaryAction} onClick={() => runRefinedSearch(params)}>{label}</button>
+  ))
 
   function searchExample(zipCode: string) {
     const params = { zipCode, category: '', radiusMiles: 5, exactZip: true }
@@ -1082,7 +1127,10 @@ function SearchPageInner() {
 
   function changeResultMode(mode: ResultMode) {
     if (mode === resultMode) return
-    if (mode === 'all') healthCheckAbortRef.current = true
+    if (mode === 'all') {
+      healthCheckAbortRef.current = true
+      autoCheckScope.current = undefined
+    }
     const url = new URL(window.location.href)
     if (mode === 'prospects') url.searchParams.set('view', mode)
     else url.searchParams.delete('view')
@@ -1117,7 +1165,7 @@ function SearchPageInner() {
           <p className="mt-2 max-w-2xl text-sm text-ink-soft">
             {resultMode === 'all'
               ? 'See local listings ranked by outreach priority, with a reason on each result.'
-              : 'Check listed sites and build a shortlist of businesses with specific website issues you can help fix.'}
+              : 'Find verified website issues. Searches reuse recent checks and can check up to five listed sites.'}
           </p>
         )}
       </div>
@@ -1148,7 +1196,10 @@ function SearchPageInner() {
       <div id="lead-search-editor" hidden={!filtersOpen && Boolean(compactParams)}>
         <SearchFilters
           key={currentFormOverride ? JSON.stringify(currentFormOverride) : urlSearch}
-          onSearch={handleSearch}
+          onSearch={(params, checkWebsites) => {
+            if (checkWebsites) changeResultMode('prospects')
+            void handleSearch(params, undefined, undefined, checkWebsites)
+          }}
           onBulkSearch={handleBulkSearch}
           isLoading={isLoading || isLoadingMore}
           initialValues={currentFormOverride ?? initialValues}
@@ -1230,6 +1281,13 @@ function SearchPageInner() {
             <button type="button" className={`${secondaryAction} mt-3`} onClick={broadenSearch} disabled={isLoading || isLoadingMore}>
               Search all nearby businesses
             </button>
+          </div>
+        )}
+
+        {showFewMatches && (
+          <div className="rounded-xl border border-sand bg-paper-2 px-4 py-3">
+            <p className="text-sm font-semibold text-ink">Only {totalFound} {totalFound === 1 ? 'business matches' : 'businesses match'} this search</p>
+            <div className="mt-2 flex flex-wrap gap-2">{refinementActions}</div>
           </div>
         )}
 
@@ -1451,7 +1509,7 @@ function SearchPageInner() {
                   ) : !websiteCheckLimitReached && prospects.length < WEBSITE_PROSPECT_LIMIT && websitesToCheck.length > 0 && (
                     <button type="button" onClick={() => void handleBatchHealthCheck()} disabled={isLoading || isLoadingMore || loadingWebsiteCache} className={secondaryAction}>
                       <Activity className="h-4 w-4" aria-hidden="true" />
-                      {unattemptedWebsites.length ? 'Check' : 'Retry'} {websitesToCheck.length} {websitesToCheck.length === 1 ? 'website' : 'websites'}
+                      {unattemptedWebsites.length ? 'Check' : 'Retry'} {websitesToCheck.length === 1 ? '1 website' : `up to ${websitesToCheck.length} websites`}
                     </button>
                   )}
                 </div>
@@ -1483,8 +1541,27 @@ function SearchPageInner() {
                 )}
               </div>
               {prospects.length > 0 && (
-                <WebsiteProspectList leads={prospects} savedIds={savedLeadIds} selectedIds={selectedIds}
-                  onSave={handleSave} onSelect={handleSelect} />
+                <div className="space-y-2">
+                  <h3 className="font-display font-semibold text-ink">Verified website opportunities</h3>
+                  <WebsiteProspectList leads={prospects} savedIds={savedLeadIds} selectedIds={selectedIds}
+                    onSave={handleSave} onSelect={handleSelect} />
+                </div>
+              )}
+              {researchLeads.length > 0 && (
+                <div className="rounded-xl border border-sand bg-paper-2 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4">
+                    <h3 className="font-display font-semibold text-ink">Worth researching</h3>
+                    <button type="button" className="focus-signal inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-signal underline-offset-4 hover:underline" onClick={() => changeResultMode('all')}>See ranked businesses</button>
+                  </div>
+                  <ul className="divide-y divide-sand">
+                    {researchLeads.map((lead) => (
+                      <li key={lead.id} className="py-2 text-sm">
+                        <p className="font-semibold text-ink">{lead.businessName}</p>
+                        <p className="text-ink-soft">{outreachByLeadId.get(lead.id)?.reason}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </>
           )}
@@ -1592,9 +1669,11 @@ function SearchPageInner() {
             ) : (
               <EmptyState coverage={pilotCoverage}
                 action={(
-                  hasSearchFilters
-                    ? <button type="button" onClick={broadenSearch} className={secondaryAction}>Search all business types</button>
-                    : <button type="button" onClick={editSearch} className={secondaryAction}>Change location or radius</button>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {refinementActions}
+                    {hasSearchFilters && <button type="button" onClick={broadenSearch} className={secondaryAction}>Search all business types</button>}
+                    <button type="button" onClick={editSearch} className={secondaryAction}>Edit search</button>
+                  </div>
                 )}
               />
             )

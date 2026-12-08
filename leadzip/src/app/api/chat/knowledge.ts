@@ -1,3 +1,4 @@
+import { PLAN_POLICY } from '@/lib/planPolicy'
 import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
 // Shared knowledge base for the LeadZipp chat assistant.
@@ -49,7 +50,7 @@ Plans and pricing (monthly, or about 20% less with annual billing):
 
 Trials and offers:
 - Pro and Agency both come with a 7-day free trial. A card is required at signup, and when the 7 days end the card is automatically charged for the chosen plan. Cancel anytime before day 7 and you are not charged. Checkout is handled securely by Stripe.
-- Trial allowances are smaller than full plan allowances. A Pro trial includes 25 live searches and 20 email credits. An Agency trial includes 75 pooled live searches and 50 pooled email credits. Full plan limits apply once paid access begins.
+- Trial allowances are smaller than full plan allowances. A Pro trial includes ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. An Agency trial includes 75 pooled live searches and 50 pooled email credits. Full plan limits apply once paid access begins.
 - Separate from the trial, there is a 14-day money-back guarantee on paid plans: not satisfied within the first 14 days of a paid plan, contact us for a full refund.
 - New signups get 15% off their first month, applied automatically at checkout.
 
@@ -122,7 +123,7 @@ const FAQ_ENTRIES: FaqEntry[] = [
     id: 'trial',
     keywords: ['trial', 'free trial', 'try it', 'try before', '7 day', '7-day', 'trial period'],
     answer:
-      'Pro and Agency both come with a 7-day free trial. A card is required at signup, and when the 7 days end it is charged automatically for your chosen plan, so cancel anytime before day 7 if it is not for you and you will not be charged. Pro trials include 25 live searches and 20 email credits, Agency trials include 75 pooled live searches and 50 pooled email credits, and the full plan limits apply once paid access begins. On top of that, paid plans have a separate 14-day money-back guarantee.',
+      `Pro and Agency both come with a 7-day free trial. A card is required at signup, and when the 7 days end it is charged automatically for your chosen plan, so cancel anytime before day 7 if it is not for you and you will not be charged. Pro trials include ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits, Agency trials include 75 pooled live searches and 50 pooled email credits, and the full plan limits apply once paid access begins. On top of that, paid plans have a separate 14-day money-back guarantee.`,
   },
   {
     id: 'discount',

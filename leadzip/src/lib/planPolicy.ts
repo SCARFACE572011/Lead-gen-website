@@ -44,7 +44,7 @@ export const PLAN_POLICY: Record<ProductPlan, PlanPolicy> = {
   },
   pro: {
     liveSearchesPerMonth: 100,
-    trialLiveSearches: 25,
+    trialLiveSearches: 5,
     liveSearchesPerDay: 50,
     savedLeads: 1_000,
     exportRows: null,

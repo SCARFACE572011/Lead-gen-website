@@ -22,7 +22,7 @@ test('trial notifications use the same period and allowance as the usage page', 
   const current = { searches_this_month: 20, last_reset_at: subscription.current_period_start }
   assert.equal(describeLiveSearchUsage(account, stale, subscription, now).used, 0)
   assert.deepEqual(describeLiveSearchUsage(account, current, subscription, now), {
-    used: 20, limit: 25, known: true, periodKey: 'trial:2026-11-25T15:00:00.000Z',
+    used: 20, limit: 5, known: true, periodKey: 'trial:2026-11-25T15:00:00.000Z',
   })
   assert.equal(describeLiveSearchUsage(account, current, { ...subscription, current_period_start: null }, now).known, false)
 })

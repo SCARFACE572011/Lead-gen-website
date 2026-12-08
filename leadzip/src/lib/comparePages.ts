@@ -18,6 +18,7 @@
  * Style rule: no em dashes anywhere in this file's copy.
  */
 
+import { PLAN_POLICY } from './planPolicy'
 import type { Faq } from './seoPages'
 
 export const COMPARISON_AS_OF = 'August 2026'
@@ -516,7 +517,7 @@ const B2BLEADFINDER: ComparisonPage = {
     {
       question: 'Can I try LeadZipp before paying?',
       answer:
-        'Yes. Free includes 25 new live searches a month and 5 welcome email credits with no card. Pro includes 100 live searches and 100 email credits per calendar month, and starts with a 7-day trial that carries 25 live searches and 20 email credits, requires a card, and charges nothing if you cancel before day 7.',
+        `Yes. Free includes 25 new live searches a month and 5 welcome email credits with no card. Pro includes 100 live searches and 100 email credits per calendar month, and starts with a 7-day trial that carries ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits, requires a card, and charges nothing if you cancel before day 7.`,
     },
   ],
   ctaHeading: 'Run the same search in both and compare',

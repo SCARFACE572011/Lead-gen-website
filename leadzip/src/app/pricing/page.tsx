@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { SiteHeader, SiteFooter } from "@/components/marketing/MarketingChrome";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+import { PLAN_POLICY } from "@/lib/planPolicy";
 import { isOverturePilotUi } from "@/lib/providers/overturePilotCoverage";
 
 /* ─── Types ─── */
@@ -179,7 +180,7 @@ const PRICING_FAQS = [
   },
   {
     q: "How does the 7-day free trial work?",
-    a: "First-time subscribers can try Pro or Agency for 7 days. Pro trials include 25 live searches and 20 email credits. Agency trials include 75 pooled live searches and 50 pooled email credits. Cached reruns stay free. Stripe requires a card. Cancel before the trial ends to avoid the first charge. Returning subscribers see their price and when billing starts before confirming checkout.",
+    a: `First-time subscribers can try Pro or Agency for 7 days. Pro trials include ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Agency trials include 75 pooled live searches and 50 pooled email credits. Cached reruns stay free. Stripe requires a card. Cancel before the trial ends to avoid the first charge. Returning subscribers see their price and when billing starts before confirming checkout.`,
   },
   {
     q: "What if I only decide it is not for me after I have been charged?",
@@ -685,7 +686,7 @@ export default function PricingPage() {
               </p>
               <p className="text-sm font-semibold text-ink">7-day trial for first-time subscribers</p>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-                Pro trials include 25 live searches and 20 email credits.
+                Pro trials include {PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits.
                 Agency trials include 75 pooled searches and 50 pooled credits.
                 Stripe requires a card. Cancel before the trial ends to avoid the first charge.
                 Returning subscribers see their billing terms before confirming checkout.

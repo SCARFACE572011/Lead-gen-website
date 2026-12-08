@@ -532,6 +532,7 @@ function PlanTab() {
 
   const meta = PLAN_META[plan]
   const isPaid = plan !== 'free'
+  const isTrial = trialDaysLeft !== null
   const searchesRemaining =
     searchLimit !== null ? Math.max(0, searchLimit - searchesUsed) : null
   const savedRemaining =
@@ -562,7 +563,9 @@ function PlanTab() {
                   </span>
                 )}
               </div>
-              <p className="text-white/80 text-sm mt-1">{meta.tagline}</p>
+              <p className="text-white/80 text-sm mt-1">
+                {isTrial && searchLimit !== null ? `${searchLimit} live searches during the trial` : meta.tagline}
+              </p>
             </div>
             <span className="font-mono text-2xl font-bold">${meta.price}<span className="text-base font-normal text-white/70">/mo</span></span>
           </div>
@@ -597,7 +600,7 @@ function PlanTab() {
 
       {/* Usage Stats */}
       <div className="grid gap-4">
-        <h3 className="font-display text-sm font-bold text-ink">Usage This Month</h3>
+        <h3 className="font-display text-sm font-bold text-ink">{isTrial ? 'Trial usage' : 'Usage this month'}</h3>
 
         <div className="bg-card border border-sand rounded-2xl p-4 space-y-4">
           <div>
@@ -615,7 +618,7 @@ function PlanTab() {
             <p className="text-xs text-stone mt-1.5">
               {searchLimit === null
                 ? 'Platform owner access is not metered.'
-                : `${searchesRemaining?.toLocaleString()} of ${searchLimit.toLocaleString()} remaining this month. Cached reruns and filter changes are free.${workspaceShared ? ' Shared across your Agency workspace.' : ''}`}
+                : `${searchesRemaining?.toLocaleString()} of ${searchLimit.toLocaleString()} remaining ${isTrial ? 'in your trial' : 'this month'}. Cached reruns and filter changes are free.${workspaceShared ? ' Shared across your Agency workspace.' : ''}`}
             </p>
           </div>
 

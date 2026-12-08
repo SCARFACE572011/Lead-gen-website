@@ -18,7 +18,7 @@ test('public plan catalog keeps the value-first search and storage allowances al
     ),
     {
       free: { live: 25, trialLive: 25, saved: 25, bulk: 1, email: 5, seats: 1 },
-      pro: { live: 100, trialLive: 25, saved: 1_000, bulk: 10, email: 100, seats: 1 },
+      pro: { live: 100, trialLive: 5, saved: 1_000, bulk: 10, email: 100, seats: 1 },
       agency: { live: 300, trialLive: 75, saved: 10_000, bulk: 25, email: 500, seats: 5 },
     }
   )

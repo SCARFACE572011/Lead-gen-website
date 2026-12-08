@@ -29,6 +29,8 @@
  * Style rule: no em dashes anywhere in this file's copy.
  */
 
+import { PLAN_POLICY } from './planPolicy'
+
 /* ------------------------------------------------------------------ */
 /* Primitives                                                          */
 /* ------------------------------------------------------------------ */
@@ -1393,10 +1395,10 @@ const CTA_HEADINGS: string[] = [
 ]
 
 const CTA_BODIES: string[] = [
-  'Free gives you 25 new live searches a month and 5 welcome email credits. Pro adds 100 live searches and 100 email credits a month plus bulk ZIP search, opening with a 7-day trial that carries 25 live searches and 20 email credits. Cached reruns and filter changes are free.',
-  'Start Free with 25 live searches and 5 welcome email credits, or take the 7-day Pro trial, which carries 25 live searches and 20 email credits before the full 100 and 100 a month begin. Card required, and nothing is charged if you cancel before day 7.',
+  `Free gives you 25 new live searches a month and 5 welcome email credits. Pro adds 100 live searches and 100 email credits a month plus bulk ZIP search, opening with a 7-day trial that carries ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Cached reruns and filter changes are free.`,
+  `Start Free with 25 live searches and 5 welcome email credits, or take the 7-day Pro trial, which carries ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits before the full 100 and 100 a month begin. Card required, and nothing is charged if you cancel before day 7.`,
   'Run your first {city} searches on Free, with 25 new live territories and free cached refinements. When you want broader coverage, business email credits, and bulk ZIP search, the 7-day Pro trial takes a card and charges nothing if you cancel before it ends.',
-  'Free covers 25 new live searches, enough to see what {city} looks like. Pro adds 100 live searches and 100 email credits a month plus bulk ZIP search, starting with a 7-day trial of 25 live searches and 20 email credits. Cached reruns remain free.',
+  `Free covers 25 new live searches, enough to see what {city} looks like. Pro adds 100 live searches and 100 email credits a month plus bulk ZIP search, starting with a 7-day trial of ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Cached reruns remain free.`,
 ]
 
 /**
@@ -1651,7 +1653,7 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
     {
       question: fill('Do I need to pay to search {cats} in {city}?', t),
       answer: fill(
-        'No. Free includes 25 new live searches a month against the same data, enough to work a neighborhood of {city} and see whether the {cats} here look like your buyer. Pro includes 100 live searches and 100 business-email credits per calendar month, and starts with a 7-day trial that carries 25 live searches and 20 email credits. Cached reruns stay free. A card is required, and nothing is charged if you cancel before day 7.',
+        `No. Free includes 25 new live searches a month against the same data, enough to work a neighborhood of {city} and see whether the {cats} here look like your buyer. Pro includes 100 live searches and 100 business-email credits per calendar month, and starts with a 7-day trial that carries ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Cached reruns stay free. A card is required, and nothing is charged if you cancel before day 7.`,
         t
       ),
     },
@@ -1840,7 +1842,7 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
       {
         question: fill('Do I need a paid plan to search {city}?', t),
         answer: fill(
-          'No. Free includes 25 new live searches a month against the same listings, enough to work a district of {city} and decide whether the market suits your offer. Pro includes 100 live searches and 100 business-email credits per calendar month, and opens with a 7-day trial that carries 25 live searches and 20 email credits. Cached reruns stay free. A card is required, and nothing is charged if you cancel before day 7.',
+          `No. Free includes 25 new live searches a month against the same listings, enough to work a district of {city} and decide whether the market suits your offer. Pro includes 100 live searches and 100 business-email credits per calendar month, and opens with a 7-day trial that carries ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Cached reruns stay free. A card is required, and nothing is charged if you cancel before day 7.`,
           t
         ),
       },
@@ -1970,7 +1972,7 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
       t
     ),
     ctaBody: fill(
-      'Free covers 25 new live searches a month, enough to work a district properly. Pro adds 100 live searches and 100 business-email credits a month plus bulk ZIP search, opening with a 7-day trial of 25 live searches and 20 email credits. Cached reruns and filter refinements stay free.',
+      `Free covers 25 new live searches a month, enough to work a district properly. Pro adds 100 live searches and 100 business-email credits a month plus bulk ZIP search, opening with a 7-day trial of ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Cached reruns and filter refinements stay free.`,
       t
     ),
     relatedPosts: ['local-lead-generation-guide', 'find-local-businesses-without-a-website', 'cold-email-templates-local-business-outreach'],

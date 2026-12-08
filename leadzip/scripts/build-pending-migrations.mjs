@@ -47,6 +47,7 @@ const PENDING = [
   '20260816_saved_lead_count_sync.sql',
   '20260817_feature_usage.sql',
   '20260818_email_credits.sql',
+  '20261207_pro_trial_search_limit.sql',
 ]
 
 const DESCRIPTIONS = {
@@ -62,6 +63,7 @@ const DESCRIPTIONS = {
   '20260816_saved_lead_count_sync.sql': 'keeps saved-lead counts honest',
   '20260817_feature_usage.sql': 'per-feature usage metering',
   '20260818_email_credits.sql': 'Email Finder credit ledger, accounts, purchases',
+  '20261207_pro_trial_search_limit.sql': 'five live searches during the Pro trial',
 }
 
 function build() {

@@ -453,7 +453,7 @@ export async function POST(request: NextRequest) {
           {
             error: daily
               ? `You've hit today's ${limit ?? ''}-search fair-use limit. It resets tomorrow; cached results and filter changes still work.`
-              : `Your ${limit?.toLocaleString() ?? ''} live searches for this month are used. Cached results and filter changes stay free.`,
+              : `You’ve used your live-search allowance${limit == null ? '' : ` of ${limit.toLocaleString()}`}. Cached results and filter changes stay free.`,
             code: 'allowance_exhausted',
             fairUse: daily,
             limitReached: !daily,

@@ -10,6 +10,7 @@ import { safeAuthRedirect, safeSearchAuthRedirect } from "@/lib/authRedirect";
 import { friendlyAuthError } from "../authErrors";
 import { AuthFlowLink } from "../AuthFlowLink";
 import { track, readGclid } from "@/lib/analytics";
+import { PLAN_POLICY } from "@/lib/planPolicy";
 
 /**
  * Attach the stored Google click id to the freshly created profile row so the
@@ -334,6 +335,7 @@ export default function SignupPage() {
             Starting your 7-day {trialPlan === "pro" ? "Pro" : "Agency"} trial
           </p>
           <p className="mt-1 text-sm text-ink-soft">
+            The trial includes {PLAN_POLICY[trialPlan].trialLiveSearches} new live searches.{" "}
             After this step we will take you to Stripe to add a card. You are not charged
             today. Cancel any time before day 7 and you pay nothing.
           </p>

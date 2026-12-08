@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import FaqSchema from "@/components/seo/FaqSchema";
 import SoftwareApplicationSchema from "@/components/seo/SoftwareApplicationSchema";
 import { SITE_URL } from "@/components/seo/site";
+import { PLAN_POLICY } from "@/lib/planPolicy";
 
 const TITLE = "Pricing: Local Lead Generation Plans from $0";
 const DESCRIPTION =
@@ -42,7 +43,7 @@ const PRICING_FAQ = [
   {
     question: "How does the 7-day free trial work?",
     answer:
-      "First-time subscribers can try Pro or Agency for 7 days. Pro trials include 25 live searches and 20 email credits. Agency trials include 75 pooled live searches and 50 pooled email credits. Cached reruns stay free. Stripe requires a card. Cancel before the trial ends to avoid the first charge. Returning subscribers see their price and when billing starts before confirming checkout.",
+      `First-time subscribers can try Pro or Agency for 7 days. Pro trials include ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Agency trials include 75 pooled live searches and 50 pooled email credits. Cached reruns stay free. Stripe requires a card. Cancel before the trial ends to avoid the first charge. Returning subscribers see their price and when billing starts before confirming checkout.`,
   },
   {
     question: "What if I only decide it is not for me after I have been charged?",

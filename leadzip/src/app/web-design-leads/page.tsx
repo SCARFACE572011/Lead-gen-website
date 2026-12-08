@@ -188,6 +188,12 @@ export default function WebDesignLeadsPage() {
             See how website checks work
             <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
+          <p className="mt-2 leading-relaxed text-ink-soft">
+            Deciding how to find prospects? Compare{' '}
+            <Link href="/blog/buy-web-design-leads-vs-build-list" className="font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
+              buying web design leads with building your own list
+            </Link>.
+          </p>
         </section>
 
         <section aria-labelledby="faq-heading" className="border-y border-sand bg-paper-2">

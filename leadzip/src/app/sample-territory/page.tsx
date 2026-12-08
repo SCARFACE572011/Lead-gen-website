@@ -107,10 +107,10 @@ export default function SampleTerritoryPage() {
             ))}
           </dl>
           <Link
-            href="/signup?redirectTo=%2Fsearch"
+            href="/web-design-leads#search-my-area"
             className="mt-5 inline-flex min-h-11 items-center gap-2 rounded font-semibold text-signal hover:underline"
           >
-            Search your own area
+            Search my area
             <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
         </section>

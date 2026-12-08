@@ -492,7 +492,7 @@ export async function POST(request: NextRequest) {
         // would break every signed-in cache-miss search while anonymous search
         // kept working, i.e. the product would look broken only to customers.
         // Fall back to the counting path this route used before the RPC
-        // existed. It is still BOUNDED: Free keeps 25 live searches a month,
+        // existed. It still enforces the Free plan's monthly limit,
         // paid plans keep the 150-a-day fair-use ceiling.
         console.warn('[search] reserve_live_search is unavailable, using the legacy bounded allowance')
         const legacy = await reserveLiveSearchLegacy(

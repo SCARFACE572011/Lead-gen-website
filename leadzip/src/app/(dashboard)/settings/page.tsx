@@ -35,6 +35,7 @@ import {
   MessageCircle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { PLAN_POLICY } from '@/lib/planPolicy'
 import { createClient } from '@/lib/supabase/client'
 import { getWhiteLabel, saveWhiteLabel, type WhiteLabelSettings } from '@/lib/white-label'
 import { CHAT_HIDDEN_KEY, CHAT_VISIBILITY_EVENT } from '@/components/chat/ChatWidget'
@@ -377,9 +378,9 @@ const PLAN_META: Record<PlanId, {
   free: {
     name: 'Free',
     price: 0,
-    searchLimit: 25,
+    searchLimit: PLAN_POLICY.free.liveSearchesPerMonth,
     savedLimit: 25,
-    tagline: '25 searches / month · 25 saved leads',
+    tagline: `${PLAN_POLICY.free.liveSearchesPerMonth} live searches / month · 25 saved leads`,
     upgradeLabel: 'Upgrade to Pro',
   },
   pro: {
@@ -403,7 +404,7 @@ function PlanTab() {
   const [plan, setPlan] = useState<PlanId>('free')
   const [searchesUsed, setSearchesUsed] = useState(0)
   const [savedUsed, setSavedUsed] = useState(0)
-  const [searchLimit, setSearchLimit] = useState<number | null>(25)
+  const [searchLimit, setSearchLimit] = useState<number | null>(PLAN_META.free.searchLimit)
   const [savedLimit, setSavedLimit] = useState<number | null>(25)
   const [workspaceShared, setWorkspaceShared] = useState(false)
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)

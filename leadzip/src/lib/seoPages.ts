@@ -30,6 +30,7 @@
  */
 
 import { PLAN_POLICY } from './planPolicy'
+import type { LEAD_CATEGORIES } from '../types/lead'
 
 /* ------------------------------------------------------------------ */
 /* Primitives                                                          */
@@ -113,6 +114,8 @@ function sample<T>(pool: readonly T[], seed: string, tag: string, count: number)
 
 export interface CategoryDef {
   slug: string
+  /** Exact category used by Find Leads. */
+  searchCategory: (typeof LEAD_CATEGORIES)[number]
   /** Title case plural, used in headings. */
   name: string
   /** Lowercase plural, used mid sentence. */
@@ -142,6 +145,7 @@ export interface CategoryDef {
 export const CATEGORIES: CategoryDef[] = [
   {
     slug: 'plumbers',
+    searchCategory: 'Plumbers',
     name: 'Plumbers',
     plural: 'plumbers',
     singular: 'plumber',
@@ -191,7 +195,7 @@ export const CATEGORIES: CategoryDef[] = [
     faqs: [
       {
         question: 'How many plumbers are there in {city}?',
-        answer: 'LeadZipp does not guess at a number. It runs a live search against Google and Yelp listings for the {city} area and returns the plumbing businesses that are actually listed right now, so the count reflects your radius and your filters rather than a stale database figure. Widen the radius to pull in the surrounding suburbs, or tighten it to work one neighborhood at a time.',
+        answer: 'The result count reflects the available directory listings, radius, and filters for the {city} search. Try a tight radius to review one neighborhood at a time.',
       },
       {
         question: 'Which {city} plumbers should I call first?',
@@ -202,6 +206,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     slug: 'dentists',
+    searchCategory: 'Dentists',
     name: 'Dentists',
     plural: 'dentists',
     singular: 'dentist',
@@ -262,6 +267,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     slug: 'hair-salons',
+    searchCategory: 'Hair & Beauty Salons',
     name: 'Hair Salons',
     plural: 'hair salons',
     singular: 'salon',
@@ -322,6 +328,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     slug: 'restaurants',
+    searchCategory: 'Restaurants',
     name: 'Restaurants',
     plural: 'restaurants',
     singular: 'restaurant',
@@ -382,6 +389,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     slug: 'roofing-contractors',
+    searchCategory: 'Roofing',
     name: 'Roofing Contractors',
     plural: 'roofing contractors',
     singular: 'roofing contractor',
@@ -442,6 +450,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     slug: 'auto-repair-shops',
+    searchCategory: 'Auto Shops',
     name: 'Auto Repair Shops',
     plural: 'auto repair shops',
     singular: 'auto repair shop',
@@ -502,6 +511,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     slug: 'landscapers',
+    searchCategory: 'Landscaping',
     name: 'Landscapers',
     plural: 'landscapers',
     singular: 'landscaper',
@@ -562,6 +572,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     slug: 'hvac-contractors',
+    searchCategory: 'HVAC Services',
     name: 'HVAC Contractors',
     plural: 'HVAC contractors',
     singular: 'HVAC contractor',
@@ -622,6 +633,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     slug: 'chiropractors',
+    searchCategory: 'Chiropractors',
     name: 'Chiropractors',
     plural: 'chiropractors',
     singular: 'chiropractor',
@@ -682,6 +694,7 @@ export const CATEGORIES: CategoryDef[] = [
   },
   {
     slug: 'law-firms',
+    searchCategory: 'Law Firms',
     name: 'Law Firms',
     plural: 'law firms',
     singular: 'law firm',
@@ -803,16 +816,16 @@ export const US_CITIES: UsCityDef[] = [
     state: 'Texas',
     stateCode: 'TX',
     framings: [
-      'Houston is physically enormous and famously unzoned, so commercial and residential sit side by side across the whole region. Service businesses here cover long distances, and a 25 mile radius still leaves most of the metro untouched.',
-      'Heat, humidity and heavy rain define the Houston home service market. Air conditioning, plumbing and roofing all carry year round urgency here, and the {cats} serving that demand rarely have marketing that matches it.',
+      'Start in Houston and search nearby areas separately. Check a business’s service area before you put it on a neighborhood shortlist.',
+      'When you open a listed site, use the same checklist for each business. See whether a customer can find contact options and confirm which services are available locally.',
     ],
     competitiveness:
-      'Houston size works in your favour. There is more small business here than the local agency market can service, and whole suburbs go completely unworked.',
+      'Compare a few businesses in one service area before broadening the search to a new part of Houston.',
     areas: ['Katy', 'Sugar Land', 'The Woodlands', 'Pearland', 'Spring', 'Pasadena', 'Bellaire'],
     radiusMiles: 25,
     faq: {
       question: 'Houston is huge. How do I cover it without duplicating leads?',
-      answer: 'Work it as a set of centered searches rather than one metro sweep, and save each one. LeadZipp keeps your search history, so you can move from Katy to Sugar Land to Pearland without reading the same {cats} twice, and the saved list tells you exactly where you left off when you pick it back up.',
+      answer: 'Run separate searches around Houston, Katy and Sugar Land. Check the address and website before saving a prospect, since a business can appear in more than one search area.',
     },
   },
   {
@@ -947,16 +960,16 @@ export const US_CITIES: UsCityDef[] = [
     state: 'Tennessee',
     stateCode: 'TN',
     framings: [
-      'Nashville has grown fast enough that the business landscape changes noticeably from year to year. New neighborhoods, new restaurants and new service businesses appear constantly, and a lot of them start with nothing more than a social profile and a phone number.',
-      'The metro pulls in a wide ring of towns. Franklin, Brentwood, Murfreesboro and Hendersonville each have their own commercial center, and each supports a set of {cats} that never hear from an agency at all.',
+      'Begin with one Nashville search, then research nearby areas such as Franklin or Brentwood if they fit the territory you serve.',
+      'Use the public business listing to find a website or social profile. Confirm that you have the right business and location before using a finding in outreach.',
     ],
     competitiveness:
-      'Nashville proper draws meaningful agency attention. The surrounding counties draw very little of it.',
+      'Record which service area each Nashville prospect covers so you can tailor the example you share.',
     areas: ['East Nashville', 'Germantown', 'Franklin', 'Brentwood', 'Murfreesboro', 'Hendersonville', 'Bellevue'],
     radiusMiles: 25,
     faq: {
-      question: 'How do I find newly opened businesses in Nashville?',
-      answer: 'Claim the ZIP codes you care about. LeadZipp watches for new business listings in a claimed area and emails you when they appear, which matters in a metro adding businesses as quickly as Nashville is. Reaching a {cat} in their first month is a completely different conversation from reaching them in their third year.',
+      question: 'How do I search beyond central Nashville?',
+      answer: 'Start searches in nearby places such as Franklin or Hendersonville. Check service areas and business addresses when a prospect appears in more than one list.',
     },
   },
   {
@@ -965,16 +978,16 @@ export const US_CITIES: UsCityDef[] = [
     state: 'Ohio',
     stateCode: 'OH',
     framings: [
-      'Columbus is the quiet opportunity on this list. It has genuine metro scale, a stable economy and a fraction of the agency competition the Sun Belt cities carry. The same outreach that gets ignored in Dallas gets a callback here.',
-      'The city spreads into a ring of suburbs that each behave like a small town, and a large university population keeps the local service economy busy year round. Density of {cats} is high relative to how lightly the market is worked.',
+      'Start with Columbus and run separate searches in Dublin or Westerville if you also work in those areas.',
+      'Open the listed website and look for the services it offers, the areas it covers, and how a customer asks for help. Use those details to narrow your shortlist.',
     ],
     competitiveness:
-      'Columbus is one of the least saturated large metros for local marketing services, and that shows up directly in reply rates.',
+      'Check whether each prospect covers the part of Columbus you serve before deciding whether to contact them.',
     areas: ['Short North', 'Dublin', 'Westerville', 'Hilliard', 'Grove City', 'Gahanna', 'Reynoldsburg'],
     radiusMiles: 20,
     faq: {
-      question: 'Is Columbus too small to build a business on?',
-      answer: 'It is one of the largest metros in the Midwest and one of the least contested on this list. Fewer agencies chasing the same owners means higher reply rates on identical outreach, and for a small agency that is usually worth more than raw market size. Volume you cannot reach is not volume.',
+      question: 'How can I tell whether a Columbus listing is a fit?',
+      answer: 'Verify the address and service area, then try one thing a customer would do on the site. Save the business if you find an improvement that matches the services you offer.',
     },
   },
 ]
@@ -987,6 +1000,7 @@ export interface IntlCityDef {
   slug: string
   name: string
   country: string
+  countryCode: string
   /** Short country label for headings and breadcrumbs. */
   countryShort: string
   /** What a postal code is called locally. */
@@ -994,7 +1008,6 @@ export interface IntlCityDef {
   framings: string[]
   competitiveness: string
   areas: string[]
-  radiusKm: number
   /** Categories that read naturally for this market. */
   localCategories: string[]
   /** Two city-specific FAQs. */
@@ -1006,6 +1019,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'london-uk',
     name: 'London',
     country: 'United Kingdom',
+    countryCode: 'GB',
     countryShort: 'UK',
     postalTerm: 'postcode',
     framings: [
@@ -1015,12 +1029,11 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'London has the densest agency market in Europe, and it still cannot cover the number of small businesses in the city. Pick a borough nobody is working and the competition disappears.',
     areas: ['Camden', 'Hackney', 'Islington', 'Croydon', 'Richmond', 'Ealing', 'Greenwich'],
-    radiusKm: 15,
     localCategories: ['plumbers', 'builders', 'hair salons', 'restaurants', 'estate agents', 'driving schools'],
     faqs: [
       {
         question: 'Can I search London by postcode?',
-        answer: 'Worldwide search takes a city, a country and a radius rather than a postcode, so for London you set the city to London, pick the United Kingdom, and then tighten the radius until the circle covers the area you actually want to work. Postcodes still appear in every result address exactly as they are listed, so you can filter or sort your export by them afterwards.',
+        answer: 'Search for London or enter a full postcode with United Kingdom selected. Start with a small radius for one neighbourhood and expand it if you want to cover nearby areas.',
       },
       {
         question: 'Is the data different outside the United States?',
@@ -1032,6 +1045,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'manchester-uk',
     name: 'Manchester',
     country: 'United Kingdom',
+    countryCode: 'GB',
     countryShort: 'UK',
     postalTerm: 'postcode',
     framings: [
@@ -1041,12 +1055,11 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'Manchester agency competition is real in the city center and thin once you get out to Stockport, Bury and the surrounding towns.',
     areas: ['Salford', 'Didsbury', 'Chorlton', 'Stockport', 'Altrincham', 'Ancoats', 'Bury'],
-    radiusKm: 12,
     localCategories: ['plumbers', 'electricians', 'barbers', 'restaurants', 'garages', 'letting agents'],
     faqs: [
       {
         question: 'Does a Manchester search cover the wider Greater Manchester area?',
-        answer: 'It covers whatever your radius covers. Set the city to Manchester and the radius to around 12 kilometres and you will take in the city center, Salford, Chorlton and Didsbury. Push it out toward 25 kilometres and you begin pulling in Stockport, Bolton and Bury, which is useful for trades that travel and wasteful for shops that do not.',
+        answer: 'Start with Manchester and use the map to see which listings are near your search centre. Run a separate search around Salford or Stockport if you want to compare a nearby area.',
       },
       {
         question: 'Are smaller UK cities worth searching separately?',
@@ -1058,6 +1071,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'toronto-canada',
     name: 'Toronto',
     country: 'Canada',
+    countryCode: 'CA',
     countryShort: 'Canada',
     postalTerm: 'postal code',
     framings: [
@@ -1067,7 +1081,6 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'Downtown Toronto is well served by agencies. The suburban belt around it is a much softer market for the same offer.',
     areas: ['North York', 'Scarborough', 'Etobicoke', 'Mississauga', 'Brampton', 'Markham', 'Vaughan'],
-    radiusKm: 25,
     localCategories: ['plumbers', 'dentists', 'HVAC contractors', 'restaurants', 'auto repair shops', 'law firms'],
     faqs: [
       {
@@ -1084,6 +1097,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'sydney-australia',
     name: 'Sydney',
     country: 'Australia',
+    countryCode: 'AU',
     countryShort: 'Australia',
     postalTerm: 'postcode',
     framings: [
@@ -1093,7 +1107,6 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'Sydney has an established agency market concentrated in the inner suburbs. The western and outer suburbs are considerably less worked.',
     areas: ['Parramatta', 'Bondi', 'Chatswood', 'Newtown', 'Manly', 'Liverpool', 'Penrith'],
-    radiusKm: 20,
     localCategories: ['plumbers', 'electricians', 'cafes', 'dentists', 'landscapers', 'auto repair shops'],
     faqs: [
       {
@@ -1110,6 +1123,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'berlin-germany',
     name: 'Berlin',
     country: 'Germany',
+    countryCode: 'DE',
     countryShort: 'Germany',
     postalTerm: 'postal code',
     framings: [
@@ -1119,7 +1133,6 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'Berlin has a large startup and agency scene, but very little of it points at neighborhood trades and shops.',
     areas: ['Mitte', 'Kreuzberg', 'Prenzlauer Berg', 'Charlottenburg', 'Neukölln', 'Friedrichshain', 'Spandau'],
-    radiusKm: 12,
     localCategories: ['restaurants', 'hair salons', 'plumbers', 'dentists', 'auto repair shops', 'fitness studios'],
     faqs: [
       {
@@ -1136,6 +1149,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'munich-germany',
     name: 'Munich',
     country: 'Germany',
+    countryCode: 'DE',
     countryShort: 'Germany',
     postalTerm: 'postal code',
     framings: [
@@ -1145,7 +1159,6 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'Munich has fewer agencies chasing local trades than its economy would suggest, which makes it one of the more comfortable European markets to work cold.',
     areas: ['Schwabing', 'Maxvorstadt', 'Haidhausen', 'Sendling', 'Bogenhausen', 'Pasing', 'Giesing'],
-    radiusKm: 10,
     localCategories: ['restaurants', 'dentists', 'law firms', 'hair salons', 'auto repair shops', 'physiotherapists'],
     faqs: [
       {
@@ -1162,6 +1175,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'paris-france',
     name: 'Paris',
     country: 'France',
+    countryCode: 'FR',
     countryShort: 'France',
     postalTerm: 'postal code',
     framings: [
@@ -1171,7 +1185,6 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'Paris has a substantial agency market, though very little of it works neighborhood businesses street by street.',
     areas: ['Le Marais', 'Montmartre', 'Belleville', 'Boulogne-Billancourt', 'Saint-Denis', 'Vincennes', 'Levallois-Perret'],
-    radiusKm: 8,
     localCategories: ['restaurants', 'hair salons', 'bakeries', 'dentists', 'plumbers', 'law firms'],
     faqs: [
       {
@@ -1188,6 +1201,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'amsterdam-netherlands',
     name: 'Amsterdam',
     country: 'Netherlands',
+    countryCode: 'NL',
     countryShort: 'Netherlands',
     postalTerm: 'postal code',
     framings: [
@@ -1197,7 +1211,6 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'Dutch businesses are comfortable buying digital services, so the market is competitive but the buyers are educated and the sales cycle is short.',
     areas: ['Jordaan', 'De Pijp', 'Amsterdam-Noord', 'Zuidoost', 'Haarlem', 'Amstelveen', 'Diemen'],
-    radiusKm: 10,
     localCategories: ['restaurants', 'hair salons', 'bike shops', 'dentists', 'plumbers', 'fitness studios'],
     faqs: [
       {
@@ -1214,6 +1227,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'madrid-spain',
     name: 'Madrid',
     country: 'Spain',
+    countryCode: 'ES',
     countryShort: 'Spain',
     postalTerm: 'postal code',
     framings: [
@@ -1223,7 +1237,6 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'Agency attention in Madrid concentrates on larger companies. Neighborhood businesses are lightly worked by comparison.',
     areas: ['Salamanca', 'Chamberí', 'Malasaña', 'Chamartín', 'Vallecas', 'Getafe', 'Alcalá de Henares'],
-    radiusKm: 10,
     localCategories: ['restaurants', 'hair salons', 'dentists', 'plumbers', 'auto repair shops', 'gyms'],
     faqs: [
       {
@@ -1240,6 +1253,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'dubai-uae',
     name: 'Dubai',
     country: 'United Arab Emirates',
+    countryCode: 'AE',
     countryShort: 'UAE',
     postalTerm: 'area',
     framings: [
@@ -1249,7 +1263,6 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'Dubai has a busy agency market aimed at larger brands. Independent trades, clinics and small retail are far less contested.',
     areas: ['Business Bay', 'Deira', 'Jumeirah', 'Al Quoz', 'Dubai Marina', 'Al Barsha', 'Bur Dubai'],
-    radiusKm: 15,
     localCategories: ['restaurants', 'salons and spas', 'auto repair shops', 'clinics', 'cleaning companies', 'fitness studios'],
     faqs: [
       {
@@ -1266,6 +1279,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'riyadh-saudi-arabia',
     name: 'Riyadh',
     country: 'Saudi Arabia',
+    countryCode: 'SA',
     countryShort: 'Saudi Arabia',
     postalTerm: 'district',
     framings: [
@@ -1275,7 +1289,6 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'The agency market in Riyadh is oriented toward enterprise and government work. Small business marketing is a comparatively open field.',
     areas: ['Olaya', 'Al Malaz', 'Al Nakheel', 'Diplomatic Quarter', 'Al Sahafah', 'Qurtubah', 'Irqah'],
-    radiusKm: 15,
     localCategories: ['restaurants', 'clinics', 'auto repair shops', 'salons and spas', 'contractors', 'retail shops'],
     faqs: [
       {
@@ -1292,6 +1305,7 @@ export const INTL_CITIES: IntlCityDef[] = [
     slug: 'mumbai-india',
     name: 'Mumbai',
     country: 'India',
+    countryCode: 'IN',
     countryShort: 'India',
     postalTerm: 'PIN code',
     framings: [
@@ -1301,7 +1315,6 @@ export const INTL_CITIES: IntlCityDef[] = [
     competitiveness:
       'India has a deep digital services market, so price competition is real. Differentiate on the quality of the targeting rather than on the build.',
     areas: ['Andheri', 'Bandra', 'Dadar', 'Powai', 'Lower Parel', 'Thane', 'Navi Mumbai'],
-    radiusKm: 8,
     localCategories: ['restaurants', 'salons', 'clinics', 'coaching centers', 'auto repair shops', 'retail shops'],
     faqs: [
       {
@@ -1321,56 +1334,56 @@ export const INTL_CITIES: IntlCityDef[] = [
 /* ------------------------------------------------------------------ */
 
 const HOOKS: string[] = [
-  'Every {cat} in {city} is already listed somewhere online. The only question worth asking is how many of those listings lead anywhere at all.',
-  'There is no shortage of {cats} in {city}. There is a serious shortage of {cats} with a web presence that does anything for them.',
-  'Open a map of {city}, drop a pin, and you will find {cats} on almost every commercial strip. Most of them are close to invisible in search.',
-  'If you sell websites, local SEO or ads to small businesses, {cats} in {city} are one of the easiest lists you can work.',
-  '{city} has enough {cats} to keep a small agency busy for a year. The trick is knowing which ones to call first, and in what order.',
-  'A bought list of {cats} goes stale within months. A live map of {city} does not, because it is read fresh every time you search.',
+  'Build a prospect list of {cats} in {city}. Open the listed websites and save the businesses where you can see a reason to reach out.',
+  'Find {cats} in {city} by area, then check the website and contact details before adding a business to your shortlist.',
+  'Start your {city} prospect search with one trade. Review available listings for {cats} and see which websites you want to check.',
+  'If you sell websites, local SEO or ads, use a search for {cats} in {city} to build a shortlist for your next outreach session.',
+  'Use a neighborhood search to find {cats} in {city}. Check each listing and save the businesses you want to research further.',
+  'Build your own prospect list for {cats} in {city} by checking available directory listings within a single area.',
 ]
 
 const GAP_HEADINGS: string[] = [
-  'What {cats} in {city} usually get wrong online',
-  'The gaps you will find on almost every {cat} listing',
-  'Where {city} {cats} leave money on the table',
-  'Four things missing from most {cat} websites',
-  'Why these {cats} are worth calling',
+  'What to check on {cat} websites in {city}',
+  'Website checks for a {city} {cat} prospect list',
+  'Where to look for a useful website improvement',
+  'Four things to check on a {cat} website',
+  'How to choose {cats} for your shortlist',
 ]
 
 const GAP_INTROS: string[] = [
-  'These are the patterns that repeat across {city}. You will spot at least two of them on most of the {cats} in your list, and each one is a specific thing you can point at on a call.',
-  'None of this is theoretical. Open five {cat} listings in {city} and check them against this. The overlap is the reason this category converts.',
-  'Every one of these is visible from the outside, which means you can qualify a {cat} in {city} before you spend a single minute on outreach.',
-  'Work through this list on any {city} {cat} before you dial. Knowing which gap you are leading with is most of the difference between a pitch and a conversation.',
+  'Use these prompts to review a shortlist of {cats} in {city}. Confirm each issue on the business’s site before mentioning it in outreach.',
+  'Open five {cat} listings in {city}, look for their websites, and write down the specific findings you can verify.',
+  'Review the public details for a {cat} in {city} to see where your work could help the business.',
+  'Work through these checks before contacting a {city} {cat}. Pick one issue you can show the owner.',
 ]
 
 const BENEFIT_HEADINGS: string[] = [
   'What a {city} {cat} search gives you',
-  'What you get on every {cat} in the list',
+  'What to look for in each {cat} listing',
   'Inside your {city} {cats} list',
   'The data behind each {cat}',
 ]
 
 const BENEFITS: Card[] = [
   {
-    title: 'Every {cat} on the map',
-    body: 'A live pull of the {cats} listed around {city} right now, with business name, street address, phone number and website. Not a database export from two years ago.',
+    title: 'Local business listings',
+    body: 'Find available directory listings for {cats} near {city}. A listing can include a name, address, phone number and website link.',
   },
   {
-    title: 'Website gaps flagged',
-    body: 'The list marks which {cats} around {city} have a website and which do not, so the businesses with the most obvious need surface immediately instead of sitting buried four pages down.',
+    title: 'Website links to check',
+    body: 'Use the Website unlisted filter to find records without a listed site. Check the business name and address to see whether a standalone website exists.',
   },
   {
-    title: 'Ratings and review counts',
-    body: 'Star rating and total review count on every {cat}, which is the fastest way to spot a {city} business doing good work with nothing at all behind it.',
+    title: 'Dated website findings',
+    body: 'Run a website check on a listed URL. A finding includes the page checked and the date, so you can verify the issue before outreach.',
   },
   {
-    title: 'An opportunity score',
-    body: 'Each {cat} is scored on the signals that predict need: no site, thin reviews, a weak rating. Sort by score and work {city} from the top down.',
+    title: 'Outreach priority',
+    body: 'See the reason behind each result’s outreach priority. Start with a recent website finding, then review the listings that need more research.',
   },
   {
-    title: 'Owner contact email',
-    body: 'For any {city} {cat} with its own domain, one tap runs the email finder and returns the best contact address with a confidence badge, so you know what you are working with before you send.',
+    title: 'Available business email',
+    body: 'Use the email finder on a listed website and review the confidence badge when an address is available.',
   },
   {
     title: 'Map view of the territory',
@@ -1378,11 +1391,11 @@ const BENEFITS: Card[] = [
   },
   {
     title: 'Filters that match how you sell',
-    body: 'Narrow by radius, rating, review count and whether a website exists. Pull only the {cats} in {city} that fit the offer you actually lead with.',
+    body: 'Narrow by area, business type and website-link status. Review the {cats} in {city} that fit your offer.',
   },
   {
     title: 'Export straight into your pipeline',
-    body: 'Send the {city} list to CSV, a branded PDF, or into HubSpot, Pipedrive or GoHighLevel. Phone, email, score and every other field travel with it.',
+    body: 'Save prospects from your {city} search. Export options and limits depend on your plan.',
   },
 ]
 
@@ -1392,13 +1405,6 @@ const CTA_HEADINGS: string[] = [
   'Your next {city} client is somewhere on this list',
   'Turn {city} into a territory instead of a guess',
   'Run the search. See who actually needs you.',
-]
-
-const CTA_BODIES: string[] = [
-  `Free gives you 25 new live searches a month and 5 welcome email credits. Pro adds 100 live searches and 100 email credits a month plus bulk ZIP search, opening with a 7-day trial that carries ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Cached reruns and filter changes are free.`,
-  `Start Free with 25 live searches and 5 welcome email credits, or take the 7-day Pro trial, which carries ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits before the full 100 and 100 a month begin. Card required, and nothing is charged if you cancel before day 7.`,
-  'Run your first {city} searches on Free, with 25 new live territories and free cached refinements. When you want broader coverage, business email credits, and bulk ZIP search, the 7-day Pro trial takes a card and charges nothing if you cancel before it ends.',
-  `Free covers 25 new live searches, enough to see what {city} looks like. Pro adds 100 live searches and 100 email credits a month plus bulk ZIP search, starting with a 7-day trial of ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Cached reruns remain free.`,
 ]
 
 /**
@@ -1454,10 +1460,10 @@ export interface LocationPage {
   eyebrow: string
   h1: string
   lede: string
-  freeSearch?: {
+  freeSearch: {
     location: string
     country: string
-    category: string
+    category?: (typeof LEAD_CATEGORIES)[number]
     radiusKm: number
     label: string
   }
@@ -1476,13 +1482,15 @@ export interface LocationPage {
   siblingsSecondary: { heading: string; links: LinkRef[] }
 }
 
+const PREFILLED_RADIUS_KM = 10
+
 const ATLANTA_PLUMBERS_SEARCH = {
   location: 'Atlanta, GA',
   country: 'US',
   category: 'Plumbers',
-  radiusKm: 10,
+  radiusKm: PREFILLED_RADIUS_KM,
   label: 'Find Atlanta plumbers free',
-}
+} satisfies LocationPage['freeSearch']
 
 const ATLANTA_PLUMBERS_PAGE = {
   freeSearch: ATLANTA_PLUMBERS_SEARCH,
@@ -1528,6 +1536,50 @@ const ATLANTA_PLUMBERS_PAGE = {
   ctaHeading: 'Start your Atlanta plumber search',
   ctaBody: 'Create a free account and open the search with Atlanta and Plumbers already selected.',
 } satisfies Partial<LocationPage>
+
+const AGENCY_FOCUSED_PAGES: Partial<Record<string, Pick<LocationPage,
+  'metaTitle' | 'metaDescription' | 'ogTitle' | 'ogSubtitle' | 'h1' | 'lede' | 'context' | 'ctaHeading'
+>>> = {
+  'roofing-contractors-in-nashville': {
+    metaTitle: 'Nashville Roofing Prospects for Web Design Agencies',
+    metaDescription: 'Find Nashville roofing businesses to research for web design or SEO outreach. Check listed websites and save a shortlist with a free account.',
+    ogTitle: 'Nashville roofing prospects for agencies',
+    ogSubtitle: 'Find roofing businesses and check their listed websites before outreach',
+    h1: 'Find Nashville roofing prospects for your agency',
+    lede: 'Build a shortlist of Nashville roofing businesses for website or SEO outreach. Review the available listings and check their sites for a reason to contact them.',
+    context: [
+      'Start with Roofing in Nashville, TN. For each listed website, check whether a homeowner can see the service area, find roof-repair details, and request an estimate from a phone.',
+      'Save the businesses that fit your services. Use one confirmed finding, such as an unclear estimate request or a missing page title, to start the conversation.',
+    ],
+    ctaHeading: 'Build your Nashville roofing shortlist',
+  },
+  'plumbers-in-houston': {
+    metaTitle: 'Houston Plumbing Prospects for Web Design and SEO Agencies',
+    metaDescription: 'Find Houston plumbing prospects for web design or local SEO. Review listed sites, check for specific issues, and save businesses to contact.',
+    ogTitle: 'Houston plumbing prospects for agencies',
+    ogSubtitle: 'Search Houston plumbing listings and build a prospect shortlist',
+    h1: 'Find Houston plumbing prospects for your agency',
+    lede: 'Use a Houston plumber search to find potential web design and SEO clients. Check the websites and save the businesses where you can explain a specific improvement.',
+    context: [
+      'Begin with Houston, TX and Plumbers selected. Check whether each website makes it easy to call for urgent service, find the areas served, and see who handles scheduled jobs.',
+      'Keep a short list of businesses that match your services. Confirm the page and listing details so your first message can point to something the owner can check.',
+    ],
+    ctaHeading: 'Build your Houston plumbing shortlist',
+  },
+  'plumbers-in-columbus': {
+    metaTitle: 'Columbus Plumbing Prospects for Web Design Agencies',
+    metaDescription: 'Find plumbing businesses around Columbus, OH for agency outreach. Check listed websites for specific issues and save prospects with a free account.',
+    ogTitle: 'Columbus plumbing prospects for agencies',
+    ogSubtitle: 'Find local plumbing businesses and verify a website issue before outreach',
+    h1: 'Find Columbus plumbing prospects for your agency',
+    lede: 'Build a list of Columbus plumbing businesses to research for web design and local SEO. Save the prospects with a clear fit for the work you sell.',
+    context: [
+      'Start in Columbus, OH with Plumbers selected. Review the listed websites for a working mobile call link and a service area a customer can check before getting in touch.',
+      'Record what you saw on the exact page. A dated finding or a specific manual check gives the owner a clear starting point for the conversation.',
+    ],
+    ctaHeading: 'Build your Columbus plumbing shortlist',
+  },
+}
 
 /* ------------------------------------------------------------------ */
 /* Slug helpers                                                        */
@@ -1639,28 +1691,28 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
     {
       question: fill('Where does the {city} {cat} data come from?', t),
       answer: fill(
-        'Every search runs live against Google Places and Yelp business listings, so the {cats} you see are the ones listed in {city} at the moment you search. Nothing is served from a scraped file that ages quietly in the background, which matters most for the newly opened businesses that make the best first calls.',
+        'Results are drawn from available directory listings for {cats} in {city}. Coverage and contact details vary by listing. Confirm the details before outreach.',
         t
       ),
     },
     {
       question: fill('Can I export the {city} {cat} list?', t),
       answer: fill(
-        'Yes. Any result set exports to CSV or to a branded PDF, and it can be pushed straight into HubSpot, Pipedrive or GoHighLevel. Business name, address, phone, website, rating, review count, opportunity score and any email you have found all travel with it, so nothing gets retyped.',
+        'Yes. Export your {city} shortlist as a CSV. Export limits and additional PDF or CRM options depend on your plan.',
         t
       ),
     },
     {
       question: fill('Do I need to pay to search {cats} in {city}?', t),
       answer: fill(
-        `No. Free includes 25 new live searches a month against the same data, enough to work a neighborhood of {city} and see whether the {cats} here look like your buyer. Pro includes 100 live searches and 100 business-email credits per calendar month, and starts with a 7-day trial that carries ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Cached reruns stay free. A card is required, and nothing is charged if you cancel before day 7.`,
+        `No. A free account includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month and requires no credit card. Open the {city} search and save the {cats} you want to research.`,
         t
       ),
     },
     {
       question: fill('How often does the {city} list change?', t),
       answer: fill(
-        'Business listings change constantly as places open, close, move and update their details, and because each search is live your list reflects that rather than a snapshot. If you claim a ZIP code in {city}, LeadZipp emails you when new businesses appear in it, which is how you get to a {cat} before anyone else has called.',
+        'The {city} list can change as directory records are updated. Cached reruns stay free, and you can check the listing and website again before contacting the business.',
         t
       ),
     },
@@ -1712,9 +1764,9 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
     metaDescription: fill(
       pick(
         [
-          'Find and score every {cat} in {city}, {sc}. Live business listings with phone, website, rating and an opportunity score, so you call the {cats} who need you most first.',
-          'A live, scored list of {cats} in {city}, {sc}. See which ones have no website, which have thin reviews, and get the owner contact before you pitch.',
-          'Prospect {cats} in {city}, {sc} without buying a stale list. Real listings, website gaps flagged, opportunity scoring, and one click export to your CRM.',
+          'Find {cats} in {city}, {sc} for agency outreach. Review available listings, check websites and save a shortlist.',
+          'Build a prospect list of {cats} in {city}, {sc}. Review available websites and contact details before reaching out.',
+          'Search for {cats} in {city}, {sc} and save the businesses that fit your offer. Start free with no credit card.',
         ],
         seed,
         'metadesc'
@@ -1722,17 +1774,22 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
       t
     ),
     ogTitle: fill('{Cats} in {city}, {sc}', t),
-    ogSubtitle: fill('Live, scored {cat} leads with website gaps flagged', t),
+    ogSubtitle: fill('Find {cat} prospects and check their listed websites', t),
     breadcrumbName: fill('{Cats} in {city}', t),
     eyebrow: fill('{city}, {state}', t),
     h1: fill(pick(US_H1S, seed, 'h1'), t),
     lede: hook,
+    freeSearch: {
+      location: `${city.name}, ${city.stateCode}`,
+      country: 'US',
+      category: category.searchCategory,
+      radiusKm: PREFILLED_RADIUS_KM,
+      label: 'Find prospects free',
+    },
     recipe: [
-      { label: 'Category', value: category.singularTitle },
+      { label: 'Category', value: category.searchCategory },
       { label: 'Location', value: `${city.name}, ${city.stateCode}` },
-      { label: 'Radius', value: `${city.radiusMiles} miles` },
-      { label: 'Sort by', value: 'Opportunity score' },
-      { label: 'Filter', value: 'No website first' },
+      { label: 'Radius', value: `${PREFILLED_RADIUS_KM} km` },
     ],
     context: [angle, framing],
     areas: city.areas,
@@ -1751,7 +1808,7 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
     variant,
     faqs,
     ctaHeading: fill(pick(CTA_HEADINGS, seed, 'ctahead'), t),
-    ctaBody: fill(pick(CTA_BODIES, seed, 'ctabody'), t),
+    ctaBody: fill('Create a free account and run the {city} search with {cats} already selected. No credit card required.', t),
     relatedPosts,
     siblingsPrimary: {
       heading: fill('{Cats} in other metros', t),
@@ -1769,6 +1826,7 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
         sub: `${city.name}, ${city.stateCode}`,
       })),
     },
+    ...AGENCY_FOCUSED_PAGES[slug],
   }
 }
 
@@ -1778,28 +1836,28 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
 
 const INTL_BENEFITS: Card[] = [
   {
-    title: 'Live listings, not a bought file',
-    body: 'Every {city} search reads current business listings, so you get the businesses trading in {city} today with name, address, phone and website attached.',
+    title: 'Local listings',
+    body: 'Find available directory listings in {city}. A listing can include a business name, address, phone number and website link.',
   },
   {
     title: 'City, country and radius',
     body: 'Set the city to {city}, pick {country}, and dial the radius to match the area a local business would actually serve. Around {radius} km is a sensible starting point here.',
   },
   {
-    title: 'Website gap flagged on every result',
-    body: 'The single most valuable filter outside the United States. Businesses in {city} with no website at all are marked immediately, and in most {country} markets there are more of them than you expect.',
+    title: 'Website links to check',
+    body: 'Look for listings without a website link, then check whether the business has a standalone site. Coverage and available details vary across {city}.',
   },
   {
-    title: 'Ratings and review counts',
-    body: 'Rating and total review count come through on every {city} listing, which lets you separate an established business with no marketing from one that is too new to spend.',
+    title: 'Dated website findings',
+    body: 'Run a website check on a listed URL to look for a missing page title, missing mobile viewport tag or a page served over HTTP. Review the checked page and date before outreach.',
   },
   {
-    title: 'Opportunity scoring that travels',
-    body: 'The score is built from signals that mean the same thing everywhere: no website, few reviews, a weak rating. A {city} list sorts by need exactly as a US list does.',
+    title: 'Outreach priority',
+    body: 'Start with recent website findings and then review the listings that need more research. Open each ranking reason to see the evidence behind it.',
   },
   {
-    title: 'Email finder on any domain',
-    body: 'Where a {city} business has its own domain, the email finder returns a best contact address with a confidence badge so you know whether you are sending to something verified or something inferred.',
+    title: 'Available business email',
+    body: 'Use the email finder on a listed website and review the confidence badge when an address is available.',
   },
   {
     title: 'Map view for territory planning',
@@ -1807,14 +1865,14 @@ const INTL_BENEFITS: Card[] = [
   },
   {
     title: 'Export to CSV, PDF or CRM',
-    body: 'Take the {city} list into CSV, a branded PDF, or straight into HubSpot, Pipedrive or GoHighLevel with every field intact.',
+    body: 'Save prospects from your {city} search. CSV, PDF and CRM options depend on your plan.',
   },
 ]
 
 const INTL_HOOKS: string[] = [
-  '{city} is one of the markets LeadZipp now covers directly. Set the city, pick {country}, choose a radius, and you get the same live, scored list of local businesses that a US search returns.',
-  'Worldwide search means {city} works exactly like a US ZIP code search. Same live listings, same website gap flags, same opportunity scoring, applied to {country}.',
-  'Local businesses in {city} have the same problem as local businesses everywhere. Plenty of them are invisible online, and almost none of them know it. Here is how to find those ones.',
+  'Start with {city}, {country}, and choose a business type. Review the available directory listings and save prospects for outreach.',
+  'Find local business listings near {city}, {country}. Coverage and contact details vary by area and listing.',
+  'Build a prospect list around {city}. Look at the available website links and check each website before reaching out.',
   'If you sell websites, local SEO or marketing services and you work {city}, the hard part has never been the pitch. It has been building a list worth pitching to.',
 ]
 
@@ -1824,7 +1882,7 @@ function intlTokens(city: IntlCityDef): Tokens {
     country: city.country,
     countryShort: city.countryShort,
     postal: city.postalTerm,
-    radius: String(city.radiusKm),
+    radius: String(PREFILLED_RADIUS_KM),
     area1: city.areas[0],
     area2: city.areas[1],
   }
@@ -1842,21 +1900,21 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
       {
         question: fill('Do I need a paid plan to search {city}?', t),
         answer: fill(
-          `No. Free includes 25 new live searches a month against the same listings, enough to work a district of {city} and decide whether the market suits your offer. Pro includes 100 live searches and 100 business-email credits per calendar month, and opens with a 7-day trial that carries ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Cached reruns stay free. A card is required, and nothing is charged if you cancel before day 7.`,
+          `No. Create a free account to search {city}. The Free plan includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month and requires no credit card.`,
           t
         ),
       },
       {
         question: fill('Does the email finder work on {country} businesses?', t),
         answer: fill(
-          'It works wherever a business has its own domain, which is the same condition that applies in the United States. You get a best contact address with a confidence badge, so a verified result and an inferred one are never presented as the same thing. Businesses with no domain at all have no email to find, and those are usually your website prospects anyway.',
+          'You can use the email finder on a listed business website in {country}. Availability varies by domain. Review the confidence badge when an address is found.',
           t
         ),
       },
       {
         question: fill('Can I export a {city} list the same way?', t),
         answer: fill(
-          'Yes. CSV, branded PDF, or a direct push into HubSpot, Pipedrive or GoHighLevel, with every field carried across including the {postal} in the address, the rating, the review count and the opportunity score. Nothing about the export changes because the search was outside the United States.',
+          'Yes. Export your {city} shortlist as a CSV. Export limits and additional PDF or CRM options depend on your plan.',
           t
         ),
       },
@@ -1897,9 +1955,9 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
     metaDescription: fill(
       pick(
         [
-          'Find and score local businesses in {city}, {country}. Live listings with phone, website, rating and an opportunity score, so you reach the businesses with the biggest gaps first.',
-          'Build a scored list of local businesses in {city}, {country} in seconds. City, country and radius search, website gaps flagged, one click export to your CRM.',
-          'Prospect local businesses across {city} and the surrounding area. Live {country} listings, opportunity scoring, owner email finder and CSV or CRM export.',
+          'Find businesses in {city}, {country} for agency outreach. Review available listings, check websites and save a shortlist.',
+          'Build a prospect list around {city}, {country}. Review available websites and contact details before reaching out.',
+          'Search local business listings in {city}, {country}. Check the listed websites and save prospects with a free account.',
         ],
         seed,
         'metadesc'
@@ -1923,12 +1981,16 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
       t
     ),
     lede: fill(pick(INTL_HOOKS, seed, 'hook'), t),
+    freeSearch: {
+      location: city.name,
+      country: city.countryCode,
+      radiusKm: PREFILLED_RADIUS_KM,
+      label: `Search ${city.name} free`,
+    },
     recipe: [
       { label: 'Location', value: city.name },
       { label: 'Country', value: city.country },
-      { label: 'Radius', value: `${city.radiusKm} km` },
-      { label: 'Sort by', value: 'Opportunity score' },
-      { label: 'Filter', value: 'No website first' },
+      { label: 'Radius', value: `${PREFILLED_RADIUS_KM} km` },
     ],
     context: city.framings.map((f) => fill(f, t)),
     areas: city.areas,
@@ -1937,7 +1999,7 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
       eyebrow: 'The market',
       heading: fill('Which {city} categories are worth working', t),
       body: fill(
-        'Radius search is only half the job. The other half is picking categories where the gap between demand and online presence is widest. In {city} these are the ones that reliably return prospects worth calling.',
+        'Start with a trade you already know and review the listings in the part of {city} you serve. These are a few business types you can research.',
         t
       ),
       bullets: catList,
@@ -1954,7 +2016,7 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
       bullets: [
         fill('Start with a radius near {radius} km and tighten it rather than widening it. Oversized circles return businesses that will not travel to the job.', t),
         fill('Search the districts separately. {area1} and {area2} carry different commercial mixes and deserve different opening lines.', t),
-        fill('Filter for no website first. It is the clearest signal of need and it is the same signal in every country.', t),
+        fill('Use Website unlisted to find records to research in {city}. Confirm whether the business has a standalone site before making your pitch.', t),
         fill('Note the {postal} in each address. It is the fastest way to group a {city} export into routes or territories.', t),
       ],
     },
@@ -1972,7 +2034,7 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
       t
     ),
     ctaBody: fill(
-      `Free covers 25 new live searches a month, enough to work a district properly. Pro adds 100 live searches and 100 business-email credits a month plus bulk ZIP search, opening with a 7-day trial of ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Cached reruns and filter refinements stay free.`,
+      'Create a free account and run the search with {city} and {country} already selected. No credit card required.',
       t
     ),
     relatedPosts: ['local-lead-generation-guide', 'find-local-businesses-without-a-website', 'cold-email-templates-local-business-outreach'],

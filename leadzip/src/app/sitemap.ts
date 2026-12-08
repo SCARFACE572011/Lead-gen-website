@@ -3,14 +3,11 @@ import { getAllPosts } from '@/lib/blog'
 import { SITE_URL } from '@/components/seo/site'
 import { LEADS_INDEX_PATH, getAllLocationPaths } from '@/lib/seoPages'
 import { COMPARE_INDEX_PATH, getAllComparisonPaths } from '@/lib/comparePages'
+import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
-/**
- * Last material change to the hand-listed and programmatic page content.
- * Bump this in the commit that changes the content. Stamping a fresh
- * request-time date on every URL made lastModified meaningless to
- * crawlers; blog posts keep their own per-post dates below.
- */
-const CONTENT_UPDATED = new Date('2026-08-18')
+// Record known material changes. Routes without a confirmed date omit lastModified.
+const LOCATION_GUIDES_UPDATED = '2026-12-08'
+const COMPARISONS_UPDATED = '2026-12-08'
 
 /**
  * Public pages only. Auth (login/signup/password), dashboard, admin, and
@@ -28,14 +25,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const locationPages: MetadataRoute.Sitemap = getAllLocationPaths().map((path) => ({
     url: `${baseUrl}${path}`,
-    lastModified: CONTENT_UPDATED,
+    lastModified: LOCATION_GUIDES_UPDATED,
     changeFrequency: 'monthly',
     priority: 0.7,
   }))
 
   const comparisonPages: MetadataRoute.Sitemap = getAllComparisonPaths().map((path) => ({
     url: `${baseUrl}${path}`,
-    lastModified: CONTENT_UPDATED,
+    lastModified: COMPARISONS_UPDATED,
     changeFrequency: 'monthly',
     priority: 0.7,
   }))
@@ -44,32 +41,32 @@ export default function sitemap(): MetadataRoute.Sitemap {
     const date = p.updated ?? p.date
     return {
       url: `${baseUrl}/blog/${p.slug}`,
-      lastModified: date ? new Date(`${date}T12:00:00Z`) : CONTENT_UPDATED,
+      lastModified: date || undefined,
       changeFrequency: 'monthly',
       priority: 0.7,
     }
   })
 
-  const blogUpdated = posts[0]?.lastModified ?? CONTENT_UPDATED
+  const blogUpdated = posts.find((post) => post.lastModified)?.lastModified
 
   return [
-    { url: baseUrl, lastModified: CONTENT_UPDATED, changeFrequency: 'weekly', priority: 1.0 },
-    { url: `${baseUrl}/pricing`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.9 },
-    { url: `${baseUrl}/about`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${baseUrl}/lead-scoring-methodology`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${baseUrl}/web-design-leads`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.9 },
-    { url: `${baseUrl}/free-audit`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${baseUrl}/first-territory`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${baseUrl}/sample-territory`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${baseUrl}/resources/web-design-outreach-kit`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.7 },
+    { url: baseUrl, lastModified: '2026-12-08', changeFrequency: 'weekly', priority: 1.0 },
+    { url: `${baseUrl}/pricing`, lastModified: '2026-12-08', changeFrequency: 'monthly', priority: 0.9 },
+    { url: `${baseUrl}/about`, changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${baseUrl}/lead-scoring-methodology`, lastModified: isOverturePilot() ? '2026-12-02' : '2026-08-13', changeFrequency: 'monthly', priority: 0.8 },
+    { url: `${baseUrl}/web-design-leads`, lastModified: '2026-12-08', changeFrequency: 'monthly', priority: 0.9 },
+    { url: `${baseUrl}/free-audit`, changeFrequency: 'monthly', priority: 0.8 },
+    { url: `${baseUrl}/first-territory`, changeFrequency: 'monthly', priority: 0.8 },
+    { url: `${baseUrl}/sample-territory`, lastModified: '2026-12-08', changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${baseUrl}/resources/web-design-outreach-kit`, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${baseUrl}/blog`, lastModified: blogUpdated, changeFrequency: 'weekly', priority: 0.8 },
     ...posts,
-    { url: `${baseUrl}${LEADS_INDEX_PATH}`, lastModified: CONTENT_UPDATED, changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${baseUrl}${LEADS_INDEX_PATH}`, changeFrequency: 'weekly', priority: 0.8 },
     ...locationPages,
-    { url: `${baseUrl}${COMPARE_INDEX_PATH}`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.8 },
+    { url: `${baseUrl}${COMPARE_INDEX_PATH}`, lastModified: COMPARISONS_UPDATED, changeFrequency: 'monthly', priority: 0.8 },
     ...comparisonPages,
-    { url: `${baseUrl}/api-docs`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.5 },
-    { url: `${baseUrl}/privacy`, lastModified: CONTENT_UPDATED, changeFrequency: 'yearly', priority: 0.3 },
-    { url: `${baseUrl}/terms`, lastModified: CONTENT_UPDATED, changeFrequency: 'yearly', priority: 0.3 },
+    { url: `${baseUrl}/api-docs`, changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${baseUrl}/privacy`, changeFrequency: 'yearly', priority: 0.3 },
+    { url: `${baseUrl}/terms`, changeFrequency: 'yearly', priority: 0.3 },
   ]
 }

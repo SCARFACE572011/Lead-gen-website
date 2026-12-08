@@ -19,7 +19,7 @@ clients, pitches, niches, retainers — not "sales ops" or "revenue teams."
 LeadZipp (leadzipp.com) searches live local-business data (Google Places + Yelp), scores every
 result on digital-health signals (no website, thin reviews, weak rating), finds contact emails,
 and organizes results into a light pipeline with exports and shareable audit reports.
-Success for the next 90 days: **paid conversions** — free users upgrading to Pro at $25/mo.
+Success for the next 90 days: **paid conversions** — free users upgrading to Pro at $12.50/mo.
 Design pushes visitors toward experiencing value fast enough to hit metered limits and upgrade.
 
 ## Positioning
@@ -27,7 +27,7 @@ Design pushes visitors toward experiencing value fast enough to hit metered limi
 The moat is the **combination**, not one claim (owner-confirmed 2026-08-18):
 scored need-signals + live data at search time + self-serve cheap. Apollo/ZoomInfo sell static
 contact databases at enterprise prices; LeadZipp tells an agency **who to pitch first**, from
-live data, for $25/mo with no sales call. No single claim is the backbone — surfaces may lead
+live data, for $12.50/mo with no sales call. No single claim is the backbone — surfaces may lead
 with whichever leg fits the moment, but the trio travels together.
 
 ## Operating Context
@@ -39,10 +39,11 @@ door-openers. Current phase: launch week (cold outreach live, Product Hunt 2026-
 
 ## Capabilities and Constraints
 
-- Metered plans — source of truth is `src/lib/planPolicy.ts` + `src/lib/emailCreditPolicy.ts`;
-  every marketing number must match them. Free: 25 live searches/mo, 5 lifetime email credits,
-  3 shareable audit reports/mo. Pro $25: 100 searches, 100 email credits/mo. Agency $50:
-  300 pooled searches, 500 pooled credits. 7-day trials (Pro 20 / Agency 50 trial credits).
+- Metered plans use `src/lib/planPolicy.ts` and `src/lib/emailCreditPolicy.ts` for allowances and
+  `src/lib/planPricing.ts` for prices. Free includes 5 live searches/mo, 5 lifetime email credits,
+  and 3 shareable audit reports/mo. Pro is $12.50/mo or $120/year with 100 live searches and
+  100 email credits/mo. Agency is $25/mo or $240/year with 300 pooled live searches and 500 pooled
+  email credits/mo. New paid plans charge at checkout.
 - A "live search" is a cache miss and costs real money (~$0.10); cached reruns and filter
   refinements are free. UX should favor refinement over re-searching.
 - Email credit packs are code-complete but DISABLED pending written licensing permission from

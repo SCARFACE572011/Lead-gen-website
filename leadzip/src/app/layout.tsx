@@ -6,7 +6,9 @@ import { ThemeProvider } from "next-themes";
 import { CookieConsent } from "@/components/CookieConsent"
 import { AnalyticsScripts } from "@/components/AnalyticsScripts";
 import { DeferredWidgets } from "@/components/landing/DeferredWidgets";
+import { HolidayOfferProvider } from "@/components/HolidayOfferProvider";
 import StructuredData from "@/components/seo/StructuredData";
+import { getHolidayOfferMode } from "@/lib/holidayOffer.server";
 import { SITE_URL } from "@/components/seo/site";
 
 // Both names are read because the deployed environment defines
@@ -130,11 +132,13 @@ export default function RootLayout({
         {/* SEO — JSON-LD structured data (Organization, WebSite, SoftwareApplication, FAQ) */}
         <StructuredData />
 
-        {children}
-        <Toaster richColors position="top-center" />
-        <CookieConsent />
-        <DeferredWidgets />
-        <AnalyticsScripts />
+        <HolidayOfferProvider mode={getHolidayOfferMode()}>
+          {children}
+          <Toaster richColors position="top-center" />
+          <CookieConsent />
+          <DeferredWidgets />
+          <AnalyticsScripts />
+        </HolidayOfferProvider>
         </ThemeProvider>
       </body>
     </html>

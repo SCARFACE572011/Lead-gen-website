@@ -1,10 +1,25 @@
 import JsonLd from "./JsonLd";
 import { SITE_NAME, SITE_URL } from "./site";
+import { PLAN_POLICY } from "@/lib/planPolicy";
+import { formatPlanPrice, getPlanPriceCents } from "@/lib/planPricing";
+
+const proMonthly = getPlanPriceCents("pro", "monthly");
+const proAnnual = getPlanPriceCents("pro", "annual");
+const agencyMonthly = getPlanPriceCents("agency", "monthly");
+const agencyAnnual = getPlanPriceCents("agency", "annual");
+
+function recurringPrice(cents: number, unitText: "MONTH" | "YEAR") {
+  const price = String(cents / 100);
+  const priceCurrency = "USD";
+  return {
+    price,
+    priceCurrency,
+    priceSpecification: { "@type": "UnitPriceSpecification", price, priceCurrency, unitText },
+  };
+}
 
 /**
- * SoftwareApplication schema with offers mirroring the real plans on
- * /pricing (Free $0; Pro $25/mo or $240/yr; Agency $50/mo or $480/yr).
- * Rendered on the landing and pricing pages.
+ * SoftwareApplication schema with the current offers on the landing and pricing pages.
  */
 const schema = {
   "@context": "https://schema.org",
@@ -33,61 +48,33 @@ const schema = {
       price: "0",
       priceCurrency: "USD",
       description:
-        "Free forever. 25 searches per month against real data, no credit card required.",
+        `Free forever. ${PLAN_POLICY.free.liveSearchesPerMonth} live searches per month against real data, no credit card required.`,
     },
     {
       "@type": "Offer",
       name: "Pro (monthly)",
-      price: "25",
-      priceCurrency: "USD",
       description:
-        "100 new live territory searches and 100 business-email credits per billing period, bulk ZIP search, full CSV export, and CRM push.",
-      priceSpecification: {
-        "@type": "UnitPriceSpecification",
-        price: "25",
-        priceCurrency: "USD",
-        unitText: "MONTH",
-      },
+        "100 new live territory searches and 100 business-email credits per month, bulk ZIP search, full CSV export, and CRM push.",
+      ...recurringPrice(proMonthly, "MONTH"),
     },
     {
       "@type": "Offer",
       name: "Pro (annual)",
-      price: "240",
-      priceCurrency: "USD",
-      description: "Pro billed annually at $20 per month.",
-      priceSpecification: {
-        "@type": "UnitPriceSpecification",
-        price: "240",
-        priceCurrency: "USD",
-        unitText: "YEAR",
-      },
+      description: `Pro billed at ${formatPlanPrice(proAnnual)} per year.`,
+      ...recurringPrice(proAnnual, "YEAR"),
     },
     {
       "@type": "Offer",
       name: "Agency (monthly)",
-      price: "50",
-      priceCurrency: "USD",
       description:
         "Everything in Pro plus 300 pooled live searches, 500 pooled email credits, 10,000 saved leads, five seats, and API access.",
-      priceSpecification: {
-        "@type": "UnitPriceSpecification",
-        price: "50",
-        priceCurrency: "USD",
-        unitText: "MONTH",
-      },
+      ...recurringPrice(agencyMonthly, "MONTH"),
     },
     {
       "@type": "Offer",
       name: "Agency (annual)",
-      price: "480",
-      priceCurrency: "USD",
-      description: "Agency billed annually at $40 per month.",
-      priceSpecification: {
-        "@type": "UnitPriceSpecification",
-        price: "480",
-        priceCurrency: "USD",
-        unitText: "YEAR",
-      },
+      description: `Agency billed at ${formatPlanPrice(agencyAnnual)} per year.`,
+      ...recurringPrice(agencyAnnual, "YEAR"),
     },
   ],
 };

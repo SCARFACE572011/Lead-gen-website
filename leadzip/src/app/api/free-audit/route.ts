@@ -9,6 +9,7 @@ import {
 } from '@/lib/ratelimit'
 import { findBusiness, BusinessLookupError } from '@/lib/businessLookup'
 import { buildLeadHealth, cleanText } from '@/lib/auditReport'
+import { PLAN_POLICY } from '@/lib/planPolicy'
 import { isOverturePilot, OVERTURE_OUTSIDE_COVERAGE } from '@/lib/providers/overturePilotCoverage'
 
 /**
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
     if (!daily.success) {
       return NextResponse.json(
         {
-          error: `You have used today's ${DAILY_FREE_CHECKS} free checks. Create a free LeadZipp account for 25 searches a month, no card needed.`,
+          error: `You have used today's ${DAILY_FREE_CHECKS} free checks. Create a free LeadZipp account for ${PLAN_POLICY.free.liveSearchesPerMonth} live searches a month, no card needed.`,
           limitReached: true,
         },
         { status: 429, headers: { 'Retry-After': String(daily.retryAfter) } }

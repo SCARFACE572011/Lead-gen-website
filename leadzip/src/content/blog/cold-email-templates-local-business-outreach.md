@@ -129,4 +129,4 @@ Roughly 40–50% of total replies in most local campaigns come from the follow-u
 4. Send 15–30 a day. Follow up once, 3–4 days later.
 5. Book the ones who bite. Repeat with a fresh ZIP next week. See [how to prospect by ZIP code](/blog/prospect-local-clients-by-zip-code) for territory planning.
 
-The templates are the easy part. The businesses that reply are the ones where your first sentence names a problem they already suspected they had, and finding those at scale is exactly what a scored ZIP search is for. [Run your first one free](/signup). You get 25 searches a month on the Starter plan.
+The templates are the easy part. The businesses that reply are the ones where your first sentence names a problem they already suspected they had, and finding those at scale is exactly what a scored ZIP search is for. [Run your first one free](/signup). You get 5 live searches a month on the Free plan.

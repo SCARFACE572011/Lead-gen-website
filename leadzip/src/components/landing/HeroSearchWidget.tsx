@@ -25,12 +25,11 @@ export function HeroSearchWidget({ webDesignLanding = false }: { webDesignLandin
     const params = new URLSearchParams({ [field]: query })
     if (category) params.set('category', category)
     const signupParams = new URLSearchParams({ redirectTo: `/search?${params.toString()}` })
-    if (webDesignLanding) {
-      track('territory_search_setup', {
-        location_type: field === 'zip' ? 'us_zip' : 'city_or_postal',
-        category_selected: Boolean(category),
-      })
-    }
+    track('territory_search_setup', {
+      location_type: field === 'zip' ? 'us_zip' : 'city_or_postal',
+      category_selected: Boolean(category),
+      entry_page: webDesignLanding ? 'web_design_leads' : 'home',
+    })
     // Let the server resolve the current session before routing to search.
     window.location.assign(`/signup?${signupParams.toString()}`)
   }

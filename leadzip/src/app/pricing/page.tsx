@@ -9,20 +9,24 @@ import {
   ArrowRight,
   Zap,
   Shield,
-  Clock,
   CreditCard,
   Loader2,
+  Snowflake,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useHolidayOffer } from "@/components/HolidayOfferProvider";
 import { SiteHeader, SiteFooter } from "@/components/marketing/MarketingChrome";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+import { HOLIDAY_OFFER_PERCENT } from "@/lib/holidayOffer";
+import { formatPlanPrice, getPlanPriceCents } from "@/lib/planPricing";
 import { PLAN_POLICY } from "@/lib/planPolicy";
 import { isOverturePilotUi } from "@/lib/providers/overturePilotCoverage";
 
 /* ─── Types ─── */
 type BillingCycle = "monthly" | "annual";
+type PaidPlan = "pro" | "agency";
 
 interface PlanFeature {
   label: string;
@@ -33,8 +37,6 @@ interface PlanFeature {
 
 interface Plan {
   name: string;
-  monthlyPrice: number;
-  annualPrice: number;
   description: string;
   cta: string;
   ctaHref: string;
@@ -46,9 +48,8 @@ interface Plan {
 }
 
 /* ─── Plan data ───
-   Every number below is copied from PLAN_POLICY in src/lib/planPolicy.ts and
-   EMAIL_CREDIT_TRIAL_ALLOWANCES in src/lib/emailCreditPolicy.ts, which are the
-   same values the routes and the SQL enforce. Feature lists are derived from
+   The limits below reflect the policies enforced by the routes and SQL.
+   Feature lists are derived from
    the shipped code, not from aspiration: the only limits marked "not included"
    are the ones a route actually enforces. Everything listed as included is
    live today. If a policy value changes, change it there first and mirror it
@@ -56,21 +57,19 @@ interface Plan {
 const PLANS: Plan[] = [
   {
     name: "Free",
-    monthlyPrice: 0,
-    annualPrice: 0,
     description: "Perfect for exploring LeadZipp before committing.",
     cta: "Get Started Free",
     ctaHref: "/signup",
     popular: false,
     accentColor: "#79705F",
     readouts: [
-      { label: "Live searches", value: "25 / mo" },
+      { label: "Live searches", value: `${PLAN_POLICY.free.liveSearchesPerMonth} / mo` },
       { label: "Email credits", value: "5 lifetime" },
       { label: "Saved leads", value: "25" },
       { label: "Seats", value: "1" },
     ],
     features: [
-      { label: "25 new live territory searches per month", included: true },
+      { label: `${PLAN_POLICY.free.liveSearchesPerMonth} new live territory searches per month`, included: true },
       { label: "25 saved leads and 3 saved searches", included: true },
       { label: "5 welcome email credits", included: true },
       { label: "Lead scoring and Digital Health Scores", included: true, legacyOnly: true },
@@ -84,8 +83,6 @@ const PLANS: Plan[] = [
   },
   {
     name: "Pro",
-    monthlyPrice: 25,
-    annualPrice: 20,
     description: "For freelancers and one-person shops landing local clients.",
     cta: "Choose Pro",
     ctaHref: "/signup?plan=pro",
@@ -139,8 +136,6 @@ const PLANS: Plan[] = [
   },
   {
     name: "Agency",
-    monthlyPrice: 50,
-    annualPrice: 40,
     description: "Built for teams working several territories at once.",
     cta: "Choose Agency",
     ctaHref: "/signup?plan=agency",
@@ -179,12 +174,8 @@ const PRICING_FAQS = [
     a: "Yes. You can upgrade or downgrade your plan at any time. Changes take effect at the start of your next billing cycle.",
   },
   {
-    q: "How does the 7-day free trial work?",
-    a: `First-time subscribers can try Pro or Agency for 7 days. Pro trials include ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. Agency trials include 75 pooled live searches and 50 pooled email credits. Cached reruns stay free. Stripe requires a card. Cancel before the trial ends to avoid the first charge. Returning subscribers see their price and when billing starts before confirming checkout.`,
-  },
-  {
-    q: "What if I only decide it is not for me after I have been charged?",
-    a: "That is what the money-back guarantee covers. The trial protects you before your first payment, and the guarantee protects you after it. If you are not satisfied within 14 days of that first charge, email us and we refund it in full, no questions asked.",
+    q: "When will I be charged?",
+    a: "New Pro and Agency subscriptions start when you pay at checkout. They renew at the end of each billing period until canceled. You can use the Free plan without a card.",
   },
   {
     q: "What payment methods do you accept?",
@@ -196,30 +187,28 @@ const PRICING_FAQS = [
 function PlanCard({
   plan,
   billing,
+  holidayOffer,
   onUpgrade,
-  upgradingPlan,
+  pendingCheckout,
   checkoutError,
   highlighted,
 }: {
   plan: Plan;
   billing: BillingCycle;
-  onUpgrade: (plan: "pro" | "agency", billing: BillingCycle) => void;
-  upgradingPlan: string | null;
+  holidayOffer: ReturnType<typeof useHolidayOffer>;
+  onUpgrade: (plan: PaidPlan, billing: BillingCycle) => void;
+  pendingCheckout: PaidPlan | null;
   /** Checkout failure for THIS plan, rendered inline beside its CTA. */
   checkoutError: string | null;
   /** ?plan= named this card — ring it and let the mount effect scroll to it. */
   highlighted: boolean;
 }) {
-  const price =
-    billing === "annual" ? plan.annualPrice : plan.monthlyPrice;
-  const annualSavings =
-    billing === "annual" && plan.monthlyPrice > 0
-      ? (plan.monthlyPrice - plan.annualPrice) * 12
-      : 0;
-
-  const isFree = plan.monthlyPrice === 0;
-  const planKey = plan.name.toLowerCase() as "pro" | "agency";
-  const isLoading = upgradingPlan === planKey;
+  const planKey = plan.name.toLowerCase();
+  const paidPlan = planKey === "pro" || planKey === "agency" ? planKey : null;
+  const priceCents = paidPlan ? getPlanPriceCents(paidPlan, billing) : 0;
+  const showDiscount = !!paidPlan && holidayOffer !== "off";
+  const isLoading = pendingCheckout === planKey;
+  const localPreview = holidayOffer === "preview" || (process.env.NODE_ENV === "development" && holidayOffer === "off");
 
   /* Pro is the highlighted, dark map-green tier */
   const onDark = plan.popular;
@@ -227,7 +216,7 @@ function PlanCard({
   /* CTA rendering */
   let ctaButton: React.ReactNode;
 
-  if (isFree) {
+  if (!paidPlan) {
     ctaButton = (
       <Link href={plan.ctaHref} className="mb-6 block">
         <Button className="h-11 w-full rounded-full border border-ink/25 bg-white text-sm font-semibold text-ink transition-all hover:bg-paper-2">
@@ -237,36 +226,34 @@ function PlanCard({
       </Link>
     );
   } else {
-    /* Pro and Agency are both self-serve Stripe checkouts */
+    const checkoutClass = cn(
+      "h-11 w-full rounded-full text-sm font-semibold transition-all disabled:opacity-70",
+      // Signal bright is reserved for forest. Agency stays grounded in ink.
+      onDark ? "bg-signal-bright text-forest-900 hover:bg-[#FF6A45]" : "bg-ink text-paper hover:bg-ink-soft"
+    );
+    const planParams = new URLSearchParams({ plan: paidPlan, billing });
     ctaButton = (
       <div className="mb-6">
-        <Button
-          onClick={() => onUpgrade(planKey, billing)}
-          disabled={isLoading}
-          className={cn(
-            "h-11 w-full rounded-full text-sm font-semibold transition-all disabled:opacity-70",
-            onDark
-              ? // Two Oranges Rule: the darker signal fill sinks into forest
-                // (2.67:1; hover signal-600 drops to 1.88:1). The bright
-                // beacon holds 4.57:1 against forest with forest-900 text on
-                // it at 5.29:1, and hover goes LIGHTER (#FF6A45, 5.34:1 vs
-                // forest), the direction a dark surface expects.
-                "bg-signal-bright text-forest-900 hover:bg-[#FF6A45]"
-              : "bg-ink text-paper hover:bg-ink-soft"
-          )}
-        >
-          {isLoading ? (
-            <>
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              Redirecting…
-            </>
-          ) : (
-            <>
-              {plan.cta}
-              <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-            </>
-          )}
-        </Button>
+        {localPreview ? (
+          <Link
+            href={`/signup?${planParams.toString()}`}
+            className={cn(checkoutClass, "inline-flex items-center justify-center gap-2")}
+          >
+            {plan.cta} <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        ) : (
+          <Button
+            onClick={() => onUpgrade(paidPlan, billing)}
+            disabled={!!pendingCheckout}
+            className={checkoutClass}
+          >
+            {isLoading ? (
+              <><Loader2 aria-hidden="true" className="mr-1.5 h-3.5 w-3.5 motion-safe:animate-spin" /> Redirecting…</>
+            ) : (
+              <>{plan.cta}<ArrowRight aria-hidden="true" className="ml-1.5 h-3.5 w-3.5" /></>
+            )}
+          </Button>
+        )}
         {checkoutError && (
           <p
             role="alert"
@@ -281,8 +268,7 @@ function PlanCard({
             onDark ? "text-white/60" : "text-stone"
           )}
         >
-          First-time subscribers can try this plan for 7 days. Stripe shows
-          your price and when billing starts before you confirm.
+          Stripe shows your first charge and renewal terms at checkout.
         </p>
       </div>
     );
@@ -292,14 +278,11 @@ function PlanCard({
     <div
       id={`plan-${planKey}`}
       className={cn(
-        "relative flex flex-col rounded-3xl border p-7 transition-all",
+        "relative flex scroll-mt-32 flex-col rounded-3xl border p-7 transition-all",
         onDark
           ? "border-signal-bright bg-forest text-white signal-glow"
           : "border-sand bg-white shadow-card card-lift",
-        // A CTA elsewhere named this plan (?plan=): make the card unmistakable.
-        // Ring reads 3.31:1 on the white card, 3.17:1 on paper.
-        highlighted &&
-          "ring-2 ring-signal-bright ring-offset-2 ring-offset-paper"
+        highlighted && "ring-2 ring-signal-bright ring-offset-2 ring-offset-paper"
       )}
     >
       {plan.popular && (
@@ -312,45 +295,29 @@ function PlanCard({
 
       {/* Header */}
       <div className="mb-6">
-        <h3 className={cn("readout mb-2", onDark ? "text-lime" : "text-signal")}>
-          {plan.name}
-        </h3>
-        <div className="mb-2 flex items-end gap-1">
-          <span
-            className={cn(
-              "font-display text-5xl font-extrabold tracking-tight",
-              onDark ? "text-white" : "text-ink"
-            )}
-          >
-            ${price}
-          </span>
-          <span
-            className={cn(
-              "mb-1.5 text-sm",
-              onDark ? "text-white/60" : "text-stone"
-            )}
-          >
-            /mo
-          </span>
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className={cn("readout", onDark ? "text-lime" : "text-signal")}>
+            {plan.name}
+          </h3>
         </div>
-        {annualSavings > 0 && (
-          <p
-            className={cn(
-              "mb-2 font-mono text-xs font-semibold",
-              onDark ? "text-lime" : "text-signal-600"
-            )}
-          >
-            Save ${annualSavings}/year with annual billing
-          </p>
-        )}
-        {billing === "annual" && plan.monthlyPrice > 0 && (
-          <p
-            className={cn(
-              "font-mono text-xs",
-              onDark ? "text-white/50" : "text-stone"
-            )}
-          >
-            Billed annually (${plan.annualPrice * 12}/yr)
+        <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <div className="inline-flex items-baseline gap-1 whitespace-nowrap">
+            <span className={cn("font-display text-[2.5rem] leading-none font-extrabold tracking-tight xl:text-5xl", onDark ? "text-white" : "text-ink")}>
+              {formatPlanPrice(priceCents)}
+            </span>
+            <span className={cn("text-sm", onDark ? "text-white/60" : "text-stone")}>
+              {paidPlan && billing === "annual" ? "/yr" : "/mo"}
+            </span>
+          </div>
+          {showDiscount && (
+            <Badge className="shrink-0 self-center rounded-full border-0 bg-[#F3D58E] px-2.5 py-1 text-xs font-bold text-[#662431]">
+              {HOLIDAY_OFFER_PERCENT}% off
+            </Badge>
+          )}
+        </div>
+        {paidPlan && (
+          <p className={cn("text-sm font-medium", onDark ? "text-white/80" : "text-ink-soft")}>
+            Billed {billing === "annual" ? "yearly" : "monthly"}.
           </p>
         )}
         <p
@@ -398,7 +365,7 @@ function PlanCard({
 
       {/* CTA */}
       {ctaButton}
-      {isFree && (
+      {!paidPlan && (
         <p className="mb-4 -mt-4 text-center text-xs text-stone">
           No credit card required
         </p>
@@ -502,13 +469,15 @@ function PaymentBanner() {
 /* ─── Main pricing page ─── */
 export default function PricingPage() {
   const pilot = isOverturePilotUi();
+  const holidayOffer = useHolidayOffer();
+  const holidayActive = holidayOffer !== "off";
   const [billing, setBilling] = useState<BillingCycle>("monthly");
-  const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
-  const [highlightedPlan, setHighlightedPlan] = useState<"pro" | "agency" | null>(
+  const [pendingCheckout, setPendingCheckout] = useState<PaidPlan | null>(null);
+  const [highlightedPlan, setHighlightedPlan] = useState<PaidPlan | null>(
     null
   );
   const [checkoutError, setCheckoutError] = useState<{
-    plan: "pro" | "agency";
+    plan: PaidPlan;
     message: string;
   } | null>(null);
 
@@ -525,25 +494,32 @@ export default function PricingPage() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setHighlightedPlan(plan);
       if (params.get("billing") === "annual") setBilling("annual");
-      document.getElementById(`plan-${plan}`)?.scrollIntoView({
-        block: "center",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
-      });
     }
-    // URL cleanup, moved from PaymentBanner (which deleted ?plan= unread).
-    if (["payment", "plan", "billing"].some((key) => params.has(key))) {
+    // Preserve explicit holiday selections so this landing link can be
+    // reopened after email confirmation or after choosing to log in.
+    const transientKeys = params.get("offer") === "holiday"
+      ? ["payment"]
+      : ["payment", "plan", "billing"];
+    if (transientKeys.some((key) => params.has(key))) {
       const url = new URL(window.location.href);
-      url.searchParams.delete("payment");
-      url.searchParams.delete("plan");
-      url.searchParams.delete("billing");
+      for (const key of transientKeys) url.searchParams.delete(key);
       window.history.replaceState({}, "", url.toString());
     }
   }, []);
 
-  async function handleUpgrade(plan: "pro" | "agency", billingCycle: BillingCycle) {
-    setUpgradingPlan(plan)
+  useEffect(() => {
+    if (!highlightedPlan) return;
+    const holidaySelection = new URLSearchParams(window.location.search).get("offer") === "holiday";
+    document.getElementById(`plan-${highlightedPlan}`)?.scrollIntoView({
+      block: holidaySelection ? "start" : "center",
+      behavior: holidaySelection || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
+  }, [highlightedPlan, holidayOffer]);
+
+  async function handleUpgrade(plan: PaidPlan, billingCycle: BillingCycle) {
+    setPendingCheckout(plan)
     setCheckoutError(null)
     try {
       // Visitors who claimed the 15%-off welcome offer carry a flag in
@@ -560,8 +536,7 @@ export default function PricingPage() {
       })
       if (res.status === 401) {
         // No account yet. /login?redirectTo=/pricing would drop the choice
-        // they just made; the signup page already reads ?plan= and ?billing=,
-        // preselects the trial, and hands straight off to Stripe checkout
+        // they just made; signup reads the plan and billing period and opens Stripe Checkout
         // once the account exists — so send the choice along.
         const qs = new URLSearchParams({ plan })
         if (billingCycle === "annual") qs.set("billing", "annual")
@@ -569,9 +544,9 @@ export default function PricingPage() {
         return
       }
       const data = await res.json()
-      if (data.url) {
+      if (res.ok && typeof data.url === "string" && data.url) {
         window.location.href = data.url
-      } else if (data.error) {
+      } else {
         setCheckoutError({
           plan,
           message:
@@ -586,7 +561,7 @@ export default function PricingPage() {
         message: "Something went wrong. Please try again.",
       })
     } finally {
-      setUpgradingPlan(null)
+      setPendingCheckout(null)
     }
   }
 
@@ -596,18 +571,36 @@ export default function PricingPage() {
 
       <main id="main-content">
       {/* ── Header ── */}
-      <section className="map-grid relative border-b border-sand bg-paper-2 py-16 lg:pb-20">
-        <div className="mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
-          <span className="readout mb-5 inline-flex items-center gap-2 rounded-full border border-sand bg-white px-3 py-1.5 text-signal">
-            <Zap className="h-3 w-3" />
-            Transparent pricing
-          </span>
+      <section id="holiday-offer" className={cn(
+        "map-grid relative scroll-mt-32 border-b border-sand bg-paper-2",
+        holidayActive ? "py-10 sm:py-12" : "py-16 lg:pb-20"
+      )}>
+        <div className="relative mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
+          {!holidayActive && (
+            <span className="readout mb-5 inline-flex items-center gap-2 rounded-full border border-sand bg-white px-3 py-1.5 text-signal">
+              <Zap className="h-3 w-3" aria-hidden="true" />
+              Transparent pricing
+            </span>
+          )}
           <h1 className="mb-4 font-display text-4xl font-extrabold tracking-tight text-ink sm:text-5xl">
-            Simple plans that scale with you
+            {holidayActive ? "Holiday pricing" : "Simple plans that scale with you"}
           </h1>
-          <p className="mb-8 text-lg text-ink-soft">
-            Start free with no credit card. Upgrade only when you need more.
-          </p>
+          {holidayActive ? (
+            <div className="mx-auto mb-6 max-w-md">
+              <p className="flex items-center justify-center gap-2 font-display text-base font-bold leading-snug text-[#662431] sm:text-lg">
+                <Snowflake aria-hidden="true" className="size-4 shrink-0" />
+                Paid plans are now {HOLIDAY_OFFER_PERCENT}% off.
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+                Your plan renews at the price shown. Prices in USD.
+                {holidayOffer === "preview" && <span className="mt-1 block font-medium text-stone">Local preview</span>}
+              </p>
+            </div>
+          ) : (
+            <p className="mb-8 text-lg text-ink-soft">
+              Start free with no credit card. Upgrade only when you need more.
+            </p>
+          )}
 
           {/* Billing toggle */}
           <div className="inline-flex items-center rounded-full border border-sand bg-white p-1">
@@ -615,10 +608,8 @@ export default function PricingPage() {
               onClick={() => setBilling("monthly")}
               aria-pressed={billing === "monthly"}
               className={cn(
-                "rounded-full px-5 py-2 text-sm font-semibold transition-all",
-                billing === "monthly"
-                  ? "bg-ink text-paper"
-                  : "text-ink-soft hover:text-ink"
+                "min-h-11 rounded-full px-5 py-2 text-sm font-semibold transition-colors",
+                billing === "monthly" ? "bg-ink text-paper" : "text-ink-soft hover:text-ink"
               )}
             >
               Monthly
@@ -627,23 +618,23 @@ export default function PricingPage() {
               onClick={() => setBilling("annual")}
               aria-pressed={billing === "annual"}
               className={cn(
-                "flex items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold transition-all",
-                billing === "annual"
-                  ? "bg-ink text-paper"
-                  : "text-ink-soft hover:text-ink"
+                "flex min-h-11 items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold transition-colors",
+                billing === "annual" ? "bg-ink text-paper" : "text-ink-soft hover:text-ink"
               )}
             >
               Annual
-              <span className="rounded-full bg-lime px-2 py-0.5 font-mono text-xs font-bold text-forest">
-                Save 20%
-              </span>
+              {!holidayActive && (
+                <span className="rounded-full bg-lime px-2 py-0.5 font-mono text-xs font-bold text-forest">
+                  Save 20%
+                </span>
+              )}
             </button>
           </div>
         </div>
       </section>
 
       {/* ── Plan cards ── */}
-      <section className="py-16">
+      <section className={holidayActive ? "py-10 sm:py-12" : "py-16"}>
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <h2 className="sr-only">Plans</h2>
           {/* Payment status banners */}
@@ -662,8 +653,9 @@ export default function PricingPage() {
                 key={plan.name}
                 plan={pilot ? { ...plan, features: plan.features.filter((feature) => !feature.legacyOnly) } : plan}
                 billing={billing}
+                holidayOffer={holidayOffer}
                 onUpgrade={handleUpgrade}
-                upgradingPlan={upgradingPlan}
+                pendingCheckout={pendingCheckout}
                 checkoutError={
                   checkoutError &&
                   checkoutError.plan === plan.name.toLowerCase()
@@ -675,40 +667,8 @@ export default function PricingPage() {
             ))}
           </div>
 
-          {/* Two safety nets, in the order you meet them. The trial is the
-              before-you-pay one, the guarantee is the after-you-pay one, so
-              they read as a sequence instead of two competing offers. */}
-          <div className="mx-auto mt-8 grid max-w-3xl gap-4 sm:grid-cols-2">
-            <div className="rounded-2xl border border-sand bg-white p-5 shadow-card">
-              <p className="readout mb-2 flex items-center gap-1.5 text-signal">
-                <Clock className="h-3 w-3" />
-                Before you pay
-              </p>
-              <p className="text-sm font-semibold text-ink">7-day trial for first-time subscribers</p>
-              <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-                Pro trials include {PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits.
-                Agency trials include 75 pooled searches and 50 pooled credits.
-                Stripe requires a card. Cancel before the trial ends to avoid the first charge.
-                Returning subscribers see their billing terms before confirming checkout.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-sand bg-white p-5 shadow-card">
-              <p className="readout mb-2 flex items-center gap-1.5 text-signal">
-                <Shield className="h-3 w-3" />
-                After you pay
-              </p>
-              <p className="text-sm font-semibold text-ink">
-                14-day money-back guarantee
-              </p>
-              <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-                You have 14 days to change your mind after your first charge.
-                Email us and we refund it in full.
-              </p>
-            </div>
-          </div>
-
           {/* Stripe powered note */}
-          <div className="mx-auto mt-4 flex max-w-xl items-center justify-center gap-2 rounded-2xl border border-sand bg-white px-6 py-4 shadow-card">
+          <div className="mx-auto mt-8 flex max-w-xl items-center justify-center gap-2 rounded-2xl border border-sand bg-white px-6 py-4 shadow-card">
             <CreditCard className="h-4 w-4 shrink-0 text-signal" />
             <p className="text-sm text-ink-soft">
               <span className="font-semibold text-ink">
@@ -731,10 +691,6 @@ export default function PricingPage() {
             <div className="flex items-center gap-2">
               <Check className="h-4 w-4 text-signal" />
               <span>Cancel anytime</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Check className="h-4 w-4 text-signal" />
-              <span>14-day refund after your first charge</span>
             </div>
             <div className="flex items-center gap-2">
               <Check className="h-4 w-4 text-signal" />

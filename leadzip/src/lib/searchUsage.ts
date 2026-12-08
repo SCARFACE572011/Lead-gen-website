@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { PLAN_POLICY } from '@/lib/planPolicy'
 
 export interface LiveSearchReservation {
   allowed: boolean
@@ -131,12 +132,8 @@ function parseReservation(data: unknown): ReserveLiveSearchResult {
   }
 }
 
-// ── Legacy bounded allowance (used only until 20260815 is applied) ───────────
-// These are the caps the interactive search route enforced before
-// reserve_live_search existed, kept byte-for-byte so a deploy that lands ahead
-// of the migration behaves exactly like the code currently in production
-// instead of failing every signed-in cache-miss search.
-const LEGACY_FREE_MONTHLY_LIMIT = 25
+// Pre-reservation databases still enforce the Free plan allowance and the
+// original paid fair-use cap on interactive cache misses.
 const LEGACY_PAID_DAILY_FAIR_USE = 150
 
 export interface LegacySearchAllowance {
@@ -198,9 +195,8 @@ async function incrementLegacySearchCount(
  *
  * This is the fallback for `status: 'migration_missing'` only. It must stay
  * BOUNDED: a missing migration is never a reason to hand out unmetered
- * provider spend. Free keeps its 25 searches a month, paid plans keep the
- * 150-a-day fair-use ceiling, and platform admins stay exempt exactly as
- * before.
+ * provider spend. Free uses the current monthly plan limit, paid plans keep
+ * the 150-a-day fair-use ceiling, and platform admins stay exempt.
  *
  * Every newer column is feature detected, so this works whether or not the
  * daily-counter migration has been applied.
@@ -289,8 +285,9 @@ export async function reserveLiveSearchLegacy(
     }
   }
 
-  if (!isAdmin && !isPaid && monthlyUsed >= LEGACY_FREE_MONTHLY_LIMIT) {
-    return { allowed: false, reason: 'monthly', limit: LEGACY_FREE_MONTHLY_LIMIT }
+  const freeMonthlyLimit = PLAN_POLICY.free.liveSearchesPerMonth
+  if (!isAdmin && !isPaid && monthlyUsed >= freeMonthlyLimit) {
+    return { allowed: false, reason: 'monthly', limit: freeMonthlyLimit }
   }
 
   if (!isAdmin && isPaid) {

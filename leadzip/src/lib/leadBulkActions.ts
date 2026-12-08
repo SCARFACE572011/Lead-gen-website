@@ -1,6 +1,7 @@
 'use client'
 
 import type { Lead } from '@/types/lead'
+import { recordFirstLeadSave } from '@/lib/analytics'
 import { BULK_SAVE_CLIENT_BATCH_SIZE } from '@/lib/leadEntitlements'
 
 export interface BulkSaveIssue {
@@ -171,6 +172,7 @@ export async function saveReturnedLeads(
     aggregate.plan = payload.plan ?? aggregate.plan
     aggregate.savedCount += payload.savedCount ?? 0
     aggregate.insertedCount += payload.insertedCount ?? 0
+    if ((payload.insertedCount ?? 0) > 0) recordFirstLeadSave()
     aggregate.alreadySavedCount += payload.alreadySavedCount ?? 0
     aggregate.duplicateCount += payload.duplicateCount ?? 0
     aggregate.rejectedCount += payload.rejectedCount ?? 0

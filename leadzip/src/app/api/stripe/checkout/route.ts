@@ -1,28 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
+import { getPlanPriceCents } from '@/lib/planPricing'
 import { createClient } from '@/lib/supabase/server'
 import { SITE_URL } from '@/lib/siteUrl'
-import { paidPlanFromStripePriceId } from '@/lib/stripe/subscriptionSync'
+import { getStripeSubscriptionPriceMapping, mapPaidPlanFromPriceId } from '@/lib/stripe/pricePolicy'
+import { STRIPE_API_VERSION } from '@/lib/stripe/subscriptionSync'
 
-const PLAN_PRICE_IDS: Record<string, { monthly: string | undefined; annual: string | undefined }> = {
-  pro: {
-    monthly: process.env.STRIPE_PRICE_PRO_MONTHLY,
-    annual: process.env.STRIPE_PRICE_PRO_ANNUAL,
-  },
-  agency: {
-    monthly: process.env.STRIPE_PRICE_AGENCY_MONTHLY,
-    annual: process.env.STRIPE_PRICE_AGENCY_ANNUAL,
-  },
+function planUnavailable() {
+  return NextResponse.json(
+    { error: 'That plan is not available for checkout right now. Please try again later.' },
+    { status: 503 }
+  )
 }
-
-const VALID_PLANS = ['pro', 'agency']
-const VALID_BILLING = ['monthly', 'annual']
 
 export async function POST(request: NextRequest) {
   // Check Stripe is configured. The response never names the missing env var:
   // config state is operator information, so it goes to the server log only.
-  if (!process.env.STRIPE_SECRET_KEY || process.env.STRIPE_SECRET_KEY.startsWith('sk_placeholder')) {
-    console.error('stripe/checkout: STRIPE_SECRET_KEY is missing or still a placeholder')
+  const stripeKey = process.env.STRIPE_SECRET_KEY
+  const localCheckout = ['localhost', '127.0.0.1', '[::1]'].includes(request.nextUrl.hostname)
+  const requiresTestKey = localCheckout || process.env.NODE_ENV === 'development'
+  if (!stripeKey || stripeKey.startsWith('sk_placeholder') || (requiresTestKey && !/^(sk|rk)_test_/.test(stripeKey))) {
+    console.error('stripe/checkout: Stripe billing is not configured for this environment')
     return NextResponse.json(
       { error: 'Billing is temporarily unavailable. Please try again later.' },
       { status: 503 }
@@ -51,51 +49,58 @@ export async function POST(request: NextRequest) {
   // NARROW eligibility: the server decides who qualifies, and this flag decides
   // whether an otherwise-eligible visitor actually claimed the offer. Setting it
   // by hand grants nothing.
-  let body: { plan?: string; billing?: string; promo?: boolean }
+  let body: { plan?: string; billing?: string; promo?: boolean; offer?: 'holiday' }
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   }
 
-  const { plan = 'pro', billing = 'monthly', promo: claimedPromo } = body ?? {}
+  const { plan = 'pro', billing = 'monthly', promo: claimedPromo, offer } = body ?? {}
 
-  if (!VALID_PLANS.includes(plan)) {
+  if (plan !== 'pro' && plan !== 'agency') {
     return NextResponse.json({ error: 'Invalid plan' }, { status: 400 })
   }
-  if (!VALID_BILLING.includes(billing)) {
+  if (billing !== 'monthly' && billing !== 'annual') {
     return NextResponse.json({ error: 'Invalid billing interval' }, { status: 400 })
   }
-
-  const priceId = billing === 'annual' ? PLAN_PRICE_IDS[plan].annual : PLAN_PRICE_IDS[plan].monthly
-  if (!priceId || priceId.includes('placeholder')) {
-    // The exact env var name stays in the server log, never in the response.
-    console.error(
-      `stripe/checkout: missing price id for plan=${plan} billing=${billing} ` +
-        `(STRIPE_PRICE_${plan.toUpperCase()}_${billing.toUpperCase()})`
-    )
-    return NextResponse.json(
-      { error: 'That plan is not available for checkout right now. Please try again later.' },
-      { status: 503 }
-    )
+  if (offer !== undefined && offer !== 'holiday') {
+    return NextResponse.json({ error: 'Invalid offer' }, { status: 400 })
   }
 
-  // The selected server-side Price is the entitlement authority. Fail closed
-  // if environment configuration is duplicated or maps this plan to another
-  // tier; client-supplied plan text alone never grants access.
-  if (paidPlanFromStripePriceId(priceId) !== plan) {
-    console.error(`stripe/checkout: Stripe Price mapping is invalid for plan=${plan} billing=${billing}`)
-    return NextResponse.json(
-      { error: 'That plan is not available for checkout right now. Please try again later.' },
-      { status: 503 }
-    )
+  const mapping = getStripeSubscriptionPriceMapping()
+  const priceId = plan === 'pro'
+    ? (billing === 'annual' ? mapping.proAnnual : mapping.proMonthly)
+    : (billing === 'annual' ? mapping.agencyAnnual : mapping.agencyMonthly)
+  if (!priceId || mapPaidPlanFromPriceId(priceId, mapping) !== plan) {
+    console.error(`stripe/checkout: recurring Price mapping is invalid for plan=${plan} billing=${billing}`)
+    return planUnavailable()
   }
 
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-04-22.dahlia' })
+  const stripe = new Stripe(stripeKey, { apiVersion: STRIPE_API_VERSION })
 
-  // ── Trial-abuse guard ─────────────────────────────────────────────────────
-  // The 7-day free trial is only for users who have NEVER had a Stripe
-  // subscription (any status). Two signals, both checked:
+  try {
+    const price = await stripe.prices.retrieve(priceId)
+    if (
+      !price.active ||
+      price.type !== 'recurring' ||
+      price.billing_scheme !== 'per_unit' ||
+      price.currency !== 'usd' ||
+      price.unit_amount !== getPlanPriceCents(plan, billing) ||
+      price.recurring?.interval !== (billing === 'annual' ? 'year' : 'month') ||
+      price.recurring.interval_count !== 1 ||
+      price.recurring.usage_type !== 'licensed'
+    ) {
+      console.error(`stripe/checkout: Price does not match the advertised rate for plan=${plan} billing=${billing}`)
+      return planUnavailable()
+    }
+  } catch (error) {
+    console.error('stripe/checkout: could not verify the recurring Price', error)
+    return planUnavailable()
+  }
+
+  // First-time offers are only for customers who have never had a Stripe
+  // subscription. Check both signals before applying an offer:
   //   1. Our own subscriptions table: a row with a stripe_subscription_id
   //      means this user has subscribed before.
   //   2. Stripe itself: if we know their customer id, list subscriptions with
@@ -109,13 +114,17 @@ export async function POST(request: NextRequest) {
   let hadSubscription = false
   let activeSubscription: Stripe.Subscription | null = null
   {
-    const { data: subRow } = await supabase
+    const { data: subRow, error: subscriptionLookupError } = await supabase
       .from('subscriptions')
       .select('stripe_customer_id, stripe_subscription_id, status')
       .eq('user_id', user.id)
       .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle()
+    if (subscriptionLookupError) {
+      console.warn('stripe/checkout: subscription lookup failed', subscriptionLookupError)
+      return planUnavailable()
+    }
     if (subRow?.stripe_subscription_id) hadSubscription = true
     if (subRow?.stripe_subscription_id) existingSubscriptionId = subRow.stripe_subscription_id
     if (subRow?.status) recordedSubscriptionStatus = subRow.status
@@ -171,11 +180,9 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  if (customerLookupFailed && !existingSubscriptionId) {
-    existingCustomerId = null
-  }
+  if (customerLookupFailed && !activeSubscription) return planUnavailable()
 
-  const trialEligible = !hadSubscription
+  const returnOrigin = localCheckout ? request.nextUrl.origin : SITE_URL
 
   // Never create a second subscription for an active customer. Plan changes
   // go through Stripe's hosted confirmation flow, which previews the billing
@@ -197,18 +204,18 @@ export async function POST(request: NextRequest) {
       if (currentItem.price.id === priceId) {
         portal = await stripe.billingPortal.sessions.create({
           customer: existingCustomerId,
-          return_url: `${SITE_URL}/settings`,
+          return_url: `${returnOrigin}/settings`,
         })
       } else {
         portal = await stripe.billingPortal.sessions.create({
           customer: existingCustomerId,
-          return_url: `${SITE_URL}/settings`,
+          return_url: `${returnOrigin}/settings`,
           flow_data: {
             type: 'subscription_update_confirm',
             after_completion: {
               type: 'redirect',
               redirect: {
-                return_url: `${SITE_URL}/dashboard?payment=success&plan=${plan}&billing=${billing}`,
+                return_url: `${returnOrigin}/dashboard?payment=success&plan=${plan}&billing=${billing}`,
               },
             },
             subscription_update_confirm: {
@@ -235,7 +242,7 @@ export async function POST(request: NextRequest) {
       try {
         const portal = await stripe.billingPortal.sessions.create({
           customer: existingCustomerId,
-          return_url: `${SITE_URL}/settings`,
+          return_url: `${returnOrigin}/settings`,
         })
         return NextResponse.json({ url: portal.url, action: 'manage_existing' })
       } catch (portalError) {
@@ -248,30 +255,24 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // New-signup promo: the 15%-off welcome offer is for genuinely new customers
-  // who actually claimed it through the popup. Two conditions, and the client
-  // controls only the weaker one:
-  //   * trialEligible  - server-derived (our subscriptions row plus a live
-  //     Stripe lookup). This is the gate. It used to be absent, so any returning
-  //     subscriber could POST {"promo":true} and discount themselves.
-  //   * claimedPromo   - the popup flag. It can only narrow, never grant, so
-  //     visitors who never saw the offer still get the promo-code box instead of
-  //     a silent discount.
-  // Stripe forbids combining an auto-applied discount with
-  // allow_promotion_codes, so it is one or the other. With a trial, Stripe
-  // applies the coupon to the first PAID invoice (the one generated when the
-  // trial ends), so promo + trial compose correctly.
-  const promoCoupon = process.env.STRIPE_PROMO_COUPON
-  const applyPromo = trialEligible && claimedPromo === true && !!promoCoupon
-  const discountConfig = applyPromo
-    ? { discounts: [{ coupon: promoCoupon! }] }
+  // The 15%-off welcome offer applies to first-time subscribers who claim it.
+  // Stripe accepts either an applied discount or a promo-code box.
+  // Accept the old holiday request format for clients that still have it open.
+  // It uses the same recurring Price as every new subscription.
+  const welcomeCouponId = offer !== 'holiday' && !hadSubscription && claimedPromo === true
+    ? process.env.STRIPE_PROMO_COUPON
+    : undefined
+  const discountConfig = welcomeCouponId
+    ? { discounts: [{ coupon: welcomeCouponId }] }
     : { allow_promotion_codes: true }
+  const metadata = { plan, billing, user_id: user.id }
 
   try {
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
+      currency: 'usd',
       payment_method_types: ['card'],
-      // Card is always collected up front, even though the trial invoice is $0.
+      adaptive_pricing: { enabled: false },
       payment_method_collection: 'always',
       line_items: [{ price: priceId, quantity: 1 }],
       // Reuse the known Stripe customer for returning buyers (keeps their
@@ -281,39 +282,24 @@ export async function POST(request: NextRequest) {
         ? { customer: existingCustomerId }
         : { customer_email: user.email || undefined }),
       client_reference_id: user.id,
-      // billing is carried through so the trial_started conversion records the
-      // real period instead of inferring it from the subscription length.
-      success_url: `${SITE_URL}/dashboard?payment=success&plan=${plan}&billing=${billing}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${SITE_URL}/pricing?payment=cancelled`,
-      metadata: { plan, billing, user_id: user.id },
+      success_url: `${returnOrigin}/dashboard?payment=success&plan=${plan}&billing=${billing}&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${returnOrigin}/pricing?payment=cancelled&plan=${plan}&billing=${billing}`,
+      metadata,
       ...discountConfig,
-      subscription_data: {
-        // First-time subscribers get a 7-day trial and are auto-charged when
-        // it ends. If the card somehow goes missing the sub cancels instead
-        // of silently converting. Returning subscribers pay immediately.
-        ...(trialEligible
-          ? {
-              trial_period_days: 7,
-              trial_settings: {
-                end_behavior: { missing_payment_method: 'cancel' as const },
-              },
-            }
-          : {}),
-        metadata: { plan, billing, user_id: user.id },
-      },
+      subscription_data: { metadata },
     }, {
       // Collapses rapid double-clicks/retries into one Checkout Session. The
       // ten-minute bucket still lets a customer intentionally retry later.
       idempotencyKey: [
         'subscription-checkout',
         user.id,
-        plan,
-        billing,
-        applyPromo ? 'promo' : 'standard',
+        priceId,
+        welcomeCouponId ? `welcome:${welcomeCouponId}` : 'standard',
         Math.floor(Date.now() / 600_000),
       ].join(':'),
     })
 
+    if (!session.url) return planUnavailable()
     return NextResponse.json({ url: session.url })
   } catch (err: unknown) {
     // Stripe error text names price ids, customer ids, coupon ids and account

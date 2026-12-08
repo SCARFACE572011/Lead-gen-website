@@ -15,6 +15,7 @@ const route = await loadTypeScriptModule(modulePath('src/app/api/free-audit/rout
   '@/lib/providers/overturePlacesProvider': modulePath('tests/helpers/stubs/free-audit-business-lookup.ts'),
   '@/lib/auditReport': modulePath('src/lib/auditReport.ts'),
   '@/lib/healthScore': modulePath('src/lib/healthScore.ts'),
+  '@/lib/planPolicy': modulePath('src/lib/planPolicy.ts'),
   '@/lib/providers/overturePilotCoverage': modulePath('src/lib/providers/overturePilotCoverage.ts'),
 })
 

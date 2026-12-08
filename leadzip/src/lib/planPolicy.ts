@@ -28,9 +28,9 @@ export interface PlanPolicy {
 
 export const PLAN_POLICY: Record<ProductPlan, PlanPolicy> = {
   free: {
-    liveSearchesPerMonth: 25,
-    trialLiveSearches: 25,
-    liveSearchesPerDay: 25,
+    liveSearchesPerMonth: 5,
+    trialLiveSearches: 5,
+    liveSearchesPerDay: 5,
     savedLeads: 25,
     exportRows: 25,
     bulkZipLimit: 1,

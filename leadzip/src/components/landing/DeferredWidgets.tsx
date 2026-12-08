@@ -1,6 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
+import { useHolidayOffer } from '@/components/HolidayOfferProvider'
 
 // These floating widgets stay invisible until their reveal conditions fire.
 // Load them after hydration so their code and motion dependencies stay out
@@ -15,9 +16,10 @@ const ChatWidget = dynamic(
 )
 
 export function DeferredWidgets() {
+  const holidayOffer = useHolidayOffer()
   return (
     <>
-      <PromoPopup />
+      {holidayOffer === 'off' && <PromoPopup />}
       <ChatWidget />
     </>
   )

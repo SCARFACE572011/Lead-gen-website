@@ -25,20 +25,22 @@ LeadZipp maps every local business in a ZIP code or radius using live data from 
 
 ## Pricing
 
-- Starter: Free forever. 25 searches per month, real business data, CSV export.
-- Pro: $25/month. Unlimited searches, email finder, lead scoring, PDF and CRM export, map view.
-- Agency: $50/month. Everything in Pro plus team workspaces, white-label PDFs, and priority support.
+- Free: $0 with 5 live searches per month and no credit card required.
+- Pro: $12.50/month or $120/year with 100 live searches and 100 business-email credits per month.
+- Agency: $25/month or $240/year with 300 live searches and 500 business-email credits per month, pooled across five seats.
+
+Paid prices are in USD and renew at the selected billing interval.
 
 ## Key pages
 
 - [Home](https://leadzipp.com/): Product overview, how it works, features, and pricing.
 - [About LeadZipp](https://leadzipp.com/about): Product identity, audience, data approach, and official brand spelling.
 - [Lead scoring methodology](https://leadzipp.com/lead-scoring-methodology): The exact public signals and weights behind the 0–100 opportunity score.
-- [Pricing](https://leadzipp.com/pricing): Full plan comparison for Starter, Pro, and Agency.
+- [Pricing](https://leadzipp.com/pricing): Full plan comparison for Free, Pro, and Agency.
 - [Search](https://leadzipp.com/search): The core app. Search a ZIP and trade to generate a scored lead list (requires an account).
 - [API docs](https://leadzipp.com/api-docs): Reference for the LeadZipp API and lead data endpoints.
 - [Log in](https://leadzipp.com/login): Sign in to an existing account.
-- [Sign up](https://leadzipp.com/signup): Create a free Starter account, no credit card required.
+- [Sign up](https://leadzipp.com/signup): Create a Free account with no credit card required.
 
 ## Brand name
 

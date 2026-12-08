@@ -1,0 +1,47 @@
+.snowfall {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(#000 55%, transparent 100%);
+}
+
+.snowfall::before,
+.snowfall::after {
+  position: absolute;
+  inset: -8rem -1.5rem 0;
+  content: "";
+  animation: snowfall 4.8s linear both;
+}
+
+.snowfall::before {
+  --flake-opacity: 0.5;
+  --fall-distance: 8rem;
+  background-image:
+    radial-gradient(circle at 13% 23%, #fff8e6 1.4px, transparent 2px),
+    radial-gradient(circle at 34% 69%, #fff 1px, transparent 1.6px),
+    radial-gradient(circle at 63% 40%, #fff 1.7px, transparent 2.4px),
+    radial-gradient(circle at 83% 86%, #fff8e6 1.2px, transparent 1.9px);
+  background-size: 17rem 13rem;
+}
+
+.snowfall::after {
+  --flake-opacity: 0.35;
+  --fall-distance: 5rem;
+  background-image:
+    radial-gradient(circle at 17% 77%, #fff 0.8px, transparent 1.4px),
+    radial-gradient(circle at 45% 16%, #fff8e6 1px, transparent 1.7px),
+    radial-gradient(circle at 72% 53%, #fff 0.9px, transparent 1.5px);
+  background-size: 13rem 9rem;
+}
+
+@keyframes snowfall {
+  0% { opacity: 0; transform: translate3d(-0.75rem, 0, 0); }
+  16%, 75% { opacity: var(--flake-opacity); }
+  100% { opacity: 0; transform: translate3d(1rem, var(--fall-distance), 0); }
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  .snowfall { display: none; }
+  .snowfall::before, .snowfall::after { animation: none; }
+}

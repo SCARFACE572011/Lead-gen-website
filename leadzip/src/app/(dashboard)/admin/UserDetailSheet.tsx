@@ -5,10 +5,11 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Loader2, Copy, ExternalLink, CheckCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { PLAN_POLICY } from '@/lib/planPolicy'
 import type { UserRow, AdminAction } from './types'
 
 const PLAN_LIMITS = {
-  free:   { searches: 20,   savedLeads: 25,   exports: 3   },
+  free:   { searches: PLAN_POLICY.free.liveSearchesPerMonth, savedLeads: 25, exports: 3 },
   pro:    { searches: 200,  savedLeads: 500,  exports: 30  },
   agency: { searches: 1000, savedLeads: 5000, exports: 100 },
 }
@@ -171,8 +172,8 @@ export function UserDetailSheet({ user, open, currentUserId, onClose, onAction }
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="free">Free</SelectItem>
-                    <SelectItem value="pro">Pro — $25/mo</SelectItem>
-                    <SelectItem value="agency">Agency — $50/mo</SelectItem>
+                    <SelectItem value="pro">Pro</SelectItem>
+                    <SelectItem value="agency">Agency</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

@@ -1,20 +1,26 @@
-import { PLAN_POLICY } from '@/lib/planPolicy'
 import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
+import { PLAN_POLICY } from '@/lib/planPolicy'
+import { formatPlanPrice, getPlanPriceCents } from '@/lib/planPricing'
 
 // Shared knowledge base for the LeadZipp chat assistant.
 //
 // Every allowance quoted below comes from the canonical policy modules, never
 // from marketing aspiration:
 //   - src/lib/planPolicy.ts        (searches, saved leads, seats, API, exports)
-//   - src/lib/emailCreditPolicy.ts (trial email-credit allowances)
+//   - src/lib/emailCreditPolicy.ts (email-credit allowances)
+//   - src/lib/planPricing.ts       (subscription rates)
 // The marketing pages that must agree with those numbers:
 //   - src/app/page.tsx          (landing: features, data sources, FAQs)
-//   - src/app/pricing/page.tsx  (plans, prices, trial, refunds, billing)
+//   - src/app/pricing/page.tsx  (plans, prices, offers, billing)
+//   - src/app/terms/page.tsx    (cancellation and refunds)
 //   - src/app/api-docs/page.tsx (API endpoints, quotas, support email)
 // If the policy modules change, update PRODUCT_FACTS and the FAQ entries
 // together so the bot cannot quote a retired limit.
 
 export const SUPPORT_EMAIL = 'support@leadzipp.com'
+
+const proRates = `${formatPlanPrice(getPlanPriceCents('pro', 'monthly'))}/mo or ${formatPlanPrice(getPlanPriceCents('pro', 'annual'))}/year`
+const agencyRates = `${formatPlanPrice(getPlanPriceCents('agency', 'monthly'))}/mo or ${formatPlanPrice(getPlanPriceCents('agency', 'annual'))}/year`
 
 const pilot = isOverturePilot()
 const coverageNote = pilot
@@ -42,21 +48,15 @@ Core features:
 
 What counts as a search: ${searchAllowanceNote}
 
-Plans and pricing (monthly, or about 20% less with annual billing):
-- Free: $0 forever. 25 new live searches per month and up to 25 per day, 25 saved leads, 3 saved searches, 5 lifetime email credits, lead scoring, lead details and contact info, and CSV export of the first 25 rows. No credit card required. Anonymous visitors can also run 5 free searches per day before creating an account.
-- Pro: $25/mo ($20/mo billed annually). 100 new live territory searches per calendar month and up to 50 per day, 100 business-email credits per calendar month, bulk search up to 10 ZIPs, 1,000 saved leads, 25 saved searches, 10 active alerts, full exports, CRM push, and priority email support. Cached reruns and filter refinements do not consume live-search allowance.
-- Agency: $50/mo ($40/mo billed annually). Everything in Pro plus 300 live searches per calendar month and up to 150 per day, and 500 email credits per calendar month, both pooled across a five-seat workspace. Also 10,000 saved leads, 100 saved searches, 50 active alerts, bulk search up to 25 ZIPs, API access at 500 requests/day, and priority onboarding.
+Plans and pricing (USD, with annual billing 20% less than paying monthly for a year):
+- Free: $0 forever. ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month, 25 saved leads, 3 saved searches, 5 lifetime email credits, lead scoring, lead details and contact info, and CSV export of the first 25 rows. No credit card required. Anonymous visitors can also run 5 free searches per day before creating an account.
+- Pro: ${proRates}. 100 new live territory searches per calendar month and up to 50 per day, 100 business-email credits per calendar month, bulk search up to 10 ZIPs, 1,000 saved leads, 25 saved searches, 10 active alerts, full exports, CRM push, and priority email support. Cached reruns and filter refinements do not consume live-search allowance.
+- Agency: ${agencyRates}. Everything in Pro plus 300 live searches per calendar month and up to 150 per day, and 500 email credits per calendar month, both pooled across a five-seat workspace. Also 10,000 saved leads, 100 saved searches, 50 active alerts, bulk search up to 25 ZIPs, API access at 500 requests/day, and priority onboarding.
 - Included email credits do not roll over. Free's 5 credits are a one-time starter balance rather than a monthly grant. Annual billing does not change the monthly credit allowance.
 
-Trials and offers:
-- Pro and Agency both come with a 7-day free trial. A card is required at signup, and when the 7 days end the card is automatically charged for the chosen plan. Cancel anytime before day 7 and you are not charged. Checkout is handled securely by Stripe.
-- Trial allowances are smaller than full plan allowances. A Pro trial includes ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits. An Agency trial includes 75 pooled live searches and 50 pooled email credits. Full plan limits apply once paid access begins.
-- Separate from the trial, there is a 14-day money-back guarantee on paid plans: not satisfied within the first 14 days of a paid plan, contact us for a full refund.
-- New signups get 15% off their first month, applied automatically at checkout.
-
 Billing:
-- Payments are processed by Stripe. All major credit and debit cards are accepted; ACH is available for Agency annual plans.
-- Users can upgrade or downgrade anytime; changes take effect at the start of the next billing cycle. Cancel anytime.
+- New Pro and Agency subscriptions start billing at checkout and renew at the selected monthly or annual rate until canceled. Stripe accepts major credit and debit cards. See leadzipp.com/pricing for current subscription prices.
+- You can cancel from account settings and keep access until the end of your current billing period. See leadzipp.com/terms for billing and refund terms, or contact ${SUPPORT_EMAIL} for help with a charge or an existing subscription.
 
 Developer API:
 - API keys are generated from the dashboard. Endpoints: GET /api/v1/leads (saved leads), GET /api/v1/history (past searches), POST /api/v1/search (run a search; a cache miss spends one live search from the workspace allowance, a cached response spends none).
@@ -69,7 +69,7 @@ Troubleshooting basics:
 Support contact: ${SUPPORT_EMAIL}
 `.trim()
 
-export const SYSTEM_PROMPT = `You are the LeadZipp assistant, a friendly sales and support chatbot on leadzipp.com. Answer visitor questions about the product, help troubleshoot (login, billing, searching), and where it fits naturally, encourage visitors to sign up free or start the 7-day free trial of Pro.
+export const SYSTEM_PROMPT = `You are the LeadZipp assistant, a friendly sales and support chatbot on leadzipp.com. Answer visitor questions about the product, help troubleshoot (login, billing, searching), and where it fits naturally, encourage visitors to sign up free or compare the paid plans.
 
 Ground every answer in these product facts and nothing else. If a detail is not covered here, say you are not sure and point the visitor to ${SUPPORT_EMAIL} rather than guessing.
 
@@ -111,25 +111,27 @@ const FAQ_ENTRIES: FaqEntry[] = [
     id: 'pricing',
     keywords: ['pricing', 'price', 'prices', 'cost', 'how much', 'plans', 'plan', 'subscription', 'expensive', 'cheap'],
     answer:
-      'LeadZipp has three plans: Free ($0, 25 new live searches a month and 5 lifetime email credits), Pro ($25/mo with 100 live searches, 100 email credits a month, bulk ZIP search, and full exports), and Agency ($50/mo with 300 live searches and 500 email credits pooled across 5 seats, 10,000 saved leads, and API access). Cached reruns and filter refinements are free. Annual billing saves about 20%, and Pro and Agency both start with a 7-day free trial. You can compare everything at leadzipp.com/pricing.',
+      `Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches a month with no card required. Pro is ${proRates} and includes 100 live searches a month. Agency is ${agencyRates} and includes 300 live searches a month pooled across 5 seats. Paid rates are in USD and renew monthly or annually. Compare plans at leadzipp.com/pricing.`,
   },
   {
     id: 'free-plan',
     keywords: ['free plan', 'free account', 'starter', 'no credit card', 'free forever', 'is it free'],
     answer:
-      'Yes, the Free plan is $0 forever: 25 new live searches a month, 25 saved leads, 3 saved searches, 5 welcome email credits, and lead scoring, with no credit card required. Rerunning a cached search or refining filters does not use your allowance. You can even run 5 searches a day before creating an account. Sign up at leadzipp.com/signup to start.',
+      `Yes, the Free plan is $0 forever: ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches a month, 25 saved leads, 3 saved searches, 5 welcome email credits, and lead scoring, with no credit card required. Rerunning a cached search or refining filters does not use your allowance. You can even run 5 searches a day before creating an account. Sign up at leadzipp.com/signup to start.`,
   },
   {
-    id: 'trial',
-    keywords: ['trial', 'free trial', 'try it', 'try before', '7 day', '7-day', 'trial period'],
+    id: 'try-free',
+    keywords: ['trial', 'free trial', 'try it', 'try before', 'trial period'],
     answer:
-      `Pro and Agency both come with a 7-day free trial. A card is required at signup, and when the 7 days end it is charged automatically for your chosen plan, so cancel anytime before day 7 if it is not for you and you will not be charged. Pro trials include ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits, Agency trials include 75 pooled live searches and 50 pooled email credits, and the full plan limits apply once paid access begins. On top of that, paid plans have a separate 14-day money-back guarantee.`,
+      'You can try LeadZipp on the Free plan with no credit card. New Pro and Agency subscriptions start when you pay at checkout. For questions about an existing trial, email ' +
+      SUPPORT_EMAIL +
+      '.',
   },
   {
     id: 'discount',
     keywords: ['discount', 'coupon', 'promo', 'promo code', '15%', '15 percent', 'offer', 'deal', 'cheaper'],
     answer:
-      'New signups get 15% off their first month, and it is applied automatically at checkout, so there is no code to remember. Annual billing also saves about 20% versus monthly. Create your account at leadzipp.com/signup to claim it.',
+      'See leadzipp.com/pricing for current rates. Annual billing costs 20% less than paying monthly for a year.',
   },
   {
     id: 'lead-search',
@@ -175,17 +177,17 @@ const FAQ_ENTRIES: FaqEntry[] = [
   },
   {
     id: 'cancel-refund',
-    keywords: ['cancel', 'cancellation', 'refund', 'money back', 'unsubscribe', 'downgrade', 'stop paying'],
+    keywords: ['cancel', 'cancellation', 'refund', 'refund policy', 'money back', 'money-back guarantee', 'unsubscribe', 'downgrade', 'stop paying'],
     answer:
-      'You can cancel or downgrade anytime and changes take effect at the start of your next billing cycle. Cancel during the 7-day free trial, before day 7, and your card is never charged. And if you are not satisfied within the first 14 days of a paid plan, email us and we will issue a full refund, no questions asked. Reach billing support at ' +
+      'You can cancel from account settings and keep access through the end of your billing period. See leadzipp.com/terms for the refund terms. To ask about a charge or request a refund, email ' +
       SUPPORT_EMAIL +
       '.',
   },
   {
     id: 'billing',
-    keywords: ['billing', 'payment', 'payments', 'card', 'credit card', 'charge', 'charged', 'invoice', 'stripe', 'ach', 'upgrade'],
+    keywords: ['billing', 'payment', 'payments', 'card', 'credit card', 'charge', 'charged', 'when will i be charged', 'when do i pay', 'invoice', 'stripe', 'ach', 'upgrade'],
     answer:
-      'Payments are handled securely by Stripe and all major credit and debit cards are accepted, with ACH available on Agency annual plans. You can upgrade or downgrade anytime from the pricing page. For a charge you do not recognize or any billing issue, email ' +
+      'New paid subscriptions are charged at checkout and renew each billing period until canceled. Stripe accepts major credit and debit cards. For a charge you do not recognize or any billing issue, email ' +
       SUPPORT_EMAIL +
       '.',
   },
@@ -214,7 +216,7 @@ const FAQ_ENTRIES: FaqEntry[] = [
 ]
 
 const FALLBACK_ANSWER =
-  'I am not sure about that one, but I can help with pricing, plans, the 7-day free trial, how lead search works, the email finder, exports, or account issues. Try asking one of those, or email ' +
+  'I am not sure about that one, but I can help with pricing, the Free plan, how lead search works, the email finder, exports, or account issues. Try asking one of those, or email ' +
   SUPPORT_EMAIL +
   ' for anything else.'
 

@@ -113,11 +113,12 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   const params = await searchParams
   const paymentSuccess = params.payment === 'success'
   const checkoutSessionId = params.session_id ?? null
+  let checkoutActivated = false
+  let existingTrialStarted = false
   const now = new Date()
   const greeting = getGreeting(now)
 
-  // Feeds the trial_started conversion. Seeded from the success_url, then
-  // upgraded with whatever Stripe and the synced subscription row confirm.
+  // Start with the selected plan, then prefer the confirmed subscription.
   let conversionPlan = normalizePlan(params.plan)
   // Checkout puts the real billing period on the success URL, so trust it and
   // only fall back to inferring one from the subscription period length below.
@@ -157,6 +158,8 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           const { confirmCheckoutSession } = await import('@/lib/stripe/subscriptionSync')
           const confirmed = await confirmCheckoutSession(checkoutSessionId, userId)
           if (confirmed.plan) conversionPlan = normalizePlan(confirmed.plan)
+          checkoutActivated = confirmed.activated
+          existingTrialStarted = confirmed.trialStarted === true
         } catch {
           // Non-fatal — the Stripe webhook (if configured) is the backstop.
         }
@@ -271,10 +274,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
 
   return (
     <div className="mx-auto max-w-7xl space-y-7">
-      {/* Primary conversion. Renders nothing; fires trial_started on the client
-          exactly once per Stripe Checkout session (deduped on session_id), so a
-          refresh or a revisit with ?payment=success still attached is silent. */}
-      {paymentSuccess && (
+      {existingTrialStarted && (
         <TrialStartedTracker
           sessionId={checkoutSessionId}
           plan={conversionPlan}
@@ -287,7 +287,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
         <div className="flex items-center gap-3 rounded-2xl border border-lime/50 bg-lime/15 px-5 py-4">
           <span className="text-lg" aria-hidden="true">🎉</span>
           <p className="text-sm font-semibold text-forest">
-            Welcome to Pro! Your plan is now active.
+            {checkoutSessionId && !checkoutActivated
+              ? 'We’re confirming your subscription. Check billing in Settings for its current status.'
+              : `Welcome to ${conversionPlan === 'agency' ? 'Agency' : 'Pro'}! Your plan is now active.`}
           </p>
         </div>
       )}

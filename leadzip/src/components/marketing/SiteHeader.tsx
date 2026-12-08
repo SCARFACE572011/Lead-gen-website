@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { MapPin, Menu, X } from 'lucide-react'
+import { ArrowRight, MapPin, Menu, Snowflake, X } from 'lucide-react'
+import { useHolidayOffer } from '@/components/HolidayOfferProvider'
+import { HOLIDAY_OFFER_PERCENT } from '@/lib/holidayOffer'
 
 /**
  * Canonical marketing nav links. Order is deliberate: product story first
@@ -23,6 +25,7 @@ const MOBILE_LINK_CLASS =
 
 export function SiteHeader({ redirectTo }: { redirectTo?: string }) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const holidayOffer = useHolidayOffer()
   const authQuery = redirectTo ? `?${new URLSearchParams({ redirectTo })}` : ''
 
   // While the mobile menu is open: Escape closes it and body scroll is locked.
@@ -93,6 +96,23 @@ export function SiteHeader({ redirectTo }: { redirectTo?: string }) {
           </button>
         </div>
       </nav>
+
+      {holidayOffer !== 'off' && !mobileOpen && (
+        <div className="border-y border-[#e5c27e]/40 bg-[#662431] text-[#fff7e9]">
+          <div className="mx-auto flex max-w-6xl items-center justify-center gap-2 px-4 sm:gap-5 sm:px-5">
+            <p className="flex items-center gap-2 py-2 text-[0.8125rem] leading-snug sm:text-sm">
+              <Snowflake aria-hidden="true" className="hidden size-4 shrink-0 text-[#f6d99a] min-[360px]:block" />
+              <span><strong className="font-bold text-[#ffe4a9]">{HOLIDAY_OFFER_PERCENT}% off</strong> Pro and Agency plans</span>
+            </p>
+            <Link
+              href="/pricing#holiday-offer"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-sm text-[0.8125rem] font-semibold text-[#ffe4a9] underline decoration-[#ffe4a9]/60 underline-offset-4 hover:decoration-[#ffe4a9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe4a9] sm:text-sm"
+            >
+              View holiday offer <ArrowRight aria-hidden="true" className="hidden size-3.5 sm:block" />
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Mobile menu */}
       {mobileOpen && (

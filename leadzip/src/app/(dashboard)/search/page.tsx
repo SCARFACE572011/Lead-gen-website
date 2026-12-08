@@ -20,7 +20,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { track, bucketResultCount, recordFirstLeadSearch, recordFirstVerifiedLeadSave } from '@/lib/analytics'
+import { track, bucketResultCount, recordFirstLeadSearch, recordFirstNonemptyLeadSearch, recordFirstVerifiedLeadSave } from '@/lib/analytics'
 import { Lead, SearchParams, SearchHistory, SearchResult } from '@/types/lead'
 import { exportToHubSpot, exportToSalesforce } from '@/lib/export'
 import {
@@ -552,7 +552,10 @@ function SearchPageInner() {
         from_cache: result.fromCache ?? false,
         result_bucket: bucketResultCount(result.total),
       })
-      if (!result.degraded && !result.stale) recordFirstLeadSearch(startedAt)
+      if (!result.degraded && !result.stale) {
+        recordFirstLeadSearch(startedAt)
+        if (result.leads.length > 0) recordFirstNonemptyLeadSearch(startedAt)
+      }
 
       try {
         const entry: SearchHistory = {
@@ -616,6 +619,7 @@ function SearchPageInner() {
               error?: string
               code?: string
               degraded?: boolean
+              stale?: boolean
               source?: string
               coverage?: string
             }
@@ -626,7 +630,7 @@ function SearchPageInner() {
                 code: data.code ?? (data.coverage === 'outside' ? 'outside_coverage' : 'search_unavailable'),
               }
             }
-            return { zip, leads: data.leads, center: data.center, source: data.source, degraded: data.degraded }
+            return { zip, leads: data.leads, center: data.center, source: data.source, degraded: data.degraded, stale: data.stale }
           } catch {
             return { zip, error: 'Search is temporarily unavailable.' }
           } finally {
@@ -705,7 +709,12 @@ function SearchPageInner() {
         from_cache: null,
         result_bucket: bucketResultCount(enrichedBulk.length),
       })
-      if (failed.length === 0 && successful.every((result) => !result.degraded)) recordFirstLeadSearch(startedAt)
+      if (failed.length === 0 && successful.every((result) => !result.degraded)) {
+        recordFirstLeadSearch(startedAt)
+        if (successful.some((result) => !result.stale && result.leads.length > 0)) {
+          recordFirstNonemptyLeadSearch(startedAt)
+        }
+      }
 
       try {
         const raw = localStorage.getItem(HISTORY_KEY)

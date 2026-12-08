@@ -6,6 +6,7 @@ import { Loader2, Search } from 'lucide-react'
 import { track } from '@/lib/analytics'
 import { PillarBreakdown, ScoreGauge } from '@/components/audit/HealthReportView'
 import type { HealthCheck, HealthScoreResult } from '@/lib/healthScore'
+import { PLAN_POLICY } from '@/lib/planPolicy'
 
 /**
  * Interactive form + result view for the public free checker on /free-audit.
@@ -257,8 +258,8 @@ export function FreeAuditChecker({ pilot = false }: { pilot?: boolean }) {
             </h3>
             <p className="mx-auto mt-2 max-w-md text-sm text-white/70">
               {pilotResult
-                ? 'LeadZipp Free includes 25 searches a month, no card. Save businesses and download the first 25 rows as a CSV.'
-                : 'LeadZipp Free includes 25 searches a month, no card. Creating an account also unlocks shareable report links; white-label PDF exports are part of the paid plans.'}
+                ? `LeadZipp Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} live searches a month, no card. Save businesses and download the first 25 rows as a CSV.`
+                : `LeadZipp Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} live searches a month, no card. Creating an account also unlocks shareable report links; white-label PDF exports are part of the paid plans.`}
             </p>
             {/* Two Oranges Rule: on forest, signal (#C22F0A) sat at 2.67:1 —
                 signal-bright is the dark-surface treatment (4.57:1 vs forest,

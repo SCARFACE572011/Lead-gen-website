@@ -1,10 +1,12 @@
 import Stripe from 'stripe'
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import {
+  getStripeSubscriptionPriceMapping,
   mapPaidPlanFromPriceId,
   type PaidStripePlan,
 } from '@/lib/stripe/pricePolicy'
 import {
+  isActiveSubscriptionStatus,
   persistedSubscriptionStatus,
   shouldApplySubscriptionState,
   subscriptionOrderingVersion,
@@ -26,12 +28,7 @@ export const STRIPE_API_VERSION = '2026-04-22.dahlia' as const
  * duplicated, or a Stripe subscription contains an unknown Price.
  */
 export function paidPlanFromStripePriceId(priceId: string): PaidStripePlan | null {
-  return mapPaidPlanFromPriceId(priceId, {
-    proMonthly: process.env.STRIPE_PRICE_PRO_MONTHLY,
-    proAnnual: process.env.STRIPE_PRICE_PRO_ANNUAL,
-    agencyMonthly: process.env.STRIPE_PRICE_AGENCY_MONTHLY,
-    agencyAnnual: process.env.STRIPE_PRICE_AGENCY_ANNUAL,
-  })
+  return mapPaidPlanFromPriceId(priceId, getStripeSubscriptionPriceMapping())
 }
 
 export function paidPlanFromSubscription(
@@ -380,7 +377,7 @@ export async function syncProfilePlan(
 export async function confirmCheckoutSession(
   sessionId: string,
   expectedUserId: string
-): Promise<{ activated: boolean; plan?: string; reason?: string }> {
+): Promise<{ activated: boolean; plan?: string; trialStarted?: boolean; reason?: string }> {
   const secret = process.env.STRIPE_SECRET_KEY
   if (!secret || secret.startsWith('sk_placeholder') || secret.includes('placeholder')) {
     return { activated: false, reason: 'stripe_not_configured' }
@@ -405,17 +402,16 @@ export async function confirmCheckoutSession(
     return { activated: false, reason: 'session_user_mismatch' }
   }
   if (session.mode !== 'subscription') return { activated: false, reason: 'not_subscription' }
-  // Gate on session completion, NOT payment_status: first-time checkouts use a
-  // 7-day trial, so a legitimately-completed session is 'no_payment_required'
-  // (trialing), not 'paid'. session.status === 'complete' covers both trial and
-  // immediate-charge sign-ups, mirroring how the webhook activates.
   if (session.status !== 'complete') return { activated: false, reason: 'incomplete' }
+  if (session.payment_status === 'unpaid' || (session.metadata?.offer === 'holiday' && session.payment_status !== 'paid')) {
+    return { activated: false, reason: 'payment_pending' }
+  }
   if (!session.subscription) return { activated: false, reason: 'no_subscription' }
 
   const subscription = await stripe.subscriptions.retrieve(session.subscription as string)
   const plan = paidPlanFromSubscription(subscription)
   if (!plan) return { activated: false, reason: 'unrecognized_subscription_price' }
-  const isActive = subscription.status === 'active' || subscription.status === 'trialing'
+  const isActive = isActiveSubscriptionStatus(subscription.status)
   const effectivePlan = isActive ? plan : 'free'
   const customerId = session.customer as string
   const { periodStart, periodEnd } = subscriptionPeriods(subscription)
@@ -452,6 +448,16 @@ export async function confirmCheckoutSession(
     return { activated: false, reason: 'subscription_sync_failed' }
   }
   if (!syncResult.applied) {
+    // A signed webhook may have already applied this same subscription.
+    const { data: current } = await supabase
+      .from('subscriptions')
+      .select('plan, status')
+      .eq('user_id', userId)
+      .eq('stripe_subscription_id', subscription.id)
+      .maybeSingle()
+    if (isActive && current?.plan === plan && isActiveSubscriptionStatus(current.status)) {
+      return { activated: true, plan, trialStarted: current.status === 'trialing' }
+    }
     return { activated: false, reason: 'newer_subscription_state' }
   }
 
@@ -465,5 +471,5 @@ export async function confirmCheckoutSession(
   }
 
   if (!isActive) return { activated: false, plan: effectivePlan, reason: 'subscription_inactive' }
-  return { activated: true, plan: effectivePlan }
+  return { activated: true, plan: effectivePlan, trialStarted: subscription.status === 'trialing' }
 }

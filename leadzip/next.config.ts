@@ -28,6 +28,12 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        source: "/:path*",
+        has: [{ type: "host", value: "www\\.leadzipp\\.com" }],
+        destination: "https://leadzipp.com/:path*",
+        permanent: true,
+      },
+      {
         // There is no /resources index route — only the outreach kit beneath
         // it — so the bare path rendered the 404 page for anyone who trimmed
         // the URL or followed a truncated link. Temporary (307), because an

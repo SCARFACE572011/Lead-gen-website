@@ -8,7 +8,7 @@ import FaqSchema from '@/components/seo/FaqSchema'
 import { SITE_URL } from '@/components/seo/site'
 import { getAllLocationSlugs, getLocationPage } from '@/lib/seoPages'
 import { getAllPosts } from '@/lib/blog'
-import { OVERTURE_ATTRIBUTION_URL } from '@/lib/providers/overturePilotCoverage'
+import { isOverturePilotUi, OVERTURE_ATTRIBUTION_URL } from '@/lib/providers/overturePilotCoverage'
 
 /**
  * Programmatic location landing pages.
@@ -70,13 +70,15 @@ export default async function LeadsLocationPage({
   if (!page) notFound()
 
   const { freeSearch } = page
-  const redirectTo = freeSearch ? `/search?${new URLSearchParams({
+  const tailoredPage = page.slug === 'plumbers-in-atlanta'
+  const searchParams = new URLSearchParams({
     location: freeSearch.location,
     country: freeSearch.country,
-    category: freeSearch.category,
     radiusKm: String(freeSearch.radiusKm),
-  })}` : undefined
-  const signupHref = redirectTo ? `/signup?${new URLSearchParams({ redirectTo })}` : '/signup?plan=pro'
+  })
+  if (freeSearch.category) searchParams.set('category', freeSearch.category)
+  const redirectTo = `/search?${searchParams}`
+  const signupHref = `/signup?${new URLSearchParams({ redirectTo })}`
 
   const posts = getAllPosts()
   const related = page.relatedPosts
@@ -87,7 +89,7 @@ export default async function LeadsLocationPage({
 
   return (
     <div className="grain relative min-h-screen bg-paper text-ink">
-      {freeSearch && (
+      {tailoredPage && (
         <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       )}
       <SiteHeader redirectTo={redirectTo} />
@@ -124,9 +126,9 @@ export default async function LeadsLocationPage({
                 href={signupHref}
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white transition-colors hover:bg-signal-600"
               >
-                <Search aria-hidden="true" className="h-4 w-4" /> {freeSearch?.label ?? 'Start your 7-day free trial'}
+                <Search aria-hidden="true" className="h-4 w-4" /> {freeSearch.label}
               </Link>
-              {!freeSearch && (
+              {!tailoredPage && (
                 <Link
                   href="/pricing"
                   className="inline-flex items-center justify-center gap-2 rounded-full border border-white/30 px-6 py-3 font-semibold text-white transition-colors hover:bg-white/10"
@@ -135,13 +137,7 @@ export default async function LeadsLocationPage({
                 </Link>
               )}
             </div>
-            {freeSearch ? (
-              <p className="mt-3 text-sm text-white/80">Free account. No credit card required.</p>
-            ) : (
-              <p className="readout mt-4 text-white/60">
-                Free plan: 25 searches / month · Trial needs a card · Cancel before day 7, no charge
-              </p>
-            )}
+            <p className="mt-3 text-sm text-white/80">Free account. No credit card required.</p>
           </div>
 
           {/* Search recipe */}
@@ -154,9 +150,7 @@ export default async function LeadsLocationPage({
                   <MapPin className="h-4 w-4 text-white" />
                 )}
               </span>
-              <p className={freeSearch ? 'text-base font-semibold text-white' : 'readout text-lime'}>
-                {freeSearch ? 'Your first search' : 'Run this search'}
-              </p>
+              <p className="text-base font-semibold text-white">Your first search</p>
             </div>
             <dl className="mt-5 divide-y divide-white/10">
               {page.recipe.map((row) => (
@@ -170,7 +164,7 @@ export default async function LeadsLocationPage({
               href={signupHref}
               className="mt-5 flex min-h-11 items-center justify-center gap-2 rounded-full bg-lime px-5 py-2.5 text-sm font-bold text-forest-900 transition-colors hover:bg-lime/90"
             >
-              {freeSearch ? 'Run this search free' : 'Open this search'} <ArrowRight aria-hidden="true" className="h-4 w-4" />
+              Run this search free <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
           </div>
         </div>
@@ -207,7 +201,7 @@ export default async function LeadsLocationPage({
               </div>
             </div>
           )}
-          {freeSearch && (
+          {isOverturePilotUi() && (
             <a href={OVERTURE_ATTRIBUTION_URL} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
               Overture Maps data attribution
             </a>
@@ -229,18 +223,18 @@ export default async function LeadsLocationPage({
           </div>
 
           {page.gaps.cards && (
-            <div className={`mt-12 grid gap-5 sm:grid-cols-2 ${freeSearch ? 'lg:grid-cols-3' : ''}`}>
+            <div className={`mt-12 grid gap-5 sm:grid-cols-2 ${tailoredPage ? 'lg:grid-cols-3' : ''}`}>
               {page.gaps.cards.map((card, i) => (
                 <div
                   key={card.title}
                   className="h-full rounded-2xl border border-sand bg-white p-6 transition-colors hover:border-signal/40"
                 >
-                  {!freeSearch && (
+                  {!tailoredPage && (
                     <span className="font-mono text-sm font-bold text-signal">
                       {String(i + 1).padStart(2, '0')}
                     </span>
                   )}
-                  <h3 className={`font-display text-lg font-bold leading-snug ${freeSearch ? '' : 'mt-3'}`}>{card.title}</h3>
+                  <h3 className={`font-display text-lg font-bold leading-snug ${tailoredPage ? '' : 'mt-3'}`}>{card.title}</h3>
                   <p className="mt-2 text-[14.5px] leading-relaxed text-ink-soft">{card.body}</p>
                 </div>
               ))}
@@ -319,9 +313,9 @@ export default async function LeadsLocationPage({
       {/* ================= FAQ ================= */}
       <section className="border-b border-sand bg-paper py-18 sm:py-24">
         <div className="mx-auto max-w-3xl px-5">
-          {!freeSearch && <span className="readout text-signal">Questions</span>}
+          {!tailoredPage && <span className="readout text-signal">Questions</span>}
           <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
-            {freeSearch ? 'Questions about this search' : page.kind === 'intl'
+            {tailoredPage ? 'Questions about this search' : page.kind === 'intl'
               ? `Searching ${page.linkLabel.split(',')[0]}, answered`
               : `${page.breadcrumbName}: the common questions`}
           </h2>
@@ -425,7 +419,7 @@ export default async function LeadsLocationPage({
               href={signupHref}
               className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 font-semibold text-signal transition-transform hover:scale-[1.03] active:scale-95"
             >
-              <Search aria-hidden="true" className="h-4 w-4" /> {freeSearch?.label ?? 'Start free'}
+              <Search aria-hidden="true" className="h-4 w-4" /> {freeSearch.label}
             </Link>
             <Link
               href="/pricing"

@@ -4,11 +4,14 @@ import {
   Download, Map as MapIcon, SlidersHorizontal, Check,
 } from 'lucide-react'
 import { HeroSearchWidget } from '@/components/landing/HeroSearchWidget'
-import { LeadSearchPreview } from '@/components/landing/LeadSearchPreview'
+import { HolidaySnowfall } from '@/components/landing/HolidaySnowfall'
+import { HomePlanLink, HomePlanPrice } from '@/components/landing/HomePlanPrice'
 import { Reveal } from '@/components/landing/Reveal'
+import { WebsiteCheckExample } from '@/components/landing/WebsiteCheckExample'
 import FaqSchema from '@/components/seo/FaqSchema'
 import SoftwareApplicationSchema from '@/components/seo/SoftwareApplicationSchema'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
+import { PLAN_POLICY } from '@/lib/planPolicy'
 import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
 const STEPS = [
@@ -38,17 +41,17 @@ const FEATURES = [
 // Feature lines mirror the shipped code and the full pricing page. Anything
 // listed here is live today, not planned.
 const PLANS = [
-  { name: 'Free', price: '$0', per: '/mo', blurb: 'Find and organize your first local leads.', feats: ['25 new live searches per month', '25 saved leads', '5 business email credits to start'], cta: 'Create a free account', href: '/signup', highlight: false },
-  { name: 'Pro', price: '$25', per: '/mo', blurb: 'For freelancers and one-person shops.', feats: ['100 new live searches each month', '100 business email credits', 'Bulk search up to 10 ZIPs', 'CSV, white-label PDF & CRM push', 'Shareable audits + outreach tools', '1,000 saved leads'], cta: 'Start 7-day free trial', href: '/signup?plan=pro', highlight: true },
-  { name: 'Agency', price: '$50', per: '/mo', blurb: 'For teams working territories.', feats: ['Everything in Pro', '300 pooled live searches', '500 pooled email credits', '10,000 saved leads', '5-seat team workspace', 'Bulk search 25 ZIPs + API access'], cta: 'Start 7-day free trial', href: '/signup?plan=agency', highlight: false },
-]
+  { id: 'free', name: 'Free', blurb: 'Find and organize your first local leads.', feats: [`${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month`, '25 saved leads', '5 business email credits to start'], cta: 'Create a free account', href: '/signup', highlight: false },
+  { id: 'pro', name: 'Pro', blurb: 'For freelancers and one-person shops.', feats: ['100 new live searches each month', '100 business email credits', 'Bulk search up to 10 ZIPs', 'CSV, white-label PDF & CRM push', 'Shareable audits + outreach tools', '1,000 saved leads'], cta: 'Choose Pro', href: '/signup?plan=pro', highlight: true },
+  { id: 'agency', name: 'Agency', blurb: 'For teams working territories.', feats: ['Everything in Pro', '300 pooled live searches', '500 pooled email credits', '10,000 saved leads', '5-seat team workspace', 'Bulk search 25 ZIPs + API access'], cta: 'Choose Agency', href: '/signup?plan=agency', highlight: false },
+] as const
 
 const FAQS = [
   { q: 'What information is in a listing?', a: 'Listings include a business name and location. Phone numbers, websites, and ratings appear when included by the data source.' },
   { q: 'What makes a lead “high-scoring”?', a: 'We rank each business by how likely it is to need your services. Signals like having no website, few reviews, or a low rating push a business up your list, because those are the owners most open to help.' },
   { q: 'Can I find email addresses?', a: 'You can look up email addresses for businesses with a website. Results depend on the domain, and matches include a confidence level.' },
   { q: 'How do exports work?', a: 'Pro and Agency users can export lead lists as a CSV or branded PDF. Available contact details are included.' },
-  { q: 'Do I need a credit card to start?', a: 'No. Free includes 25 new live territory searches and 5 welcome email credits. Upgrade to Pro for more live data, bulk ZIP search, full exports, and email alerts when new businesses open in your patch. Pro and Agency start with a 7-day free trial, which does need a card and charges nothing if you cancel before day 7.' },
+  { q: 'Do I need a credit card to start?', a: `You can start with the Free plan without a credit card. It includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live territory searches per month and 5 welcome email credits. Pro and Agency require a card and start billing at checkout.` },
 ]
 
 export default function Home() {
@@ -88,7 +91,8 @@ export default function Home() {
       <main id="main-content">
       {/* ================= HERO ================= */}
       <section className="topo relative overflow-hidden text-white">
-        <div className={`mx-auto grid max-w-6xl items-center gap-8 px-5 py-10 sm:gap-10 sm:py-18 lg:gap-14 ${pilot ? 'lg:grid-cols-2' : ''}`}>
+        <HolidaySnowfall />
+        <div className={`relative mx-auto grid max-w-6xl items-center gap-8 px-5 py-10 sm:gap-10 sm:py-18 lg:gap-14 ${pilot ? 'lg:grid-cols-2' : ''}`}>
           <div>
             <h1 className="text-balance font-display text-[2.375rem] font-extrabold leading-[1.02] tracking-tight sm:max-w-[15ch] sm:text-[3.75rem]">
               Find local businesses worth contacting
@@ -110,7 +114,7 @@ export default function Home() {
               </Link>
             )}
           </div>
-          {pilot && <LeadSearchPreview />}
+          {pilot && <WebsiteCheckExample />}
         </div>
       </section>
 
@@ -168,7 +172,7 @@ export default function Home() {
             Start with a free account
           </h2>
           <p className="mt-4 text-base text-stone">
-            No card required for the Free plan. Pro and Agency offer separate 7-day trials that require a card.
+            The Free plan requires no card. Pro and Agency start billing at checkout.
           </p>
         </Reveal>
         <div className="mt-14 grid items-stretch gap-6 md:grid-cols-3">
@@ -177,10 +181,7 @@ export default function Home() {
               <div className={`relative flex h-full flex-col rounded-3xl border p-7 ${p.highlight ? 'border-signal-bright bg-forest text-white signal-glow' : 'border-sand bg-white'}`}>
                 <h3 className={`font-display text-lg font-bold ${p.highlight ? 'text-lime' : ''}`}>{p.name}</h3>
                 <p className={`mt-1 text-sm ${p.highlight ? 'text-white/70' : 'text-stone'}`}>{p.blurb}</p>
-                <div className="mt-5 flex items-baseline gap-1">
-                  <span className="font-display text-4xl font-extrabold">{p.price}</span>
-                  <span className={`text-sm ${p.highlight ? 'text-white/60' : 'text-stone'}`}>{p.per}</span>
-                </div>
+                <HomePlanPrice plan={p.id} highlighted={p.highlight} />
                 <ul className="mt-6 flex-1 space-y-2.5">
                   {(pilot ? p.feats.filter((f) => !['Shareable audits + outreach tools', 'Lead scoring + health scores', 'Every search filter'].includes(f)) : p.feats).map((f) => (
                     <li key={f} className="flex items-start gap-2 text-sm">
@@ -189,9 +190,7 @@ export default function Home() {
                     </li>
                   ))}
                 </ul>
-                <Link href={p.href} className={`mt-7 inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 font-semibold transition-all active:scale-95 ${p.highlight ? 'bg-signal-bright text-ink hover:bg-[#FF6240]' : 'bg-ink text-paper hover:bg-ink-soft'}`}>
-                  {p.cta} <ArrowRight className="h-4 w-4" />
-                </Link>
+                <HomePlanLink plan={p.id} href={p.href} label={p.cta} highlighted={p.highlight} />
               </div>
             </Reveal>
           ))}

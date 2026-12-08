@@ -7,6 +7,7 @@ import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
 import { SITE_URL } from '@/components/seo/site'
 import { COMPARISONS, COMPARISON_DISCLAIMER } from '@/lib/comparePages'
+import { PLAN_POLICY } from '@/lib/planPolicy'
 
 const TITLE = 'Compare LeadZipp with Other Prospecting Tools'
 const DESCRIPTION =
@@ -46,12 +47,12 @@ const FAQS = [
   {
     question: 'What is LeadZipp actually for?',
     answer:
-      'Finding local businesses that need what you sell. You search a ZIP code, or a city and country anywhere in the world, pick a category and a radius, and get back real businesses scored on signals like having no website, few reviews or a weak rating. It is built for agencies and freelancers selling websites, SEO, ads and marketing to local businesses.',
+      'LeadZipp helps web designers and small agencies build local prospect lists. Pick a trade and a supported city or postal code, then review the checked website findings and directory details available for that search. Each verified website finding shows its page and check date.',
   },
   {
     question: 'Can I try it before paying?',
     answer:
-      'Yes. The free plan includes 25 searches a month against live data. Paid plans start with a 7-day free trial, which requires a card and charges nothing if you cancel before day 7.',
+      `Yes. The Free plan includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month and requires no credit card. See pricing for current paid plan terms.`,
   },
 ]
 
@@ -87,7 +88,7 @@ export default function CompareIndex() {
               href="/signup"
               className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white transition-all hover:bg-signal-600 active:scale-95"
             >
-              <Search className="h-4 w-4" /> Start your 7-day free trial
+              <Search className="h-4 w-4" /> Create a free account
             </Link>
             <Link
               href="/pricing"
@@ -97,7 +98,7 @@ export default function CompareIndex() {
             </Link>
           </div>
           <p className="readout mt-4 text-white/60">
-            Free plan: 25 searches / month · Trial needs a card · Cancel before day 7, no charge
+            {PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month · No credit card required
           </p>
         </div>
       </section>
@@ -198,9 +199,9 @@ export default function CompareIndex() {
             The fastest comparison is a search.
           </h2>
           <p className="mx-auto mt-5 max-w-xl text-[17px] leading-relaxed text-white/90">
-            Pick a category and an area you already know, run it, and see whether the list is one you would
-            work. The free plan covers 25 searches a month, and the 7-day trial on Pro requires a card but
-            charges nothing if you cancel before day 7.
+            Pick a trade and an area you already know. Compare the listings and their website findings
+            before saving any prospects. You can start with {PLAN_POLICY.free.liveSearchesPerMonth} new live
+            searches per month and no credit card.
           </p>
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link

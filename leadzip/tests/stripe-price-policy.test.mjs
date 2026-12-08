@@ -20,6 +20,21 @@ test('subscription entitlements resolve from Stripe Price IDs', () => {
   assert.equal(mapPaidPlanFromPriceId('price_agency_annual', catalog), 'agency')
 })
 
+test('older subscription Price IDs retain entitlements after a rate change', () => {
+  const mapping = {
+    proMonthly: 'price_recurring_pro_monthly',
+    proAnnual: 'price_recurring_pro_annual',
+    agencyMonthly: 'price_recurring_agency_monthly',
+    agencyAnnual: 'price_recurring_agency_annual',
+    legacy: catalog,
+  }
+  assert.equal(mapPaidPlanFromPriceId(mapping.proMonthly, mapping), 'pro')
+  assert.equal(mapPaidPlanFromPriceId(mapping.agencyAnnual, mapping), 'agency')
+  assert.equal(mapPaidPlanFromPriceId(catalog.proAnnual, mapping), 'pro')
+  assert.equal(mapPaidPlanFromPriceId(catalog.agencyMonthly, mapping), 'agency')
+  assert.equal(mapPaidPlanFromPriceId(catalog.agencyAnnual, { ...mapping, proMonthly: catalog.agencyAnnual }), null)
+})
+
 test('unknown, placeholder and duplicate Stripe Price mappings fail closed', () => {
   assert.equal(mapPaidPlanFromPriceId('price_attacker', catalog), null)
   assert.equal(

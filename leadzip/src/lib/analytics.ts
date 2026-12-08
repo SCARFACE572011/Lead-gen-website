@@ -32,6 +32,8 @@ export type AnalyticsEvent =
   | 'trial_started'
   | 'search_run'
   | 'first_lead_search'
+  | 'first_nonempty_lead_search'
+  | 'first_lead_saved'
   | 'first_verified_lead_saved'
   | 'checkout_started'
   | 'first_territory_request_submitted'
@@ -52,10 +54,11 @@ export type ResultBucket = '0' | '1-10' | '11-25' | '26-50' | '51-100' | '100+'
  * the wrong shape for an event is a compile error.
  */
 export interface AnalyticsEventProps {
-  /** A visitor submitted the web design landing page's search form. */
+  /** A visitor submitted a marketing search form. */
   territory_search_setup: {
     location_type: 'us_zip' | 'city_or_postal'
     category_selected: boolean
+    entry_page?: 'home' | 'web_design_leads'
   }
   /** Fired once a signup succeeds, before any redirect to Stripe. */
   signup_completed: {
@@ -65,9 +68,8 @@ export interface AnalyticsEventProps {
     billing?: BillingPeriod
   }
   /**
-   * PRIMARY CONVERSION. Fired once per Stripe Checkout session, when the buyer
-   * lands back on /dashboard?payment=success. Deduped on session_id, so a
-   * refresh or a revisit with the query string still present does not re-fire.
+   * Fired once per Stripe Checkout session that confirms an existing trial.
+   * Paid subscriptions are measured via Stripe's invoice.paid event.
    */
   trial_started: {
     plan: string
@@ -84,6 +86,10 @@ export interface AnalyticsEventProps {
   }
   /** First successful Find Leads search observed in this browser. */
   first_lead_search: Record<string, never>
+  /** First current, nonempty Find Leads result observed in this browser. */
+  first_nonempty_lead_search: Record<string, never>
+  /** First confirmed new save after that search, including saves without a website check. */
+  first_lead_saved: { within_24_hours: boolean }
   /** First saved prospect with a fresh website finding after the measured search. */
   first_verified_lead_saved: { within_five_minutes: boolean }
   /**
@@ -132,7 +138,9 @@ export interface AnalyticsEventProps {
 export const ANALYTICS_CONSENT_KEY = 'leadzip_cookie_consent'
 export const ANALYTICS_CONSENT_EVENT = 'leadzip:analytics-consent-changed'
 const FIRST_PROSPECT_SEARCH_STORAGE_KEY = 'leadzip_first_prospect_search'
+const FIRST_NONEMPTY_SEARCH_STORAGE_KEY = 'leadzip_first_nonempty_search'
 const FIRST_SAVE_WINDOW_MS = 5 * 60_000
+const ACTIVATION_WINDOW_MS = 24 * 60 * 60_000
 
 export type AnalyticsConsent = 'all' | 'necessary'
 
@@ -178,6 +186,7 @@ export function setAnalyticsConsent(choice: AnalyticsConsent): void {
     for (const getStore of [() => window.localStorage, () => window.sessionStorage]) {
       try {
         getStore().removeItem(FIRST_PROSPECT_SEARCH_STORAGE_KEY)
+        getStore().removeItem(FIRST_NONEMPTY_SEARCH_STORAGE_KEY)
       } catch {
         // Storage may be blocked.
       }
@@ -441,36 +450,61 @@ export function markOnce(token: string): boolean {
 
 /** Record the first successful search and retain only its start time in the browser. */
 export function recordFirstLeadSearch(startedAt: number): void {
+  recordSearchStart(FIRST_PROSPECT_SEARCH_STORAGE_KEY, 'first_lead_search', startedAt)
+}
+
+export function recordFirstNonemptyLeadSearch(startedAt: number): void {
+  recordSearchStart(FIRST_NONEMPTY_SEARCH_STORAGE_KEY, 'first_nonempty_lead_search', startedAt)
+}
+
+function recordSearchStart(
+  storageKey: string,
+  event: 'first_lead_search' | 'first_nonempty_lead_search',
+  startedAt: number,
+): void {
   if (!hasAnalyticsConsent() || !Number.isFinite(startedAt) || startedAt > Date.now()) return
   const store = pickStore()
   if (!store) return
   try {
-    if (store.getItem(FIRST_PROSPECT_SEARCH_STORAGE_KEY)) return
-    store.setItem(FIRST_PROSPECT_SEARCH_STORAGE_KEY, String(startedAt))
-    track('first_lead_search')
+    if (store.getItem(storageKey)) return
+    store.setItem(storageKey, String(startedAt))
+    track(event)
   } catch {
     // A failed measurement must not affect a search.
   }
 }
 
+/** Call only after the save API confirms a newly inserted prospect. */
+export function recordFirstLeadSave(): void {
+  recordSaveAfterSearch(FIRST_NONEMPTY_SEARCH_STORAGE_KEY, (elapsed) => {
+    track('first_lead_saved', { within_24_hours: elapsed <= ACTIVATION_WINDOW_MS })
+  })
+}
+
 /** Call after a newly saved prospect has fresh checked website evidence. */
 export function recordFirstVerifiedLeadSave(): void {
+  recordSaveAfterSearch(FIRST_PROSPECT_SEARCH_STORAGE_KEY, (elapsed) => {
+    track('first_verified_lead_saved', { within_five_minutes: elapsed <= FIRST_SAVE_WINDOW_MS })
+  })
+}
+
+function recordSaveAfterSearch(storageKey: string, report: (elapsed: number) => void): void {
   if (!hasAnalyticsConsent()) return
   const store = pickStore()
   if (!store) return
   try {
-    const startedAt = Number(store.getItem(FIRST_PROSPECT_SEARCH_STORAGE_KEY) ?? Number.NaN)
+    const startedAt = Number(store.getItem(storageKey) ?? Number.NaN)
     const elapsed = Date.now() - startedAt
     if (!Number.isFinite(elapsed) || elapsed < 0) return
-    store.setItem(FIRST_PROSPECT_SEARCH_STORAGE_KEY, 'saved')
-    track('first_verified_lead_saved', { within_five_minutes: elapsed <= FIRST_SAVE_WINDOW_MS })
+    store.setItem(storageKey, 'saved')
+    report(elapsed)
   } catch {
     // A failed measurement must not affect a save.
   }
 }
 
 /* ------------------------------------------------------------------ *
- * trial_started, the primary conversion
+ * Existing trial conversion
  * ------------------------------------------------------------------ */
 
 /**
@@ -492,7 +526,7 @@ export function trackTrialStartedOnce(
   if (typeof window === 'undefined') return false
   if (!hasAnalyticsConsent()) return false
   // Without a session id there is nothing stable to dedupe on, and firing would
-  // risk double counting the primary conversion. Stripe's success_url always
+  // risk double counting the conversion. Stripe's success_url always
   // includes it, so this only skips hand-crafted URLs.
   if (!sessionId) return false
   if (!markOnce(`trial_started:${sessionId}`)) return false

@@ -6,6 +6,7 @@ import { SiteFooter, SiteHeader } from '@/components/marketing/MarketingChrome'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
 import { SITE_URL } from '@/components/seo/site'
+import { PLAN_POLICY } from '@/lib/planPolicy'
 import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
 const TITLE = 'Free Local Business Website Audit'
@@ -48,7 +49,7 @@ const FAQS = [
   {
     question: 'How often can I check a business?',
     answer:
-      'Three checks per visitor per day. If you need more, a free LeadZipp account includes 25 searches a month with no card required, and each search scores an entire list of businesses in one go.',
+      `Three checks per visitor per day. A free LeadZipp account includes ${PLAN_POLICY.free.liveSearchesPerMonth} live searches a month with no card required, and each search scores an entire list of businesses in one go.`,
   },
 ]
 

@@ -22,7 +22,7 @@ import { PLAN_POLICY } from './planPolicy'
 import type { Faq } from './seoPages'
 
 export const COMPARISON_AS_OF = 'August 2026'
-export const COMPARISON_DISCLAIMER = `Comparison based on publicly available information as of ${COMPARISON_AS_OF}.`
+export const COMPARISON_DISCLAIMER = `Competitor details reflect publicly available information as of ${COMPARISON_AS_OF}.`
 
 export interface ComparisonRow {
   dimension: string
@@ -86,13 +86,13 @@ const APOLLO: ComparisonPage = {
   leadzippPanel: {
     heading: 'What LeadZipp is built for',
     body:
-      'LeadZipp starts from a map rather than a database. You pick a ZIP code, or a city and country anywhere in the world, choose a business category and a radius, and get back the real businesses trading in that area right now, scored by how likely they are to need what you sell.',
+      'LeadZipp helps web designers and small agencies build a shortlist of local businesses. Pick a city or postal code in a supported area, choose a trade and radius, and review the listing details and website findings available for that search.',
     bullets: [
       'Local business listings in supported search areas.',
-      'Opportunity scoring built on local signals: no website, thin review count, weak rating.',
-      'Filters that match a local offer, including radius, rating, review count and has-website.',
-      'Email finder for any business with its own domain, with a confidence badge on the result.',
-      'A shareable digital presence audit you can send a prospect, plus CSV, branded PDF and push into HubSpot, Pipedrive or GoHighLevel.',
+      'Outreach priority puts recent verified website findings ahead of directory clues worth researching.',
+      'Filters for your trade and search radius, with a verified website prospect shortlist.',
+      'Find available business email addresses with a confidence badge on each result.',
+      'Save your shortlist and export or send to a CRM with an eligible plan.',
     ],
   },
   rows: [
@@ -113,17 +113,17 @@ const APOLLO: ComparisonPage = {
     },
     {
       dimension: 'What the score means',
-      leadzipp: 'How badly a local business needs help. Missing website and thin reviews push a business up the list.',
+      leadzipp: 'Recent verified website findings rank ahead of directory clues and other matches.',
       competitor: 'Fit and intent signals against your ideal customer profile.',
     },
     {
       dimension: 'What happens after the list',
-      leadzipp: 'Email finder, shareable audit report, CSV, branded PDF and CRM push.',
+      leadzipp: 'Review the checked page and date, find available emails, and save or export the shortlist.',
       competitor: 'Sequencing and engagement inside the same platform, plus enrichment and CRM sync.',
     },
     {
       dimension: 'How it is bought',
-      leadzipp: 'Self serve. Free includes 25 live searches, Pro includes 100, and Agency includes 300 pooled searches, with a 7-day paid-plan trial.',
+      leadzipp: `Self serve. Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} live searches, Pro includes 100, and Agency includes 300 pooled searches, with a no-card Free account.`,
       competitor: 'Self serve, with plans and prices published on their pricing page and a free plan available.',
     },
   ],
@@ -151,7 +151,7 @@ const APOLLO: ComparisonPage = {
     {
       question: 'Is LeadZipp an Apollo alternative?',
       answer:
-        'Only for one specific job. If you were using Apollo to build lists of local businesses by area, LeadZipp does that far more directly, because it searches by geography and scores results on local signals like a missing website. If you were using Apollo to reach named job titles inside larger companies, LeadZipp is not a replacement and is not trying to be.',
+        'LeadZipp fits teams that build local lists by territory and trade. You can review a checked website or research a directory listing before adding it to your shortlist. Apollo serves teams prospecting for named job titles inside companies.',
     },
     {
       question: 'Can Apollo find local businesses by ZIP code?',
@@ -161,7 +161,7 @@ const APOLLO: ComparisonPage = {
     {
       question: 'Which one is cheaper?',
       answer:
-        'Both publish their pricing openly, so the honest answer is to check both pricing pages for current numbers rather than trust a figure written into a comparison page. LeadZipp has a free plan with 25 live searches a month and paid plans that start with a 7-day free trial. Apollo also publishes a free plan alongside its paid tiers.',
+        `Both publish free and paid plans. LeadZipp Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month with no credit card. Use each pricing page to check current paid rates and allowances.`,
     },
     {
       question: 'Can I use both?',
@@ -202,13 +202,13 @@ const HUNTER: ComparisonPage = {
   leadzippPanel: {
     heading: 'What LeadZipp is built for',
     body:
-      'LeadZipp answers the question that comes before the email address. You pick an area and a category, and it returns the local businesses trading there, ranked by how likely they are to need what you sell. Email finding is one step inside that workflow rather than the whole product.',
+      'LeadZipp helps you find the businesses to research. Pick an area and a category, review the available directory details and website findings, then look for a contact address for the prospects you want to pursue.',
     bullets: [
-      'Search by ZIP code, or by city and country anywhere worldwide, with a radius.',
-      'Live listings with name, address, phone, website, rating and review count.',
-      'Opportunity scoring so the businesses with obvious gaps rise to the top.',
-      'Built in email finder with a confidence badge, for any business that has its own domain, metered in credits that every plan includes.',
-      'A shareable digital presence audit, plus CSV, branded PDF and CRM export.',
+      'Search by city or postal code in supported areas, with a radius and an industry filter.',
+      'Business listings with address, phone and website where available.',
+      'Outreach priority surfaces recent verified website findings first.',
+      'Look up available business email addresses using credits and review the confidence badge on each result.',
+      'Open the checked page and date for a verified finding. Save or export the shortlist.',
     ],
   },
   rows: [
@@ -234,12 +234,12 @@ const HUNTER: ComparisonPage = {
     },
     {
       dimension: 'Phone and address data',
-      leadzipp: 'Included on every result, because local outreach is often a phone call or a visit.',
+      leadzipp: 'Shown when available in the listing. Check contact details before using them.',
       competitor: 'Focused on email rather than on local contact details.',
     },
     {
       dimension: 'How it is bought',
-      leadzipp: 'Free includes 25 live searches a month, then paid plans add higher allowances and a 7-day trial.',
+      leadzipp: `Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month with no card. Paid plans add higher allowances.`,
       competitor: 'Published plans with a free tier that includes a monthly credit allowance.',
     },
   ],
@@ -256,7 +256,7 @@ const HUNTER: ComparisonPage = {
     heading: 'Choose LeadZipp if',
     items: [
       'You do not have a list yet and the businesses you want are defined by where they are.',
-      'Your best prospects are the ones with no website, which by definition have no domain to search.',
+      'You want to research directory listings with no standalone website recorded.',
       'You want the phone number and address as much as the email, because local outreach is multi channel.',
       'You want the list scored before you start rather than sorted alphabetically.',
     ],
@@ -267,17 +267,17 @@ const HUNTER: ComparisonPage = {
     {
       question: 'Does LeadZipp replace Hunter.io?',
       answer:
-        'For a local agency workflow it often does, because most of your prospects are small businesses and the built in email finder covers them. For high volume outreach where deliverability is the whole game, or where you need bulk verification and an API around it, Hunter does more than LeadZipp does and it would be strange to claim otherwise.',
+        'LeadZipp combines local prospect search with an email lookup for available addresses. Hunter covers deeper email verification and sending workflows, including bulk verification.',
     },
     {
-      question: 'What happens when a business has no website?',
+      question: 'What happens when a listing has no website link?',
       answer:
-        'There is no domain, so there is no email to find, in any tool. That is not a limitation to work around, it is the signal. A local business with no website is usually the best prospect on the page if you sell websites, and LeadZipp scores it accordingly. You reach those owners by phone or in person, and both details come with the listing.',
+        'The directory has no website recorded for that business. Look up the business name and city to see whether it has a site. Contact information depends on the individual listing and the sources you can verify.',
     },
     {
       question: 'Can I use Hunter with a LeadZipp list?',
       answer:
-        'Yes. Export the list to CSV with the website column intact and you have exactly the input an email finder wants. A common pattern is to build and score the list in LeadZipp, work the no-website prospects by phone, and run the remaining domains through whatever email tooling you already pay for.',
+        'Yes. Export the list to CSV with the website column intact and you have exactly the input an email finder wants. Build the shortlist in LeadZipp and pass the verified domains to your email tool. Use any other contact details you can verify for listings without a domain.',
     },
     {
       question: 'Which one should a new agency start with?',
@@ -318,13 +318,13 @@ const ZOOMINFO: ComparisonPage = {
   leadzippPanel: {
     heading: 'What LeadZipp is built for',
     body:
-      'LeadZipp does one thing. It turns a ZIP code, or a city and country anywhere in the world, into a scored list of the real local businesses trading there, so an agency or freelancer can see at a glance who has the biggest gap to fill.',
+      'LeadZipp builds a local prospect list from a city or postal code and a trade. Agencies and freelancers can review recent website findings, research directory clues, and save businesses worth following up with.',
     bullets: [
       'Business listings selected by area and category.',
-      'Scoring on local need signals: no website, few reviews, a weak rating.',
-      'Email finder, shareable digital presence audit, map view and territory alerts on claimed ZIP codes.',
+      'Outreach priority ranks recent verified website findings ahead of directory clues.',
+      'See the checked page and date for verified website findings. Look up available business emails.',
       'CSV, branded PDF and direct push into HubSpot, Pipedrive or GoHighLevel.',
-      'Self serve with 25 live searches on Free, 100 on Pro, 300 pooled on Agency, and a 7-day paid-plan trial.',
+      `Self serve with ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month on Free, 100 on Pro, and 300 pooled on Agency.`,
     ],
   },
   rows: [
@@ -345,12 +345,12 @@ const ZOOMINFO: ComparisonPage = {
     },
     {
       dimension: 'Signals it surfaces',
-      leadzipp: 'Digital presence gaps: missing website, thin reviews, weak rating.',
+      leadzipp: 'Checked website findings and directory clues, with available contact details.',
       competitor: 'Buying intent, website visitors and account level activity.',
     },
     {
       dimension: 'Time to first list',
-      leadzipp: 'Sign up and search. The first list takes under a minute.',
+      leadzipp: 'Create a free account and run a search for an area and trade.',
       competitor: 'A platform rollout, typically with onboarding.',
     },
     {
@@ -393,7 +393,7 @@ const ZOOMINFO: ComparisonPage = {
     {
       question: 'What does ZoomInfo cost?',
       answer:
-        'They do not publish a self serve price list, so pricing comes from a conversation with their sales team and depends on licences and usage. Any specific figure quoted on a competitor comparison page is secondhand at best, which is why there is not one here. LeadZipp publishes its pricing openly, including a free plan at 25 live searches a month.',
+        `They do not publish a self serve price list, so pricing comes from a conversation with their sales team and depends on licences and usage. Any specific figure quoted on a competitor comparison page is secondhand at best, which is why there is not one here. LeadZipp publishes its pricing openly, including a free plan at ${PLAN_POLICY.free.liveSearchesPerMonth} live searches a month.`,
     },
     {
       question: 'Can a small agency use ZoomInfo?',
@@ -434,15 +434,15 @@ const B2BLEADFINDER: ComparisonPage = {
   leadzippPanel: {
     heading: 'What LeadZipp does',
     body:
-      'LeadZipp works from the same premise and makes some different calls about how to execute it. The bet here is on data breadth, on a permanent free tier so you can prospect in bursts, and on getting the list out of the tool and into whatever you already use.',
+      'LeadZipp helps a local agency find and review prospects by territory. Check which page had an issue and when LeadZipp checked it, research listings with a website unlisted, and save a shortlist you can work.',
     bullets: [
       'Business listings in supported search areas.',
-      'Opportunity scoring on no website, thin reviews and weak rating, with filters for each.',
-      'Search by US ZIP code, or by city and country worldwide with a radius.',
-      'Shareable digital presence audit reports you can send a prospect as a link.',
+      'Outreach priority based on verified website findings and directory clues.',
+      'Search by city or postal code in supported areas, with a trade and radius.',
+      'A checked URL and date for each verified website finding.',
       'Email finder with a confidence badge, CSV and branded PDF export, and direct push into HubSpot, Pipedrive or GoHighLevel, plus a public API on Agency.',
       'Claim a ZIP code and get emailed when new businesses appear in it.',
-      'A free plan at 25 live searches a month, alongside a 7-day free trial on Pro and Agency.',
+      `A free plan with ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month and no credit card.`,
     ],
   },
   rows: [
@@ -463,17 +463,17 @@ const B2BLEADFINDER: ComparisonPage = {
     },
     {
       dimension: 'Free access',
-      leadzipp: 'A permanent free plan with 25 live searches a month, plus a 7-day trial on paid plans.',
+      leadzipp: `A free plan with ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month and no credit card.`,
       competitor: 'A 7-day free trial advertised across plans.',
     },
     {
       dimension: 'Geography',
-      leadzipp: 'US ZIP code search, plus city and country search worldwide with a radius.',
+      leadzipp: 'City and postal-code search in supported areas. Listing coverage varies by location and category.',
       competitor: 'Publishes location pages across several countries and cities.',
     },
     {
       dimension: 'Prospect facing output',
-      leadzipp: 'A shareable audit report link you can send a business owner.',
+      leadzipp: 'The checked URL and date you can refer to when contacting a business owner.',
       competitor: 'A digital health score and audit reports.',
     },
   ],
@@ -502,22 +502,22 @@ const B2BLEADFINDER: ComparisonPage = {
     {
       question: 'What is the real difference between LeadZipp and B2B Lead Finder?',
       answer:
-        'The concept is the same, so the difference is in the execution. LeadZipp searches local business listings, keeps a permanent free tier at 25 live searches a month, and is built around getting the list out into your CRM through integrations and, on Agency, a public API. They advertise a Google Maps scanner with a Kanban pipeline built into the product, which suits agencies that would rather work leads in one place.',
+        `The concept is the same, so the difference is in the execution. LeadZipp searches local business listings, keeps a permanent free tier at ${PLAN_POLICY.free.liveSearchesPerMonth} live searches a month, and is built around getting the list out into your CRM through integrations and, on Agency, a public API. They advertise a Google Maps scanner with a Kanban pipeline built into the product, which suits agencies that would rather work leads in one place.`,
     },
     {
       question: 'Which one has better data?',
       answer:
-        'Both read live local business listings, so the honest answer is that it depends on the category and the area, and you should test rather than trust either of us. Coverage and contact details vary by category and location. Run one search you already know the answer to and judge from that.',
+        'Coverage and contact details vary by category and location. Test both tools with the same trade and an area you know, then check the returned listings against sources you trust.',
     },
     {
       question: 'Do both work outside the United States?',
       answer:
-        'LeadZipp supports worldwide search by city, country and radius, and publishes guides for markets including the UK, Canada, Australia, Germany, France, the Netherlands, Spain, the UAE, Saudi Arabia and India. They publish location pages across a number of countries too. For any specific city, the only reliable check is to run the search.',
+        'LeadZipp supports city and postal-code searches in several markets outside the United States. Industry filters describe what you can search for. Listing coverage depends on the area and trade you choose. B2B Lead Finder also publishes guides for several countries.',
     },
     {
       question: 'Can I try LeadZipp before paying?',
       answer:
-        `Yes. Free includes 25 new live searches a month and 5 welcome email credits with no card. Pro includes 100 live searches and 100 email credits per calendar month, and starts with a 7-day trial that carries ${PLAN_POLICY.pro.trialLiveSearches} live searches and 20 email credits, requires a card, and charges nothing if you cancel before day 7.`,
+        `Yes. Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month and 5 welcome email credits with no card. See pricing for paid plan terms and allowances.`,
     },
   ],
   ctaHeading: 'Run the same search in both and compare',
@@ -556,17 +556,17 @@ const D7LEADFINDER: ComparisonPage = {
       'LeadZipp starts from the same input, an area and a category, and makes a different bet about what you need back. Instead of maximizing rows, it combines area and category filters with the available prospecting signals, so you can shortlist who to call first.',
     bullets: [
       'Local business listings filtered by location and business type.',
-      'Opportunity scoring on need signals: no website, thin review count, weak rating, with filters for each.',
-      'Search by US ZIP code, or by city and country worldwide with a radius.',
+      'Recent verified website findings and directory clues, ordered by outreach priority.',
+      'Search by city or postal code in supported areas, with a trade and radius.',
       'Email finder with a confidence badge, metered in credits that every plan includes.',
-      'Shareable digital presence audit reports, CSV and branded PDF export, and push into HubSpot, Pipedrive or GoHighLevel.',
-      'A permanent free plan at 25 live searches a month, alongside a 7-day trial on Pro and Agency.',
+      'Save the shortlist and export it as CSV or branded PDF, or send it to a CRM on eligible plans.',
+      `A free plan with ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month and no credit card.`,
     ],
   },
   rows: [
     {
       dimension: 'Core idea',
-      leadzipp: 'Find the local businesses in an area and score them by who needs help most.',
+      leadzipp: 'Find local business listings and review website findings before shortlisting.',
       competitor: 'Return as many business leads as possible for a keyword and a location.',
     },
     {
@@ -576,22 +576,22 @@ const D7LEADFINDER: ComparisonPage = {
     },
     {
       dimension: 'How results are prioritized',
-      leadzipp: 'An opportunity score built on no website, thin reviews and weak rating, so the list arrives ranked.',
+      leadzipp: 'Recent verified website findings rank ahead of directory clues and other matches.',
       competitor: 'Their site describes sortable columns and per lead fields such as review scores and technology detection.',
     },
     {
       dimension: 'Allowance model',
-      leadzipp: 'Monthly. Free includes 25 live searches, Pro 100 and Agency 300 pooled, with cached reruns free.',
+      leadzipp: `Monthly. Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} live searches, Pro 100 and Agency 300 pooled, with cached reruns free.`,
       competitor: 'Daily. Their plans are sized by searches per day, from 10 on Starter to 100 on Professional.',
     },
     {
       dimension: 'Prospect facing output',
-      leadzipp: 'A shareable audit report link you can send a business owner as a door opener.',
+      leadzipp: 'A checked website URL and date to reference in outreach, with shortlist exports on eligible plans.',
       competitor: 'Exports in multiple formats, including CSV, Excel and PDF.',
     },
     {
       dimension: 'Free access',
-      leadzipp: 'A permanent free plan with 25 live searches a month, plus a 7-day trial on paid plans.',
+      leadzipp: `A free plan with ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month and no credit card.`,
       competitor: 'Free searches advertised on their homepage, then month to month plans with published prices.',
     },
   ],
@@ -609,7 +609,7 @@ const D7LEADFINDER: ComparisonPage = {
     items: [
       'You would rather start from a ranked shortlist than qualify a thousand rows by hand.',
       'You want to find local business listings by area and trade.',
-      'You send audit reports as door openers and want them generated from the same search.',
+      'You want to verify the checked page before using a finding in outreach.',
       'You want leads pushed into HubSpot, Pipedrive or GoHighLevel rather than exported and re-imported.',
       'You prospect in bursts and want a free tier that stays free between campaigns.',
     ],
@@ -620,22 +620,22 @@ const D7LEADFINDER: ComparisonPage = {
     {
       question: 'Is LeadZipp a D7 Lead Finder alternative?',
       answer:
-        'For the core job, yes. Both turn a location and a category into local business leads with contact details, for the same kind of buyer. The real question is which output you want. D7 advertises volume and data fields per search. LeadZipp returns a shorter live list that arrives scored on need signals, with audit reports and CRM push built into the same flow. Which of those is the alternative depends on which one matches how you actually work a list.',
+        'Both help you find businesses by trade and location. D7 advertises volume and data fields per search. LeadZipp organizes local listings into a shortlist with verified website findings and CRM export on eligible plans.',
     },
     {
       question: 'Which returns more leads per search?',
       answer:
-        'On their own numbers, D7. Their homepage advertises up to 1,200 business leads per search, and LeadZipp does not compete on that metric. A LeadZipp search returns the businesses trading in the radius you set, scored and filterable, because the bet is that a ranked hundred beats an unranked thousand when a human has to work the list. If your pipeline genuinely consumes bulk rows, that is a fair reason to pick D7.',
+        'D7 advertises up to 1,200 business leads per search. LeadZipp organizes the listings available for your trade and radius into a ranked list. Result counts vary by search.',
     },
     {
       question: 'What does D7 Lead Finder cost?',
       answer:
-        'They publish three month to month plans, named Starter, Agency and Professional, sized by searches per day, with prices shown on their plan page. Prices change, so check their page for current figures rather than trusting a number written into a comparison. LeadZipp publishes its pricing openly too: Free at 25 live searches a month, Pro at $25 a month for 100, and Agency at $50 a month for 300 pooled, each paid plan starting with a 7-day trial.',
+        `They publish three month to month plans, named Starter, Agency and Professional, sized by searches per day, with prices shown on their plan page. Prices change, so check their page for current figures rather than trusting a number written into a comparison. LeadZipp publishes current rates and allowances on its pricing page. Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month.`,
     },
     {
       question: 'Do both work outside the United States?',
       answer:
-        'Both advertise worldwide coverage. D7 says it finds leads in any category across any country in the world, and LeadZipp supports city and country search worldwide with a radius, alongside US ZIP codes. For the specific market you sell into, the only reliable check is to run the same search in each and look at what comes back.',
+        'D7 advertises worldwide coverage. LeadZipp supports searches by city or postal code in several markets. Listing coverage varies by market and category. Run the same search in each tool to compare your target area.',
     },
   ],
   ctaHeading: 'See what a scored list looks like',
@@ -671,12 +671,12 @@ const OUTSCRAPER: ComparisonPage = {
   leadzippPanel: {
     heading: 'What LeadZipp is built for',
     body:
-      'LeadZipp is aimed at the person who was about to extract map records and then qualify the spreadsheet by hand. You search an area and a category, and it returns local business listings with the available prospecting signals, with the email finder, audit reports and CRM export built into the same flow.',
+      'LeadZipp lets you search local business listings, review website findings, and save a shortlist in the same workflow. Email lookup and shortlist export help you act on the businesses you choose.',
     bullets: [
       'Business listings in supported search areas.',
-      'Opportunity scoring on no website, thin reviews and weak rating, with filters for each.',
+      'Outreach priority based on verified website findings and directory clues.',
       'Email finder with a confidence badge, metered in credits that every plan includes.',
-      'Shareable digital presence audit reports, CSV and branded PDF export, and push into HubSpot, Pipedrive or GoHighLevel.',
+      'Save the shortlist and export it as CSV or branded PDF, or send it to a CRM on eligible plans.',
       'Flat self serve plans with a permanent free tier, rather than per record metering.',
     ],
   },
@@ -693,7 +693,7 @@ const OUTSCRAPER: ComparisonPage = {
     },
     {
       dimension: 'Qualification',
-      leadzipp: 'Built in. Results arrive scored on no website, thin reviews and weak rating.',
+      leadzipp: 'Review recent verified website findings, directory clues and the available contact details.',
       competitor: 'Their platform centers on extraction and enrichment, adding contacts, reviews and company insights to records.',
     },
     {
@@ -703,7 +703,7 @@ const OUTSCRAPER: ComparisonPage = {
     },
     {
       dimension: 'Pricing model',
-      leadzipp: 'Flat monthly plans. Free includes 25 live searches, Pro 100, Agency 300 pooled, with cached reruns free.',
+      leadzipp: `Flat monthly plans. Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} live searches, Pro 100, Agency 300 pooled, with cached reruns free.`,
       competitor: 'Pay as you go, priced per record, with a free tier that resets every 30 days.',
     },
     {
@@ -725,9 +725,9 @@ const OUTSCRAPER: ComparisonPage = {
     heading: 'Choose LeadZipp if',
     items: [
       'The spreadsheet was never the goal. You want to know which businesses to pitch first.',
-      'You would rather have scoring, email finding and audit reports in one flow than assemble them from exports.',
+      'You want to review website findings and find available emails while building your shortlist.',
       'You want a flat, predictable monthly price instead of metering by the record.',
-      'You send prospects a shareable audit report and want it generated from the same search.',
+      'You want to check the specific page before referencing an issue in outreach.',
       'You want leads in HubSpot, Pipedrive or GoHighLevel without writing glue code.',
     ],
   },
@@ -742,7 +742,7 @@ const OUTSCRAPER: ComparisonPage = {
     {
       question: 'Which one is cheaper?',
       answer:
-        'They price differently enough that it depends entirely on volume. Outscraper is pay as you go, priced per record, with a free tier that resets every 30 days, so light extraction can cost very little and heavy extraction scales with usage. LeadZipp is flat: Free at 25 live searches a month, Pro at $25 a month for 100, Agency at $50 a month for 300 pooled, with cached reruns free. Check their pricing page for current per record rates rather than trusting a figure written here.',
+        `They price differently enough that it depends entirely on volume. Outscraper is pay as you go, priced per record, with a free tier that resets every 30 days, so light extraction can cost very little and heavy extraction scales with usage. LeadZipp publishes monthly subscription rates. Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month, and cached reruns stay free. Check their pricing page for current per record rates rather than trusting a figure written here.`,
     },
     {
       question: 'Can I build what LeadZipp does on top of Outscraper?',
@@ -752,7 +752,7 @@ const OUTSCRAPER: ComparisonPage = {
     {
       question: 'Does LeadZipp have an API too?',
       answer:
-        'Yes. The Agency plan includes a public API at 500 requests a day, alongside 300 pooled live searches for the workspace. It returns the same scored results the app shows, so it suits teams automating parts of their prospecting. For bulk raw data across many sources, an extraction platform like Outscraper is still the better shaped tool.',
+        'Yes. The Agency plan includes a public API at 500 requests a day, alongside 300 pooled live searches for the workspace. It suits teams automating parts of their prospecting. For bulk raw data across many sources, an extraction platform like Outscraper is still the better shaped tool.',
     },
   ],
   ctaHeading: 'Skip the spreadsheet stage',

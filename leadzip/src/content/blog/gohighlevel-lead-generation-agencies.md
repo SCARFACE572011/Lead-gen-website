@@ -78,4 +78,4 @@ Scale is then copy-paste: same snapshot, same sequences, next ZIP cluster.
 
 GHL solved delivery. The agencies pulling ahead with it aren't running better automations than you. They're feeding those automations fresher, better-qualified prospects, every single week, without burning their weekends on Google Maps.
 
-[Run your first scored search free](/signup). The Starter plan includes 25 searches a month, and the CSV drops straight into your GHL import. Your pipeline's first stage shouldn't be empty by Friday.
+[Run your first scored search free](/signup). The Free plan includes 5 live searches a month, and the CSV drops straight into your GHL import. Your pipeline's first stage shouldn't be empty by Friday.

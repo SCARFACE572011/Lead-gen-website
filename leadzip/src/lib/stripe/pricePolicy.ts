@@ -1,10 +1,29 @@
 export type PaidStripePlan = 'pro' | 'agency'
 
-export interface SubscriptionPriceMapping {
+interface SubscriptionPriceIds {
   proMonthly?: string
   proAnnual?: string
   agencyMonthly?: string
   agencyAnnual?: string
+}
+
+export interface SubscriptionPriceMapping extends SubscriptionPriceIds {
+  legacy?: SubscriptionPriceIds
+}
+
+export function getStripeSubscriptionPriceMapping(): SubscriptionPriceMapping {
+  return {
+    proMonthly: process.env.STRIPE_RECURRING_PRICE_PRO_MONTHLY,
+    proAnnual: process.env.STRIPE_RECURRING_PRICE_PRO_ANNUAL,
+    agencyMonthly: process.env.STRIPE_RECURRING_PRICE_AGENCY_MONTHLY,
+    agencyAnnual: process.env.STRIPE_RECURRING_PRICE_AGENCY_ANNUAL,
+    legacy: {
+      proMonthly: process.env.STRIPE_PRICE_PRO_MONTHLY,
+      proAnnual: process.env.STRIPE_PRICE_PRO_ANNUAL,
+      agencyMonthly: process.env.STRIPE_PRICE_AGENCY_MONTHLY,
+      agencyAnnual: process.env.STRIPE_PRICE_AGENCY_ANNUAL,
+    },
+  }
 }
 
 /**
@@ -15,12 +34,14 @@ export function mapPaidPlanFromPriceId(
   priceId: string,
   mapping: SubscriptionPriceMapping
 ): PaidStripePlan | null {
-  const candidates: Array<{ plan: PaidStripePlan; priceId: string | undefined }> = [
-    { plan: 'pro', priceId: mapping.proMonthly },
-    { plan: 'pro', priceId: mapping.proAnnual },
-    { plan: 'agency', priceId: mapping.agencyMonthly },
-    { plan: 'agency', priceId: mapping.agencyAnnual },
-  ]
+  const candidates = [mapping, mapping.legacy ?? {}].flatMap(
+    (ids): Array<{ plan: PaidStripePlan; priceId: string | undefined }> => [
+      { plan: 'pro', priceId: ids.proMonthly },
+      { plan: 'pro', priceId: ids.proAnnual },
+      { plan: 'agency', priceId: ids.agencyMonthly },
+      { plan: 'agency', priceId: ids.agencyAnnual },
+    ]
+  )
   const matches = candidates.filter(
     (candidate) =>
       candidate.priceId?.startsWith('price_') &&

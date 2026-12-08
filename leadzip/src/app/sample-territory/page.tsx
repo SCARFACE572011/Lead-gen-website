@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { LeadSearchPreview } from '@/components/landing/LeadSearchPreview'
+import { WEBSITE_CHECK_EXAMPLE_SIGNUP, WebsiteCheckExample } from '@/components/landing/WebsiteCheckExample'
 import { SiteFooter, SiteHeader } from '@/components/marketing/MarketingChrome'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import JsonLd from '@/components/seo/JsonLd'
@@ -9,10 +10,9 @@ import { SITE_URL } from '@/components/seo/site'
 
 const TITLE = 'Sample ZIP Code Search'
 const DESCRIPTION =
-  'See a real LeadZipp search for ZIP code 90026 in Los Angeles, including the directory clues that bring businesses to the top of the outreach list.'
+  'See a dated website check from Los Angeles ZIP code 90026 and learn how LeadZipp distinguishes directory clues from checked website findings.'
 const URL = `${SITE_URL}/sample-territory`
 const OG = '/og?title=Sample+ZIP+code+search&subtitle=See+how+LeadZipp+ranks+real+Los+Angeles+businesses'
-const SAMPLE_SEARCH = '/signup?redirectTo=%2Fsearch%3Fzip%3D90026%26exactZip%3Dtrue'
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -80,17 +80,17 @@ export default function SampleTerritoryPage() {
                 A real Los Angeles lead search
               </h1>
               <p className="mt-5 max-w-lg text-lg leading-relaxed text-white/85">
-                See why these two businesses rose to the top of the outreach list.
+                See one dated website finding in ZIP code 90026 before running the same search yourself.
               </p>
               <Link
-                href={SAMPLE_SEARCH}
+                href={WEBSITE_CHECK_EXAMPLE_SIGNUP}
                 className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-signal px-5 font-semibold text-white hover:bg-signal-600 focus-visible:outline-white"
               >
-                Try this ZIP code
+                Find plumbers in 90026 free
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </Link>
             </div>
-            <LeadSearchPreview />
+            <WebsiteCheckExample />
           </div>
         </section>
 
@@ -113,6 +113,18 @@ export default function SampleTerritoryPage() {
             Search my area
             <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
+        </section>
+        <section aria-labelledby="directory-example" className="mx-auto grid max-w-6xl items-center gap-7 border-t border-sand px-5 py-12 sm:py-16 lg:grid-cols-2 lg:gap-14">
+          <div>
+            <h2 id="directory-example" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
+              What to do when a website is unlisted
+            </h2>
+            <p className="mt-4 max-w-md leading-relaxed text-ink-soft">
+              In a separate search across all business types in the same ZIP code, two listings had no website link.
+              Search the business name and confirm the location before deciding whether to reach out.
+            </p>
+          </div>
+          <LeadSearchPreview />
         </section>
       </main>
 

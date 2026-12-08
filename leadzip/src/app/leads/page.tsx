@@ -6,6 +6,7 @@ import { Reveal } from '@/components/landing/Reveal'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
 import { SITE_URL } from '@/components/seo/site'
+import { PLAN_POLICY } from '@/lib/planPolicy'
 import { CATEGORIES, getAllLocationPages, getFeaturedPages, getLocationGroups } from '@/lib/seoPages'
 
 const TITLE = 'Local Business Lead Lists by City and Category'
@@ -46,7 +47,7 @@ const FAQS = [
   {
     question: 'How much does it cost to run these searches?',
     answer:
-      'The free plan includes 25 new live territory searches. Pro includes 100 live searches and 100 business-email credits per billing period, and it starts with a 7-day free trial. Cached reruns and filter refinements are free. A card is required for the trial, and nothing is charged if you cancel before day 7.',
+      `The Free plan includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live territory searches per month with no credit card required. Pro includes 100 live searches and 100 business-email credits per month. Paid subscriptions start at checkout. Cached reruns and filter refinements are free.`,
   },
 ]
 
@@ -86,7 +87,7 @@ export default function LeadsIndex() {
               href="/signup"
               className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white transition-all hover:bg-signal-600 active:scale-95"
             >
-              <Search className="h-4 w-4" /> Start your 7-day free trial
+              <Search className="h-4 w-4" /> Start free
             </Link>
             <Link
               href="/pricing"
@@ -96,7 +97,7 @@ export default function LeadsIndex() {
             </Link>
           </div>
           <p className="readout mt-4 text-white/60">
-            Free plan: 25 searches / month · Trial needs a card · Cancel before day 7, no charge
+            {PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month on Free. No credit card required.
           </p>
         </div>
       </section>
@@ -267,9 +268,8 @@ export default function LeadsIndex() {
             Pick a city. Pull the list. Start calling.
           </h2>
           <p className="mx-auto mt-5 max-w-xl text-[17px] leading-relaxed text-white/90">
-            Free covers 25 new live territory searches. Pro includes 100 live searches, 100 business-email
-            credits, bulk ZIP search, and full exports on a 7-day trial. Cached reruns stay free. A card is
-            required for the trial, and cancelling before day 7 means no charge.
+            Free includes {PLAN_POLICY.free.liveSearchesPerMonth} new live territory searches per month. Pro includes 100 live searches and
+            100 business-email credits per month, plus bulk ZIP search and full exports. Cached reruns stay free.
           </p>
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link

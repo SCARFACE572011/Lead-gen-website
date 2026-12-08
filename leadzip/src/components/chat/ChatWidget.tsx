@@ -20,7 +20,7 @@ const GREETING =
 const QUICK_QUESTIONS = [
   'How does pricing work?',
   'How do I find leads?',
-  'What is the free trial?',
+  'What does the Free plan include?',
 ]
 
 interface ChatMessage {

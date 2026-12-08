@@ -92,7 +92,7 @@ From there, the email finder attaches contact addresses to the businesses you ch
 
 You can see what scored results look like in real markets before searching your own. [HVAC contractors in Dallas](/leads/hvac-contractors-in-dallas), [plumbers in Atlanta](/leads/plumbers-in-atlanta), and [dentists in Seattle](/leads/dentists-in-seattle) each show the shape of a market and the gaps inside it.
 
-The [free plan](/pricing) includes 25 live searches a month with no card required, every search filter, 5 email-finder credits to start, and CSV export of your first 25 rows. When the loop becomes weekly, Pro is $25 a month for 100 searches and 100 email credits.
+The [free plan](/pricing) includes 5 live searches a month with no card required, every search filter, 5 email-finder credits to start, and CSV export of your first 25 rows. When the loop becomes weekly, Pro is $12.50 a month or $120 a year for 100 searches and 100 email credits each month.
 
 ## What about big B2B databases?
 

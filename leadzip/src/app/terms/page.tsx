@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader, SiteFooter } from "@/components/marketing/MarketingChrome";
+import { PLAN_POLICY } from "@/lib/planPolicy";
+import { formatPlanPrice, getPlanPriceCents } from "@/lib/planPricing";
 
 // The root layout's title template appends "| LeadZipp".
 export const metadata: Metadata = {
@@ -149,7 +151,7 @@ export default function TermsPage() {
                 <thead className="bg-paper-2">
                   <tr>
                     <th className="readout px-4 py-3 text-left text-stone">Plan</th>
-                    <th className="readout px-4 py-3 text-left text-stone">Price</th>
+                    <th className="readout px-4 py-3 text-left text-stone">Price (USD)</th>
                     <th className="readout px-4 py-3 text-left text-stone">Key Limits</th>
                   </tr>
                 </thead>
@@ -157,25 +159,31 @@ export default function TermsPage() {
                   <tr>
                     <td className="px-4 py-3 font-medium text-ink">Free</td>
                     <td className="px-4 py-3 font-mono text-ink-soft">$0 / month</td>
-                    <td className="px-4 py-3 text-ink-soft">25 searches/mo, 25 saved leads</td>
+                    <td className="px-4 py-3 text-ink-soft">{PLAN_POLICY.free.liveSearchesPerMonth} live searches/mo, 25 saved leads</td>
                   </tr>
                   <tr>
                     <td className="px-4 py-3 font-medium text-ink">Pro</td>
-                    <td className="px-4 py-3 font-mono text-ink-soft">$25 / month</td>
+                    <td className="px-4 py-3 font-mono text-ink-soft">
+                      {formatPlanPrice(getPlanPriceCents("pro", "monthly"))}/month or{" "}
+                      {formatPlanPrice(getPlanPriceCents("pro", "annual"))}/year
+                    </td>
                     <td className="px-4 py-3 text-ink-soft">100 live searches, 100 email credits, full CSV export</td>
                   </tr>
                   <tr>
                     <td className="px-4 py-3 font-medium text-ink">Agency</td>
-                    <td className="px-4 py-3 font-mono text-ink-soft">$50 / month</td>
+                    <td className="px-4 py-3 font-mono text-ink-soft">
+                      {formatPlanPrice(getPlanPriceCents("agency", "monthly"))}/month or{" "}
+                      {formatPlanPrice(getPlanPriceCents("agency", "annual"))}/year
+                    </td>
                     <td className="px-4 py-3 text-ink-soft">300 pooled live searches, 500 pooled email credits, 5 seats</td>
                   </tr>
                 </tbody>
               </table>
             </div>
             <p className="mt-4">
-              Billing is processed by <span className="font-medium text-ink">Stripe</span>.
-              By providing payment information, you authorize us to charge your payment method on a
-              recurring monthly basis until you cancel.
+              When you confirm checkout for a new paid subscription, <span className="font-medium text-ink">Stripe</span>{" "}
+              charges your payment method. Your subscription renews automatically at the renewal price
+              and interval shown at checkout until you cancel.
             </p>
             <p>
               <span className="font-medium text-ink">Cancellation:</span> You may cancel your
@@ -183,12 +191,12 @@ export default function TermsPage() {
               effect at the end of your current billing period; you retain access until then.
             </p>
             <p>
-              <span className="font-medium text-ink">Refunds:</span> We do not offer refunds for
-              partial billing periods. If you believe you were charged in error, contact us at{" "}
+              <span className="font-medium text-ink">Refunds:</span> We do not offer prorated refunds for
+              unused time unless required by applicable law or the terms you agreed to when subscribing.
+              For billing errors or refund requests, contact{" "}
               <a href="mailto:hello@leadzipp.com" className="text-signal underline underline-offset-2 hover:text-signal-600">
                 hello@leadzipp.com
-              </a>{" "}
-              within 7 days of the charge.
+              </a>.
             </p>
             <p>
               We reserve the right to change pricing with 30 days&rsquo; advance notice to your

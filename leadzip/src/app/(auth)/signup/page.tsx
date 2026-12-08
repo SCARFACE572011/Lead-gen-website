@@ -10,7 +10,9 @@ import { safeAuthRedirect, safeSearchAuthRedirect } from "@/lib/authRedirect";
 import { friendlyAuthError } from "../authErrors";
 import { AuthFlowLink } from "../AuthFlowLink";
 import { track, readGclid } from "@/lib/analytics";
-import { PLAN_POLICY } from "@/lib/planPolicy";
+import { useHolidayOffer } from "@/components/HolidayOfferProvider";
+import { HOLIDAY_OFFER_PERCENT } from "@/lib/holidayOffer";
+import { formatPlanPrice, getPlanPriceCents } from "@/lib/planPricing";
 
 /**
  * Attach the stored Google click id to the freshly created profile row so the
@@ -63,6 +65,23 @@ interface FormErrors {
   confirmPassword?: string;
 }
 
+function readPlanIntent(params: URLSearchParams): {
+  plan: "pro" | "agency" | null;
+  billing: "monthly" | "annual";
+} {
+  const plan = params.get("plan");
+  return {
+    plan: plan === "pro" || plan === "agency" ? plan : null,
+    billing: params.get("billing") === "annual" ? "annual" : "monthly",
+  };
+}
+
+function pricingPathForPlan(intent: ReturnType<typeof readPlanIntent>) {
+  if (!intent.plan) return null;
+  const params = new URLSearchParams({ plan: intent.plan, billing: intent.billing });
+  return `/pricing?${params}`;
+}
+
 /** Visual order of the form fields, used to focus the first invalid one. */
 const FIELD_ORDER: (keyof FormErrors)[] = [
   "fullName",
@@ -113,29 +132,31 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [error, setError] = useState("");
+  const [checkoutError, setCheckoutError] = useState("");
   const [success, setSuccess] = useState(false);
   const [wantsProductUpdates, setWantsProductUpdates] = useState(false);
-  const [intent, setIntent] = useState<{
-    plan: "pro" | "agency" | null;
-    billing: "monthly" | "annual";
+  const [intent, setIntent] = useState<ReturnType<typeof readPlanIntent> & {
     search: { area: string; category?: string } | null;
   } | null>(null);
-  const trialPlan = intent?.plan ?? null;
-  const trialBilling = intent?.billing ?? "monthly";
+  const selectedPlan = intent?.plan ?? null;
+  const selectedBilling = intent?.billing ?? "monthly";
+  const billingPeriod = selectedBilling === "annual" ? "year" : "month";
+  const holidayMode = useHolidayOffer();
+  const localCheckoutPreview = holidayMode === "preview" || (process.env.NODE_ENV === "development" && !isSupabaseConfigured());
+  const planPriceCents = selectedPlan ? getPlanPriceCents(selectedPlan, selectedBilling) : null;
+  const reviewPlanPath = intent ? pricingPathForPlan(intent) : null;
   const supabase = createClient();
 
   useEffect(() => {
     // Read the signup and search details after hydration to keep this page static.
     const params = new URLSearchParams(window.location.search);
-    const plan = params.get("plan");
     const intendedSearch = safeSearchAuthRedirect(params.get("redirectTo"));
     const searchParams = intendedSearch ? new URL(intendedSearch, window.location.origin).searchParams : undefined;
     const area = (searchParams?.get("zip") || searchParams?.get("location") || "").trim().slice(0, 160);
     const category = searchParams?.get("category")?.trim().slice(0, 80) || undefined;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIntent({
-      plan: plan === "pro" || plan === "agency" ? plan : null,
-      billing: params.get("billing") === "annual" ? "annual" : "monthly",
+      ...readPlanIntent(params),
       search: area ? { area, category } : null,
     });
   }, []);
@@ -164,6 +185,11 @@ export default function SignupPage() {
     e.preventDefault();
     if (!validate()) return;
 
+    const params = new URLSearchParams(window.location.search);
+    const { plan, billing } = readPlanIntent(params);
+    const resumePlan = pricingPathForPlan({ plan, billing });
+    if (plan && localCheckoutPreview) return;
+
     setLoading(true);
     setError("");
 
@@ -174,10 +200,10 @@ export default function SignupPage() {
       return;
     }
 
-    const params = new URLSearchParams(window.location.search);
     const redirectTo = safeAuthRedirect(params.get("redirectTo"));
     const callbackUrl = new URL("/auth/callback", window.location.origin);
-    if (redirectTo) callbackUrl.searchParams.set("next", redirectTo);
+    const confirmationDestination = resumePlan || redirectTo;
+    if (confirmationDestination) callbackUrl.searchParams.set("next", confirmationDestination);
 
     const { data, error: authError } = await supabase.auth.signUp({
       email,
@@ -200,9 +226,9 @@ export default function SignupPage() {
     // confirm-your-email path, so this is where a signup has "succeeded".
     // No email and no name are ever sent, only which plan the CTA preselected.
     track("signup_completed", {
-      trial_selected: !!trialPlan,
-      plan: trialPlan,
-      billing: trialBilling,
+      trial_selected: false,
+      plan,
+      billing,
     });
 
     await Promise.all([
@@ -214,10 +240,8 @@ export default function SignupPage() {
     // user is already logged in. The check-your-email screen only shows if
     // confirmation is ever re-enabled (no session returned).
     if (data.session) {
-      // Arrived from a trial CTA: hand off to Stripe so the card is collected
-      // and the 7-day trial actually starts. Without this the visitor lands on
-      // the dashboard with a free account, having been promised a trial.
-      if (trialPlan) {
+      if (plan) {
+        const checkoutUnavailable = "We couldn’t open checkout. You can try again from pricing.";
         try {
           let promo = false;
           try {
@@ -226,26 +250,23 @@ export default function SignupPage() {
             // private mode, treat as unclaimed
           }
           // The main paid route into Stripe: measure it like the pricing page does.
-          track("checkout_started", { plan: trialPlan, billing: trialBilling, promo });
+          track("checkout_started", { plan, billing, promo });
           const res = await fetch("/api/stripe/checkout", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ plan: trialPlan, billing: trialBilling, promo }),
+            body: JSON.stringify({ plan, billing, promo }),
           });
           const payload = await res.json().catch(() => ({}));
           if (res.ok && payload?.url) {
             window.location.href = payload.url;
             return;
           }
-          toast.error(
-            payload?.error ||
-              "Your account is ready, but checkout did not open. You can start the trial from the pricing page."
-          );
+          setCheckoutError(payload?.error || checkoutUnavailable);
         } catch {
-          toast.error(
-            "Your account is ready, but checkout did not open. You can start the trial from the pricing page."
-          );
+          setCheckoutError(checkoutUnavailable);
         }
+        setLoading(false);
+        return;
       }
       // A protected destination may already have a sign-in redirect in the router cache.
       window.location.replace(redirectTo ?? "/dashboard");
@@ -267,6 +288,27 @@ export default function SignupPage() {
         : "border-sand bg-paper hover:border-stone/40"
     }`;
 
+  const signInClass = "font-semibold text-signal hover:text-signal-600 transition-colors";
+  const signInLink = reviewPlanPath ? (
+    <Link href={{ pathname: "/login", query: { redirectTo: reviewPlanPath } }} className={signInClass}>
+      Sign in
+    </Link>
+  ) : (
+    <AuthFlowLink href="/login" className={signInClass}>Sign in</AuthFlowLink>
+  );
+
+  if (checkoutError) {
+    return (
+      <div>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight text-ink">Your account is ready</h1>
+        <p role="alert" className="mt-2 text-sm text-ink-soft">{checkoutError}</p>
+        <Link href={reviewPlanPath ?? "/pricing"} className="mt-4 inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-2">
+          Review your plan
+        </Link>
+      </div>
+    );
+  }
+
   if (success) {
     return (
       <div>
@@ -284,9 +326,11 @@ export default function SignupPage() {
           <h2 className="font-display font-bold text-ink mb-1">Confirmation link sent</h2>
           <p className="text-sm text-ink-soft">
             We sent a confirmation link to <strong className="text-ink">{email}</strong>.{" "}
-            {intent?.search && !trialPlan
-              ? "Click it to activate your account and continue to your search."
-              : "Click it to activate your account."}
+            {reviewPlanPath
+              ? "Click it to activate your account and review your selected plan."
+              : intent?.search && !selectedPlan
+                ? "Click it to activate your account and continue to your search."
+                : "Click it to activate your account."}
           </p>
         </div>
         {wantsProductUpdates && (
@@ -300,9 +344,7 @@ export default function SignupPage() {
         )}
         <p className="mt-5 text-center text-sm text-ink-soft">
           Already have an account?{" "}
-          <AuthFlowLink href="/login" className="font-semibold text-signal hover:text-signal-600 transition-colors">
-            Sign in
-          </AuthFlowLink>
+          {signInLink}
         </p>
       </div>
     );
@@ -313,11 +355,11 @@ export default function SignupPage() {
       <div className="mb-6">
         <h1 className="font-display text-3xl font-extrabold tracking-tight text-ink">Create your account</h1>
         <p className="mt-1.5 text-sm text-ink-soft">
-          {intent && !trialPlan ? "Free account. No credit card required." : "Start finding local business leads."}
+          {intent && !selectedPlan ? "Free account. No credit card required." : "Start finding local business leads."}
         </p>
       </div>
 
-      {intent?.search && !trialPlan && (
+      {intent?.search && !selectedPlan && (
         <div className="mb-6 rounded-xl border border-sand bg-paper-2 px-4 py-3">
           <p className="text-sm font-semibold text-ink">Your first search</p>
           <p className="mt-1 break-words text-sm text-ink-soft">
@@ -326,19 +368,23 @@ export default function SignupPage() {
         </div>
       )}
 
-      {/* Say plainly that a card comes next, before the visitor fills the form.
-          They clicked a trial CTA, so the handoff to Stripe should not surprise
-          them. */}
-      {trialPlan && (
+      {selectedPlan && planPriceCents !== null && (
         <div className="mb-6 rounded-xl border border-sand bg-paper-2 p-4">
           <p className="text-sm font-semibold text-ink">
-            Starting your 7-day {trialPlan === "pro" ? "Pro" : "Agency"} trial
+            {selectedPlan === "pro" ? "Pro" : "Agency"} plan
           </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <p className="font-semibold text-ink">{formatPlanPrice(planPriceCents)} USD per {billingPeriod}</p>
+            {holidayMode !== "off" && (
+              <span className="rounded-full bg-[#F3D58E] px-2 py-0.5 text-xs font-bold text-[#662431]">
+                {HOLIDAY_OFFER_PERCENT}% off
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-sm text-ink-soft">
-            The trial includes {PLAN_POLICY[trialPlan].trialLiveSearches} new live searches.{" "}
-            After this step we will take you to Stripe to add a card. You are not charged
-            today. Cancel any time before day 7 and you pay nothing.
+            Pay at checkout. Your plan renews at this price each {billingPeriod} until canceled.
           </p>
+          {localCheckoutPreview && <p className="mt-2 text-sm text-stone">Local preview. Payments are disabled.</p>}
         </div>
       )}
 
@@ -482,7 +528,7 @@ export default function SignupPage() {
         {/* Submit */}
         <Button
           type="submit"
-          disabled={loading}
+          disabled={loading || (!!selectedPlan && localCheckoutPreview)}
           className="h-11 w-full rounded-full bg-signal text-sm font-semibold text-white hover:bg-signal-600 disabled:opacity-70"
         >
           {loading ? (
@@ -492,7 +538,7 @@ export default function SignupPage() {
             </>
           ) : (
             <>
-              Create account
+              {selectedPlan ? "Create account and continue" : "Create account"}
               <ArrowRight className="ml-1.5 h-4 w-4" />
             </>
           )}
@@ -511,9 +557,7 @@ export default function SignupPage() {
       {/* Sign in link */}
       <p className="mt-5 text-center text-sm text-ink-soft">
         Already have an account?{" "}
-        <AuthFlowLink href="/login" className="font-semibold text-signal hover:text-signal-600 transition-colors">
-          Sign in
-        </AuthFlowLink>
+        {signInLink}
       </p>
     </div>
   );

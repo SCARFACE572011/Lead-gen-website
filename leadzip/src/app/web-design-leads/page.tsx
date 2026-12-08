@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowRight, ExternalLink, MapPin } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { HeroSearchWidget } from '@/components/landing/HeroSearchWidget'
+import { WebsiteCheckExample } from '@/components/landing/WebsiteCheckExample'
 import { SiteFooter, SiteHeader } from '@/components/marketing/MarketingChrome'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
 import JsonLd from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/components/seo/site'
-import { OVERTURE_ATTRIBUTION_URL } from '@/lib/providers/overturePilotCoverage'
 
 const TITLE = 'Find Local Web Design Leads by ZIP Code'
 const DESCRIPTION =
@@ -33,19 +33,6 @@ export const metadata: Metadata = {
     images: [OG],
   },
 }
-
-const SAMPLE = {
-  name: 'Gateway Rooter & Plumbing',
-  zip: '90026',
-  category: 'Plumbers',
-  checkedPage: 'https://gatewayrooter.com/',
-  checkedDate: '2026-12-04',
-}
-
-const checkedDateLabel = new Intl.DateTimeFormat('en-US', {
-  dateStyle: 'medium',
-  timeZone: 'UTC',
-}).format(new Date(SAMPLE.checkedDate))
 
 const FAQS = [
   {
@@ -138,37 +125,7 @@ export default function WebDesignLeadsPage() {
               </Link>
             </div>
 
-            <figure className="overflow-hidden rounded-2xl border border-sand bg-paper text-ink shadow-card">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-sand bg-paper-2 px-5 py-4 sm:px-7">
-                <div className="flex items-center gap-2">
-                  <MapPin className="size-4 text-signal" aria-hidden="true" />
-                  <span className="readout text-ink-soft">Los Angeles, CA {SAMPLE.zip}</span>
-                </div>
-                <span className="text-sm text-ink-soft">{SAMPLE.category}</span>
-              </div>
-              <div className="px-5 pt-5 sm:px-7 sm:pt-7">
-                <h2 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{SAMPLE.name}</h2>
-                <div className="mt-5 border-t border-sand pt-4 sm:mt-6">
-                  <p className="text-lg font-semibold leading-snug">No mobile viewport tag found</p>
-                  <p className="mt-2 text-base leading-relaxed text-ink-soft">
-                    The homepage source was missing the tag that helps mobile browsers size the page to the screen.
-                  </p>
-                  <a
-                    href={SAMPLE.checkedPage}
-                    className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-signal underline underline-offset-4 hover:text-signal-600 focus-visible:outline-signal"
-                  >
-                    Open the checked homepage
-                    <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
-                  </a>
-                </div>
-              </div>
-              <figcaption className="mx-5 border-t border-sand py-4 text-sm leading-relaxed text-ink-soft sm:mx-7">
-                Checked <time dateTime={SAMPLE.checkedDate}>{checkedDateLabel}</time>. Listing source{' '}
-                <a href={OVERTURE_ATTRIBUTION_URL} className="font-semibold text-signal underline underline-offset-4 hover:text-signal-600 focus-visible:outline-signal">
-                  Overture Maps Places
-                </a>.
-              </figcaption>
-            </figure>
+            <WebsiteCheckExample />
           </div>
         </section>
 

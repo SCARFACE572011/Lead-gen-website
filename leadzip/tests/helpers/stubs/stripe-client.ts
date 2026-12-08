@@ -41,7 +41,12 @@ export default class Stripe {
     },
   }
 
+  billingPortal = {
+    sessions: { create: (...args: unknown[]) => call('billingPortal.sessions.create', ...args) },
+  }
+
   subscriptions = {
+    list: (...args: unknown[]) => call('subscriptions.list', ...args),
     retrieve: (...args: unknown[]) => call('subscriptions.retrieve', ...args),
   }
 

@@ -16,6 +16,15 @@ test('uses the current UTC month for the regular search allowance', () => {
   assert.equal(describeLiveSearchUsage(account, { ...row, last_reset_at: '2026-10-31T23:00:00Z' }, null, now).used, 0)
 })
 
+test('counts existing Free usage against the five-search cap without resetting the current month', () => {
+  const freeAccount = { ...account, plan: 'free' }
+  const current = { searches_this_month: 8, last_reset_at: '2026-11-02T15:00:00Z' }
+  assert.deepEqual(describeLiveSearchUsage(freeAccount, current, null, now), {
+    used: 8, limit: 5, known: true, periodKey: '2026-11',
+  })
+  assert.equal(describeLiveSearchUsage(freeAccount, current, null, new Date('2026-12-01T00:00:00Z')).used, 0)
+})
+
 test('trial notifications use the same period and allowance as the usage page', () => {
   const subscription = { status: 'trialing', current_period_start: '2026-11-25T15:00:00Z' }
   const stale = { searches_this_month: 20, last_reset_at: '2026-11-22T00:00:00Z' }

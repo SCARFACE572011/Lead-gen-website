@@ -48,6 +48,7 @@ const PENDING = [
   '20260817_feature_usage.sql',
   '20260818_email_credits.sql',
   '20261207_pro_trial_search_limit.sql',
+  '20261208_free_live_search_limit.sql',
 ]
 
 const DESCRIPTIONS = {
@@ -64,6 +65,7 @@ const DESCRIPTIONS = {
   '20260817_feature_usage.sql': 'per-feature usage metering',
   '20260818_email_credits.sql': 'Email Finder credit ledger, accounts, purchases',
   '20261207_pro_trial_search_limit.sql': 'five live searches during the Pro trial',
+  '20261208_free_live_search_limit.sql': 'five live searches per month on the Free plan',
 }
 
 function build() {

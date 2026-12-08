@@ -96,7 +96,7 @@ One audit opens one door. A pipeline needs two more things: knowing who to audit
 
 For the who, work from a scored list instead of guesswork. A LeadZipp search returns live local businesses scored 0 to 100 on need signals, so the businesses most likely to fail your checklist arrive at the top. Browse real markets to see it: [roofing contractors in Charlotte](/leads/roofing-contractors-in-charlotte), [landscapers in Nashville](/leads/landscapers-in-nashville), and [chiropractors in Denver](/leads/chiropractors-in-denver) each show where the gaps in a market sit.
 
-For the report, every plan turns any lead into a shareable Digital Health Report, the polished link version of the audit you'd otherwise assemble by hand. The [free plan](/pricing) includes 3 shareable reports a month alongside 25 live searches, no card required. Pro at $25 a month raises that to 25 reports, 100 searches, and 100 email-finder credits so the audit can land in the owner's inbox, not just their doorway. (If you're comparing standalone email tools for that last step, here's the honest matchup: [LeadZipp vs Hunter.io](/compare/leadzipp-vs-hunter-io).)
+For the report, every plan turns any lead into a shareable Digital Health Report, the polished link version of the audit you'd otherwise assemble by hand. The [free plan](/pricing) includes 3 shareable reports a month alongside 5 live searches, no card required. Pro at $12.50 a month or $120 a year raises the monthly allowance to 25 reports, 100 searches, and 100 email-finder credits so the audit can land in the owner's inbox, not just their doorway. (If you're comparing standalone email tools for that last step, here's the honest matchup: [LeadZipp vs Hunter.io](/compare/leadzipp-vs-hunter-io).)
 
 ## Your first five audits
 

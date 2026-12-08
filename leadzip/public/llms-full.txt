@@ -25,11 +25,11 @@ LeadZipp maps every local business in a ZIP code or radius using live data from 
 
 ## Pricing
 
-- Starter. Free forever. 25 searches per month, real business data, CSV export.
-- Pro. $25 per month. Unlimited searches, email finder, lead scoring, PDF and CRM export, and map view.
-- Agency. $50 per month. Everything in Pro, plus team workspaces, white-label PDFs, and priority support.
+- Free. $0 with 5 live searches per month and no credit card required.
+- Pro. $12.50 per month or $120 per year with 100 live searches and 100 business-email credits per month.
+- Agency. $25 per month or $240 per year with 300 live searches and 500 business-email credits per month, pooled across five seats.
 
-No credit card is required to start on Starter.
+Paid prices are in USD and renew at the selected billing interval.
 
 ## How it works
 
@@ -54,7 +54,7 @@ Q: How do exports work?
 A: Export any result set to CSV or a branded PDF, or push leads directly into HubSpot, Pipedrive, or GoHighLevel. Email, phone, score, and every field come along.
 
 Q: Do I need a credit card to start?
-A: No. The Starter plan is free forever and includes 25 searches a month against real data. Upgrade to Pro only when you want unlimited searches and the email finder.
+A: No. The Free plan includes 5 live searches a month and 5 lifetime business-email credits. Paid plan limits are listed on the pricing page.
 
 ## Glossary
 
@@ -68,11 +68,11 @@ A: No. The Starter plan is free forever and includes 25 searches a month against
 - Home: https://leadzipp.com/ (Product overview, how it works, features, and pricing.)
 - About LeadZipp: https://leadzipp.com/about (Product identity, audience, data approach, and official brand spelling.)
 - Lead scoring methodology: https://leadzipp.com/lead-scoring-methodology (The exact public signals and weights behind the 0–100 opportunity score.)
-- Pricing: https://leadzipp.com/pricing (Full plan comparison for Starter, Pro, and Agency.)
+- Pricing: https://leadzipp.com/pricing (Full plan comparison for Free, Pro, and Agency.)
 - Search: https://leadzipp.com/search (The core app. Search a ZIP and trade to generate a scored lead list; requires an account.)
 - API docs: https://leadzipp.com/api-docs (Reference for the LeadZipp API and lead data endpoints.)
 - Log in: https://leadzipp.com/login (Sign in to an existing account.)
-- Sign up: https://leadzipp.com/signup (Create a free Starter account, no credit card required.)
+- Sign up: https://leadzipp.com/signup (Create a Free account with no credit card required.)
 
 ## Brand name
 

@@ -9,6 +9,7 @@ import { BrandLink } from '@/components/BrandLink'
 import { useHolidayOffer } from '@/components/HolidayOfferProvider'
 import { HOLIDAY_OFFER_PERCENT } from '@/lib/holidayOffer'
 import { cn } from '@/lib/utils'
+import backdrop from './SeasonalBackdrop.module.css'
 
 const NAV_LINKS = [
   { label: 'How it works', href: '/#how' },
@@ -45,7 +46,7 @@ export function SiteHeader({ redirectTo }: { redirectTo?: string }) {
   return (
     <header className="sticky top-0 z-40 border-b border-sand bg-paper">
       {holidayOffer !== 'off' && (
-        <div className="border-b border-[#e5c27e]/40 bg-[#662431] text-[#fff7e9]">
+        <div className={`${backdrop.holidayRibbon} border-b border-[#e5c27e]/40 text-[#fff7e9]`}>
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-3 px-3 sm:gap-x-5 sm:px-6">
             <p className="flex items-center gap-2 text-xs leading-snug sm:text-sm">
               <Snowflake aria-hidden="true" className="hidden size-3.5 shrink-0 text-[#ffe4a9] min-[380px]:block" />

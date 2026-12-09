@@ -3,6 +3,12 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  background-image:
+    radial-gradient(circle at 62% 13%, #fff5d65c 1px, transparent 2px),
+    radial-gradient(circle at 81% 8%, #fff5d680 1.3px, transparent 2.2px),
+    radial-gradient(circle at 94% 21%, #fff5d665 1px, transparent 1.8px),
+    radial-gradient(circle at 97% 44%, #fff5d65c 1px, transparent 1.8px),
+    radial-gradient(circle at 54% 72%, #fff5d64a 1px, transparent 1.8px);
   mask-image: linear-gradient(#000 55%, transparent 100%);
 }
 

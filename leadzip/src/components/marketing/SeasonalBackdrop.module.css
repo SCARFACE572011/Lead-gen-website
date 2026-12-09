@@ -1,0 +1,57 @@
+.forest {
+  background-color: #0c2b24;
+  background-image: radial-gradient(ellipse at 78% 0%, #214d3d 0%, transparent 66%),
+    radial-gradient(ellipse at 100% 115%, #453035 0%, transparent 52%);
+}
+
+.contours {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    repeating-radial-gradient(ellipse at 83% 54%, transparent 0 23px, #efd29924 24px 25px, transparent 26px 38px),
+    linear-gradient(115deg, #0c2b2400 60%, #f1d49b13 60.2% 60.4%, #0c2b2400 60.6%);
+  mask-image: linear-gradient(90deg, transparent 29%, #000 72%);
+}
+
+.contours.compact {
+  background-size: 100% 33rem;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.evidenceFrame {
+  border: 1px solid #efd29955;
+  background: linear-gradient(155deg, #285141, #0b2c24 62%, #102920);
+  box-shadow: inset 0 1px #ffe4a91f, 0 12px 48px -23px #03130c;
+}
+
+.evidenceFrame::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 6px;
+  border: 1px solid #f2d38b24;
+  border-radius: inherit;
+}
+
+.searchSurface {
+  box-shadow: 0 0 0 1px #ead29836, 0 15px 36px -19px #030f0cce;
+}
+
+.holidayRibbon {
+  background-color: #662431;
+  background-image: linear-gradient(100deg, #4e1c28, #752c37 56%, #561e29);
+  box-shadow: inset 0 -1px #f4d39450;
+}
+
+@media (width < 48rem) {
+  .contours {
+    background-position: right -4rem bottom -4rem;
+    mask-image: linear-gradient(183deg, transparent 20%, #000 84%);
+  }
+}
+
+@media print {
+  .contours { display: none; }
+}

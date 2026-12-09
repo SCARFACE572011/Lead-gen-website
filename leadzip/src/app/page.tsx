@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import {
-  ArrowRight, CalendarClock, Check, Database, Download, Gauge, Mail, Map as MapIcon,
+  ArrowRight, CalendarClock, Check, Database, Download, Gauge, Mail, Map as MapIcon, MapPin,
   SlidersHorizontal,
 } from 'lucide-react'
 import { HeroSearchWidget } from '@/components/landing/HeroSearchWidget'
@@ -10,6 +10,7 @@ import { WebsiteCheckExample } from '@/components/landing/WebsiteCheckExample'
 import FaqSchema from '@/components/seo/FaqSchema'
 import SoftwareApplicationSchema from '@/components/seo/SoftwareApplicationSchema'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
+import backdrop from '@/components/marketing/SeasonalBackdrop.module.css'
 import { PLAN_POLICY } from '@/lib/planPolicy'
 import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
@@ -73,24 +74,26 @@ export default function Home() {
       <SiteHeader />
 
       <main id="main-content">
-        <section aria-labelledby="home-heading" className="border-b border-sand">
-          <div className={`mx-auto grid max-w-6xl items-center gap-9 px-4 py-10 sm:px-6 sm:py-14 lg:gap-14 lg:py-18 ${pilot ? 'lg:grid-cols-[1.02fr_1fr]' : ''}`}>
+        <section aria-labelledby="home-heading" className={`${backdrop.forest} relative isolate border-b border-[#dbbb7e]/50 bg-forest text-white`}>
+          <div className={backdrop.contours} aria-hidden="true" />
+          <HolidaySnowfall />
+          <div className={`relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-9 sm:px-6 sm:py-14 lg:gap-14 lg:py-16 ${pilot ? 'lg:grid-cols-[1.02fr_1fr]' : ''}`}>
             <div className="min-w-0">
-              <h1 id="home-heading" className="max-w-[17ch] text-balance font-display text-[clamp(2.2rem,6.3vw,3.95rem)] font-extrabold leading-[1.03] tracking-[-0.038em] text-forest">
+              <h1 id="home-heading" className="max-w-[17ch] text-balance font-display text-[clamp(2.2rem,6.2vw,4rem)] font-extrabold leading-[1.01] tracking-[-0.038em] text-[#fff8e9]">
                 Find local businesses worth contacting
               </h1>
-              <p className="mt-4 max-w-[48ch] text-base leading-relaxed text-ink-soft sm:text-lg">
+              <p className="mt-4 max-w-[48ch] text-base leading-relaxed text-white/85 sm:text-lg">
                 {pilot
                   ? 'Search by ZIP code, postal code, or city. See why businesses rank and check their websites before you pitch.'
                   : 'Search a ZIP code and business type to find local businesses and their available contact details.'}
               </p>
               <div className="mt-6 max-w-xl">
-                <HeroSearchWidget appearance="light" />
+                <HeroSearchWidget variant="panel" />
               </div>
               {pilot && (
                 <Link
                   href="/sample-territory"
-                  className="focus-signal mt-1 inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-bold text-signal underline decoration-signal/30 underline-offset-4 hover:decoration-current"
+                  className="mt-1 inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-bold text-[#ffe4a9] underline decoration-[#ffe4a9]/45 underline-offset-4 hover:decoration-current focus-visible:outline-[#ffe4a9]"
                 >
                   See a real search example <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
                 </Link>
@@ -98,27 +101,28 @@ export default function Home() {
             </div>
 
             {pilot && (
-              <div className="topo relative isolate overflow-hidden rounded-[1.65rem] p-4 text-white sm:p-6">
-                <HolidaySnowfall />
-                <div className="relative">
-                  <h2 className="mb-3 pl-1 font-display text-lg font-bold tracking-tight sm:mb-4 sm:text-xl">
-                    A finding from a real search
-                  </h2>
-                  <WebsiteCheckExample titleAs="h3" />
+              <div className={`${backdrop.evidenceFrame} relative rounded-[1.55rem] p-4 sm:p-5 lg:p-6`}>
+                <div className="mb-3 flex items-center gap-2.5 sm:mb-4">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#efd299]/45 bg-[#efd299]/10 text-[#ffe4a9]" aria-hidden="true">
+                    <MapPin className="size-4" />
+                  </span>
+                  <h2 className="font-display text-lg font-bold tracking-tight text-[#fff8e9] sm:text-xl">A finding from a real search</h2>
+                  <span className="hidden h-px flex-1 bg-[#efd299]/45 sm:block" aria-hidden="true" />
                 </div>
+                <WebsiteCheckExample titleAs="h3" />
               </div>
             )}
           </div>
         </section>
 
-        <section id="how" aria-labelledby="workflow-heading" className="mx-auto max-w-6xl scroll-mt-28 px-4 py-12 sm:px-6 sm:py-18">
+        <section id="how" aria-labelledby="workflow-heading" className="mx-auto max-w-6xl scroll-mt-28 px-4 py-10 sm:px-6 sm:py-14">
           <h2 id="workflow-heading" className="font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-[2.5rem]">
             Build a local shortlist
           </h2>
-          <ol className="mt-6 grid divide-y divide-sand overflow-hidden rounded-2xl border border-sand bg-white md:grid-cols-3 md:divide-x md:divide-y-0">
+          <ol className="mt-6 grid gap-4 md:grid-cols-3">
             {steps.map((step, index) => (
-              <li key={step.title} className="flex items-start gap-3.5 p-5 sm:p-6">
-                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-signal-50 text-sm font-bold text-signal tabular-nums">
+              <li key={step.title} className="relative flex items-start gap-3.5 border-t border-[#a6b6a6] py-4 md:block md:pr-4">
+                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full border border-[#d5c6a0] bg-[#f5edd9] text-sm font-bold text-forest tabular-nums md:mb-3">
                   {index + 1}
                 </span>
                 <div>
@@ -216,7 +220,6 @@ export default function Home() {
         </section>
 
         <section className="topo relative overflow-hidden text-white" aria-labelledby="next-search">
-          {!pilot && <HolidaySnowfall />}
           <div className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-4 py-12 sm:px-6 sm:py-16">
             <div>
               <h2 id="next-search" className="font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-[2.5rem]">Find your first local lead</h2>

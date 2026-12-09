@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useHolidayOffer } from "@/components/HolidayOfferProvider";
 import { SiteHeader, SiteFooter } from "@/components/marketing/MarketingChrome";
+import backdrop from "@/components/marketing/SeasonalBackdrop.module.css";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 import { HOLIDAY_OFFER_PERCENT } from "@/lib/holidayOffer";
@@ -554,21 +555,25 @@ export default function PricingPage() {
 
       <main id="main-content">
       {/* ── Header ── */}
-      <section id="holiday-offer" className="scroll-mt-32 border-b border-sand bg-paper-2">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-5 px-4 py-8 sm:px-6 sm:py-10 lg:flex-row lg:items-end">
+      <section id="holiday-offer" className={cn(
+        "relative isolate scroll-mt-36 border-b",
+        holidayActive ? `${backdrop.forest} border-[#dbbb7e]/50 bg-forest text-[#fff8e9]` : "border-sand bg-paper-2 text-ink"
+      )}>
+        {holidayActive && <div className={`${backdrop.contours} ${backdrop.compact}`} aria-hidden="true" />}
+        <div className="relative mx-auto flex max-w-6xl flex-col items-start justify-between gap-5 px-4 py-8 sm:px-6 sm:py-10 lg:flex-row lg:items-end">
           <div>
-            <h1 className="font-display text-4xl leading-[1.05] font-extrabold tracking-tight text-ink sm:text-5xl">
+            <h1 className="font-display text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-5xl">
               {holidayActive ? "Holiday pricing" : "Choose a LeadZipp plan"}
             </h1>
             {holidayActive ? (
               <div className="mt-3 max-w-lg">
-                <p className="flex items-center gap-2 text-base font-bold text-[#662431]">
+                <p className="flex items-center gap-2 text-base font-bold text-[#ffe4a9]">
                   <Snowflake aria-hidden="true" className="size-4 shrink-0" />
                   Save {HOLIDAY_OFFER_PERCENT}% on Pro and Agency.
                 </p>
-                <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+                <p className="mt-1 text-sm leading-relaxed text-white/85">
                   Your plan renews at the price shown. Prices in USD.
-                  {holidayOffer === "preview" && <span className="mt-1 block font-medium text-stone">Local preview</span>}
+                  {holidayOffer === "preview" && <span className="mt-1 block font-medium text-white/75">Local preview</span>}
                 </p>
               </div>
             ) : (

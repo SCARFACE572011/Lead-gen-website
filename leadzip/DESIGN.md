@@ -224,9 +224,10 @@ pin markers.
   menu uses a focus-managed sheet.
 - The app puts Overview, Find Leads, Saved Leads, and Saved Searches first.
   Mobile keeps those links visible and puts account and secondary pages in a sheet.
-- Keep the holiday offer in a burgundy header ribbon with a gold accent and pricing
-  badges. Short snowfall belongs in the homepage evidence panel and respects
-  reduced-motion preferences.
+- The homepage hero frames the search and real business example with Forest,
+  warm ivory text, and faint gold contour lines. Holiday pricing echoes that
+  palette above the plans. Seasonal accents include a burgundy ribbon, gold
+  offer badges, and brief homepage snowfall with reduced-motion support.
 
 ### Signature Component: The Beacon Pin
 A Signal circle with `.pin-pulse` rings expanding outward (2.4s spring loop) —

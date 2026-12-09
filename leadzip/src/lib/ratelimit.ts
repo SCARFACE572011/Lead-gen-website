@@ -111,22 +111,42 @@ export const pilotSearchLimiterPaid = createLimiter({
   local: { limit: 60, windowMs: 60_000 },
 })
 
-// Anonymous (no-account) search limiters, keyed by client IP. These gate the
-// billable provider for logged-out callers: without them an anonymous user could
-// hit the paid Google Places API with no limit at all. The daily cap doubles as a
-// value-first signup gate (5 free searches, then prompt to create an account); the
-// burst guard blocks rapid-fire scraping within the daily allowance.
-export const anonSearchLimiter = createLimiter({
-  limiter: Ratelimit.slidingWindow(5, '1 d'),
-  prefix: 'rl:search:anon',
+// Limit repeated location lookups for invalid inputs or provider outages.
+export const anonSearchBurstLimiter = createLimiter({
+  limiter: Ratelimit.slidingWindow(3, '1 m'),
+  prefix: 'rl:search:preview:burst',
   onOutage: 'deny',
 })
 
-export const anonSearchBurstLimiter = createLimiter({
-  limiter: Ratelimit.slidingWindow(3, '1 m'),
-  prefix: 'rl:search:anon:burst',
-  onOutage: 'deny',
-})
+const PREVIEW_RESERVATION_SECONDS = 90
+const PREVIEW_NETWORK_LOCK_SECONDS = 86_400
+
+/** Claim one network slot before provider work. Expired and failed attempts can be retried. */
+export async function reserveGuestSearch(network: string, token: string) {
+  const key = `rl:search:preview:${network}`
+  const state = await withDeadline(redis.eval(`
+    local current = redis.call('GET', KEYS[1])
+    if current == 'complete' then return 0 end
+    if current then return -1 end
+    redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+    return 1
+  `, [key], [token, PREVIEW_RESERVATION_SECONDS]), REDIS_DEADLINE_MS)
+  return state === 1 ? 'reserved' : state === 0 ? 'complete' : 'in_progress'
+}
+
+export async function settleGuestSearch(network: string, token: string, complete: boolean) {
+  const key = `rl:search:preview:${network}`
+  const changed = await withDeadline(redis.eval(`
+    if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+    if ARGV[2] == '1' then
+      redis.call('SET', KEYS[1], 'complete', 'EX', ARGV[3])
+    else
+      redis.call('DEL', KEYS[1])
+    end
+    return 1
+  `, [key], [token, complete ? '1' : '0', PREVIEW_NETWORK_LOCK_SECONDS]), REDIS_DEADLINE_MS)
+  return changed === 1
+}
 
 // Hunter.io lookups are paid per call.
 export const enrichEmailLimiter = createLimiter({

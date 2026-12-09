@@ -62,8 +62,8 @@ export default function PrivacyPage() {
             <p>We collect information you provide directly and information generated through your use of the service:</p>
             <ul className="list-disc pl-5 space-y-1.5 mt-2">
               <li>
-                <span className="font-medium text-ink">Account information:</span> Your name and email
-                address when you register for an account.
+                <span className="font-medium text-ink">Account information:</span> Your email address
+                when you register and your name if you add it to your profile.
               </li>
               <li>
                 <span className="font-medium text-ink">Search queries:</span> ZIP codes, business
@@ -192,6 +192,10 @@ export default function PrivacyPage() {
                 <span className="font-medium text-ink">Session cookies:</span> Required for
                 authentication. These are set by Supabase and expire when you close your browser or
                 after a period of inactivity.
+              </li>
+              <li>
+                <span className="font-medium text-ink">Guest search cookie:</span> Remembers that this
+                browser used its free search preview. It expires after one year.
               </li>
               <li>
                 <span className="font-medium text-ink">Analytics cookies:</span> Set by Google

@@ -53,7 +53,7 @@ const FAQS = [
   {
     question: 'Can I start without a credit card?',
     answer:
-      'Yes. Create a free account to run a search and save a shortlist. The free plan requires no credit card.',
+      'Yes. Try one search preview without an account. Create a free account to see more, save a shortlist, and run additional searches. No credit card is required.',
   },
 ]
 

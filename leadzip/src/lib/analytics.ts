@@ -28,6 +28,8 @@ import { useEffect } from 'react'
  */
 export type AnalyticsEvent =
   | 'territory_search_setup'
+  | 'territory_preview_completed'
+  | 'territory_preview_signup_clicked'
   | 'signup_completed'
   | 'trial_started'
   | 'search_run'
@@ -61,6 +63,15 @@ export interface AnalyticsEventProps {
     location_type: 'us_zip' | 'city_or_postal'
     category_selected: boolean
     entry_page?: 'home' | 'web_design_leads'
+  }
+  /** Guest results rendered. Keep separate from signed-in search activation. */
+  territory_preview_completed: {
+    entry_page: 'home' | 'web_design_leads'
+    found: boolean
+  }
+  territory_preview_signup_clicked: {
+    entry_page: 'home' | 'web_design_leads'
+    preview_shown: boolean
   }
   /** Fired once a signup succeeds, before any redirect to Stripe. */
   signup_completed: {

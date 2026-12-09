@@ -9,6 +9,7 @@
 export interface StubResponse {
   status: number
   headers: Record<string, string>
+  cookies: Map<string, string>
   json(): Promise<unknown>
 }
 
@@ -40,6 +41,7 @@ export const NextResponse = {
     return {
       status: init.status ?? 200,
       headers: init.headers ?? {},
+      cookies: new Map(),
       async json() {
         return body
       },

@@ -48,6 +48,16 @@ Object.assign(process.env, {
 const [interactive, marketGaps, api, digest, prefetch, audit] = await Promise.all([
   'leads/search', 'leads/market-gaps', 'v1/search', 'cron/alert-digest', 'cron/prefetch-leads', 'leads/audit',
 ].map((route) => loadTypeScriptModule(modulePath(`src/app/api/${route}/route.ts`), aliases)))
+const guestPreview = await loadTypeScriptModule(modulePath('src/app/api/leads/search/preview/route.ts'), {
+  'next/server': aliases['next/server'],
+  '@/lib/clientIp': aliases['@/lib/clientIp'],
+  '@/lib/openGeocode': stub,
+  '@/lib/providers/overturePlacesProvider': stub,
+  '@/lib/ratelimit': stub,
+  '@/lib/requireActiveUser': stub,
+  '@/lib/supabase/server': stub,
+  '@/types/lead': modulePath('src/types/lead.ts'),
+})
 
 const empty = { leads: [], total: 0, source: 'osm' }
 const outage = { ...empty, degraded: true, providerErrors: ['osm'] }
@@ -72,6 +82,56 @@ function cron(route) {
     headers: { authorization: 'Bearer test-key' },
   })
 }
+
+function previewPost(body, cookies = new Map()) {
+  return Object.assign(post('leads/search/preview', body), { cookies })
+}
+
+test('signed-out callers only get the limited preview and must sign up for another search', async () => {
+  const lead = { businessName: 'Example Plumbing', category: 'Plumbing', website: 'https://example.org', phone: '555-5555' }
+  let providerCalls = 0
+  const state = installProvider(() => {
+    providerCalls++
+    return { leads: [lead, lead, lead, lead], total: 4, coverage: 'covered' }
+  })
+  state.signedOut = true
+  const first = await guestPreview.POST(previewPost({ location: '90026' }))
+  assert.equal(first.status, 200)
+  const previewLead = { businessName: lead.businessName, category: lead.category, websiteListed: true }
+  assert.deepEqual(await first.json(), { locationLabel: '90026', leads: [previewLead, previewLead, previewLead] })
+  assert.deepEqual(state.writes, [])
+  assert.equal(state.reservations, undefined)
+
+  const second = await guestPreview.POST(previewPost({ location: '18901' }, first.cookies))
+  assert.equal(second.status, 401)
+  assert.equal((await second.json()).code, 'signup_required')
+  // Refreshing without the cookie or calling the dashboard API directly still gates the search.
+  assert.equal((await guestPreview.POST(previewPost({ location: '18901' }))).status, 401)
+  assert.equal((await interactive.POST(post('leads/search', { zipCode: '18901' }))).status, 401)
+  assert.equal(providerCalls, 1)
+})
+
+test('invalid and interrupted guest searches can be retried, but a completed empty search counts', async () => {
+  const state = installProvider(outage)
+  state.signedOut = true
+  assert.equal((await guestPreview.POST(previewPost({ location: '00000' }))).status, 422)
+  assert.equal(state.previewReservation, undefined)
+  assert.equal((await guestPreview.POST(previewPost({ location: '90026' }))).status, 503)
+  assert.equal(state.previewReservation, undefined)
+  state.find = () => empty
+  const done = await guestPreview.POST(previewPost({ location: '90026' }))
+  assert.equal(done.status, 200)
+  assert.deepEqual((await done.json()).leads, [])
+  assert.equal((await guestPreview.POST(previewPost({ location: '18901' }))).status, 401)
+})
+
+test('signed-in visitors bypass the guest search allowance', async () => {
+  const state = installProvider(() => { assert.fail('Signed-in visitor is routed to dashboard search') })
+  const response = await guestPreview.POST(previewPost({ location: '90026' }))
+  assert.equal(response.status, 409)
+  assert.equal((await response.json()).code, 'authenticated')
+  assert.equal(state.previewReservation, undefined)
+})
 
 test('pilot blocks new shareable audits while legacy mode still validates requests', async (t) => {
   const originalMode = process.env.LEADZIPP_DATA_MODE

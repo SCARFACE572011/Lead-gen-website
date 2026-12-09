@@ -59,10 +59,8 @@ async function subscribeToProductUpdates(): Promise<void> {
 }
 
 interface FormErrors {
-  fullName?: string;
   email?: string;
   password?: string;
-  confirmPassword?: string;
 }
 
 function readPlanIntent(params: URLSearchParams): {
@@ -84,10 +82,8 @@ function pricingPathForPlan(intent: ReturnType<typeof readPlanIntent>) {
 
 /** Visual order of the form fields, used to focus the first invalid one. */
 const FIELD_ORDER: (keyof FormErrors)[] = [
-  "fullName",
   "email",
   "password",
-  "confirmPassword",
 ];
 
 function PasswordStrength({ password }: { password: string }) {
@@ -123,12 +119,9 @@ function PasswordStrength({ password }: { password: string }) {
 }
 
 export default function SignupPage() {
-  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [error, setError] = useState("");
@@ -163,16 +156,12 @@ export default function SignupPage() {
 
   function validate(): boolean {
     const newErrors: FormErrors = {};
-    if (!fullName.trim()) newErrors.fullName = "Full name is required.";
     if (!email.trim()) newErrors.email = "Email is required.";
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       newErrors.email = "Enter a valid email address.";
     if (!password) newErrors.password = "Password is required.";
     else if (password.length < 8)
       newErrors.password = "Password must be at least 8 characters.";
-    if (!confirmPassword) newErrors.confirmPassword = "Please confirm your password.";
-    else if (password !== confirmPassword)
-      newErrors.confirmPassword = "Passwords do not match.";
     setErrors(newErrors);
     // Screen-reader and keyboard users land directly on the first problem
     // instead of hunting for it after the silent submit failure.
@@ -209,7 +198,6 @@ export default function SignupPage() {
       email,
       password,
       options: {
-        data: { full_name: fullName },
         emailRedirectTo: callbackUrl.toString(),
       },
     });
@@ -361,7 +349,7 @@ export default function SignupPage() {
 
       {intent?.search && !selectedPlan && (
         <div className="mb-6 rounded-xl border border-sand bg-paper-2 px-4 py-3">
-          <p className="text-sm font-semibold text-ink">Your first search</p>
+          <p className="text-sm font-semibold text-ink">Your search</p>
           <p className="mt-1 break-words text-sm text-ink-soft">
             {[intent.search.area, intent.search.category].filter(Boolean).join(" · ")}
           </p>
@@ -389,27 +377,6 @@ export default function SignupPage() {
       )}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        {/* Full name */}
-        <div>
-          <label htmlFor="fullName" className="mb-1.5 block text-sm font-medium text-ink-soft">
-            Full name
-          </label>
-          <input
-            id="fullName"
-            type="text"
-            autoComplete="name"
-            value={fullName}
-            onChange={(e) => { setFullName(e.target.value); clearError("fullName"); }}
-            placeholder="Jane Smith"
-            aria-invalid={errors.fullName ? true : undefined}
-            aria-describedby={errors.fullName ? "fullName-error" : undefined}
-            className={inputClass(!!errors.fullName)}
-          />
-          {errors.fullName && (
-            <p id="fullName-error" className="mt-1 text-xs text-red-600">{errors.fullName}</p>
-          )}
-        </div>
-
         {/* Email */}
         <div>
           <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-ink-soft">
@@ -446,7 +413,7 @@ export default function SignupPage() {
               placeholder="Min. 8 characters"
               aria-invalid={errors.password ? true : undefined}
               aria-describedby={errors.password ? "password-error" : undefined}
-              className={inputClass(!!errors.password)}
+              className={`${inputClass(!!errors.password)} pr-11`}
             />
             <button
               type="button"
@@ -461,44 +428,6 @@ export default function SignupPage() {
             <p id="password-error" className="mt-1 text-xs text-red-600">{errors.password}</p>
           )}
           <PasswordStrength password={password} />
-        </div>
-
-        {/* Confirm password */}
-        <div>
-          <label htmlFor="confirmPassword" className="mb-1.5 block text-sm font-medium text-ink-soft">
-            Confirm password
-          </label>
-          <div className="relative">
-            <input
-              id="confirmPassword"
-              type={showConfirm ? "text" : "password"}
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => { setConfirmPassword(e.target.value); clearError("confirmPassword"); }}
-              placeholder="Re-enter your password"
-              aria-invalid={errors.confirmPassword ? true : undefined}
-              aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
-              className={inputClass(!!errors.confirmPassword)}
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirm(!showConfirm)}
-              className="absolute -right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-stone hover:text-ink transition-colors"
-              aria-label={showConfirm ? "Hide password" : "Show password"}
-            >
-              {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-          {errors.confirmPassword && (
-            <p id="confirmPassword-error" className="mt-1 text-xs text-red-600">
-              {errors.confirmPassword}
-            </p>
-          )}
-          {confirmPassword && password === confirmPassword && !errors.confirmPassword && (
-            <p className="mt-1 flex items-center gap-1 text-xs text-emerald-700">
-              <CheckCircle className="h-3 w-3" /> Passwords match
-            </p>
-          )}
         </div>
 
         <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm text-ink-soft has-disabled:cursor-default">
@@ -538,7 +467,7 @@ export default function SignupPage() {
             </>
           ) : (
             <>
-              {selectedPlan ? "Create account and continue" : "Create account"}
+              {selectedPlan ? "Create account and continue" : intent?.search ? "Create free account and continue" : "Create account"}
               <ArrowRight className="ml-1.5 h-4 w-4" />
             </>
           )}

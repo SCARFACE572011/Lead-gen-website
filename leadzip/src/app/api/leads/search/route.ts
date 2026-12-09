@@ -18,13 +18,10 @@ import {
   searchLimiterPaid,
   pilotSearchLimiterFree,
   pilotSearchLimiterPaid,
-  anonSearchLimiter,
-  anonSearchBurstLimiter,
   checkRateLimit,
 } from '@/lib/ratelimit'
 
-import { getClientIp } from '@/lib/clientIp'
-import { requireActiveUser, type RequireActiveUserResult } from '@/lib/requireActiveUser'
+import { requireActiveUser } from '@/lib/requireActiveUser'
 import { releaseLiveSearch, reserveRefundableLiveSearch, reserveLiveSearchLegacy } from '@/lib/searchUsage'
 import { resolveProductAccess } from '@/lib/productAccess'
 
@@ -170,66 +167,29 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const isSupabaseConfigured =
-      process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_URL !== 'https://placeholder.supabase.co'
-    let meteredSearch: {
-      supabase: import('@supabase/supabase-js').SupabaseClient
-      admin: import('@supabase/supabase-js').SupabaseClient
-      userId: string
-      /** Account whose shared allowance is charged (Agency owner for a seat). */
-      subjectUserId: string
-      plan: string
-      role: string
-    } | null = null
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+    if (!supabaseUrl || supabaseUrl === 'https://placeholder.supabase.co') return searchUnavailable()
+
+    const { createClient } = await import('@/lib/supabase/server')
+    const supabase = await createClient()
+    const auth = await requireActiveUser(supabase, {
+      columns: ['plan', 'role', 'workspace_id'],
+    })
+    if (!auth.ok) {
+      if (auth.reason === 'deactivated') return auth.response
+      return NextResponse.json({
+        error: 'Create a free account to keep searching.',
+        code: 'signup_required',
+        signupRequired: true,
+      }, { status: 401 })
+    }
+    const { user } = auth
     let searchReceipt: string | undefined
-    let anonymousAllowanceConsumed = false
-    let continuationSubject: string | undefined
-    let continuedSearch = false
     let lastOpenMapResults: (SearchResult & { fromCache: true }) | undefined
 
-    // ── Cache check ───────────────────────────────────────────────────────────
-    // Guarded by its own anonymous throttle. A cache HIT costs nothing at the
-    // provider, but the cached pool IS the product: names, addresses, phones,
-    // ratings. Cache keys are trivially enumerable (zip|category|radius) and the
-    // leads_cache policy allows anon SELECT, so an unguarded hit path let a
-    // logged-out client walk every warm key and drain the corpus without an
-    // account, never reaching the limits further down. Cheap, so it runs first.
-    if (isSupabaseConfigured && !pilot) {
+    // ── Cache check ────────────────────────────────────────────────────────────
+    if (!pilot) {
       try {
-        const { createClient } = await import('@/lib/supabase/server')
-        const supabase = await createClient()
-
-        // A cache HIT returns leads and never reaches the gate further down, so
-        // the deactivated check has to happen HERE too. Without it a deactivated
-        // account could still pull the product out of every warm cache key.
-        const cacheAuth = await requireActiveUser(supabase)
-        if (!cacheAuth.ok && cacheAuth.reason === 'deactivated') {
-          return cacheAuth.response
-        }
-
-        if (!cacheAuth.ok) {
-          const ip = getClientIp(request)
-          try {
-            const burst = await checkRateLimit(anonSearchBurstLimiter, ip)
-            if (!burst.success) {
-              return tooManyRequests(burst.retryAfter)
-            }
-            const daily = await checkRateLimit(anonSearchLimiter, ip)
-            if (!daily.success) {
-              return NextResponse.json(
-                { error: 'Create a free account to keep searching', code: 'signup_required', signupRequired: true },
-                { status: 401 }
-              )
-            }
-            anonymousAllowanceConsumed = true
-          } catch (err) {
-            // Fail closed: an unmetered cache path is a scraping hole.
-            console.warn('[search] anon cache-read limiter error, failing closed', err)
-            return searchUnavailable()
-          }
-        }
-
         const cacheKey = buildCacheKey(body)
 
         const { data: cached } = await supabase
@@ -254,17 +214,14 @@ export async function POST(request: NextRequest) {
           // baked into the shared cached pool. Reuses the session resolved above
           // rather than asking the auth server a second time.
           try {
-            if (cacheAuth.ok) {
-              const { user } = cacheAuth
-              const { data: savedLeads } = await supabase
-                .from('leads')
-                .select('business_name, zip_code')
-                .eq('user_id', user.id)
-              if (savedLeads?.length) {
-                const { markDuplicates } = await import('@/lib/deduplicateLeads')
-                const savedForMark = savedLeads.map((l) => ({ businessName: l.business_name, zipCode: l.zip_code })) as Lead[]
-                leads = markDuplicates(leads, savedForMark)
-              }
+            const { data: savedLeads } = await supabase
+              .from('leads')
+              .select('business_name, zip_code')
+              .eq('user_id', user.id)
+            if (savedLeads?.length) {
+              const { markDuplicates } = await import('@/lib/deduplicateLeads')
+              const savedForMark = savedLeads.map((l) => ({ businessName: l.business_name, zipCode: l.zip_code })) as Lead[]
+              leads = markDuplicates(leads, savedForMark)
             }
           } catch { /* non-fatal */ }
 
@@ -310,115 +267,40 @@ export async function POST(request: NextRequest) {
     // (that was the old M1/M2 bug: a Redis outage disabled every cap and kept
     // billing). Instead we fail CLOSED where a miss would cost money and only fail
     // OPEN for paying customers over a pure infra blip.
-    if (isSupabaseConfigured) {
-      const { createClient } = await import('@/lib/supabase/server')
-      let supabase: Awaited<ReturnType<typeof createClient>> | null = null
-      let auth: RequireActiveUserResult | null = null
-      try {
-        supabase = await createClient()
-        // One round trip covers the deactivated check AND the plan/role this
-        // route already needed for its caps.
-        auth = await requireActiveUser(supabase, {
-          columns: ['plan', 'role', 'workspace_id'],
-        })
-      } catch {
-        // Couldn't establish a session — treat as anonymous (strictest gate).
-        supabase = null
-        auth = null
+    if (!secret) return searchUnavailable()
+    const { createClient: createAdminClient } = await import('@supabase/supabase-js')
+    const admin = createAdminClient(supabaseUrl, secret, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+    const access = await resolveProductAccess(admin, user.id, auth.profile)
+    if (!access) {
+      return searchUnavailable()
+    }
+    const plan = access.plan
+    const role = access.role
+    const isPaidOrAdmin = role === 'admin' || plan !== 'free'
+    const continuationSubject = `user:${user.id}:${access.quotaSubjectUserId}`
+    const continuedSearch = pilot && hasSearchContinuation(body, continuationSubject, secret)
+    if (pilot && body.offset && !continuedSearch) {
+      return searchError('This search session expired. Rerun the search to continue.', 'search_session_expired', 409)
+    }
+    // Rate limit: 15 req/min (free) or 60 req/min (paid/admin). On a limiter
+    // OUTAGE fail CLOSED for free users (protect margin) but fail OPEN for
+    // paid/admin (never block a paying customer over an infra blip) — just warn.
+    const limiter = pilot
+      ? (isPaidOrAdmin ? pilotSearchLimiterPaid : pilotSearchLimiterFree)
+      : (isPaidOrAdmin ? searchLimiterPaid : searchLimiterFree)
+    try {
+      const { success: rlOk, retryAfter } = await checkRateLimit(limiter, user.id)
+      if (!rlOk) {
+        return tooManyRequests(retryAfter)
       }
-
-      // A deactivated account must NOT fall through to the anonymous branch:
-      // that would hand it the logged-out daily allowance of billable searches.
-      // It is a hard 403. Genuinely logged-out callers are unaffected.
-      if (auth && !auth.ok && auth.reason === 'deactivated') {
-        return auth.response
+    } catch (err) {
+      if (!isPaidOrAdmin) {
+        console.warn('[search] rate limiter error — failing closed for free user', err)
+        return searchUnavailable()
       }
-
-      if (!auth?.ok || !supabase) {
-        // ── Anonymous caller: value-first signup gate + cost/abuse protection ──
-        // Without this a logged-out client could hit the paid provider with NO
-        // limit at all. FAIL CLOSED: if the limiter itself errors (e.g. an Upstash
-        // outage) we DENY rather than fall through to the billable path — reopening
-        // that hole is exactly what this fix prevents.
-        const ip = getClientIp(request)
-        continuationSubject = `ip:${ip}`
-        continuedSearch = Boolean(pilot && secret && hasSearchContinuation(body, continuationSubject, secret))
-        if (pilot && body.offset && !continuedSearch) {
-          return searchError('This search session expired. Rerun the search to continue.', 'search_session_expired', 409)
-        }
-        try {
-          if (!anonymousAllowanceConsumed) {
-            // The pre-cache gate may already have charged this anonymous
-            // request. A cache miss must not consume the allowance twice.
-            // Burst guard first — blocks rapid-fire scraping within the daily allowance.
-            const burst = await checkRateLimit(anonSearchBurstLimiter, ip)
-            if (!burst.success) {
-              return tooManyRequests(burst.retryAfter)
-            }
-            // Daily allowance — once spent, prompt account creation (conversion win).
-            if (!continuedSearch && !(await checkRateLimit(anonSearchLimiter, ip)).success) {
-              return NextResponse.json(
-                { error: 'Create a free account to keep searching', code: 'signup_required', signupRequired: true },
-                { status: 401 }
-              )
-            }
-          }
-        } catch (err) {
-          console.warn('[search] anon rate limiter error — failing closed', err)
-          return searchUnavailable()
-        }
-      } else {
-        // ── Logged-in caller: per-plan caps ───────────────────────────────────
-        const { user } = auth
-        const serviceRoleKey = secret
-        if (!serviceRoleKey || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
-          return searchUnavailable()
-        }
-        const { createClient: createAdminClient } = await import('@supabase/supabase-js')
-        const admin = createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL, serviceRoleKey, {
-          auth: { autoRefreshToken: false, persistSession: false },
-        })
-        const access = await resolveProductAccess(admin, user.id, auth.profile)
-        if (!access) {
-          return searchUnavailable()
-        }
-        const plan = access.plan
-        const role = access.role
-        const isPaidOrAdmin = role === 'admin' || plan !== 'free'
-        continuationSubject = `user:${user.id}:${access.quotaSubjectUserId}`
-        continuedSearch = pilot && hasSearchContinuation(body, continuationSubject, serviceRoleKey)
-        if (pilot && body.offset && !continuedSearch) {
-          return searchError('This search session expired. Rerun the search to continue.', 'search_session_expired', 409)
-        }
-        meteredSearch = {
-          supabase,
-          admin,
-          userId: user.id,
-          subjectUserId: access.quotaSubjectUserId,
-          plan,
-          role,
-        }
-
-        // Rate limit: 15 req/min (free) or 60 req/min (paid/admin). On a limiter
-        // OUTAGE fail CLOSED for free users (protect margin) but fail OPEN for
-        // paid/admin (never block a paying customer over an infra blip) — just warn.
-        const limiter = pilot
-          ? (isPaidOrAdmin ? pilotSearchLimiterPaid : pilotSearchLimiterFree)
-          : (isPaidOrAdmin ? searchLimiterPaid : searchLimiterFree)
-        try {
-          const { success: rlOk, retryAfter } = await checkRateLimit(limiter, user.id)
-          if (!rlOk) {
-            return tooManyRequests(retryAfter)
-          }
-        } catch (err) {
-          if (!isPaidOrAdmin) {
-            console.warn('[search] rate limiter error — failing closed for free user', err)
-            return searchUnavailable()
-          }
-          console.warn('[search] rate limiter error — failing open for paid/admin', err)
-        }
-
-      }
+      console.warn('[search] rate limiter error — failing open for paid/admin', err)
     }
 
     // ── Geocode the location ONCE, server-side ────────────────────────────────
@@ -441,7 +323,7 @@ export async function POST(request: NextRequest) {
     // Atomically reserve allowance only after the location has validated and
     // immediately before the provider path. Cache hits returned much earlier,
     // so opening/refining cached data never consumes a search.
-    if (meteredSearch && !continuedSearch) {
+    if (!continuedSearch) {
       // One shape for both the new RPC and the legacy fallback, so the client
       // sees an identical payload whichever meter answered.
       const allowanceReached = (
@@ -463,11 +345,7 @@ export async function POST(request: NextRequest) {
           { status: 429 }
         )
 
-      const reservation = await reserveRefundableLiveSearch(
-        meteredSearch.supabase,
-        meteredSearch.admin,
-        meteredSearch.userId
-      )
+      const reservation = await reserveRefundableLiveSearch(supabase, admin, user.id)
       if (reservation.status === 'reserved') {
         if (!reservation.reservation.allowed) {
           const daily = reservation.reservation.reason === 'daily'
@@ -477,7 +355,7 @@ export async function POST(request: NextRequest) {
           return allowanceReached(
             daily,
             limit,
-            reservation.reservation.plan ?? meteredSearch.plan
+            reservation.reservation.plan ?? plan
           )
         }
         searchReceipt = reservation.reservation.receiptId
@@ -488,21 +366,19 @@ export async function POST(request: NextRequest) {
         return searchUnavailable()
       } else {
         // The metering RPC ships in a migration that is applied by hand, so a
-        // deploy can reach production before the database has it. Refusing here
-        // would break every signed-in cache-miss search while anonymous search
-        // kept working, i.e. the product would look broken only to customers.
+        // deploy can reach production before the database has it.
         // Fall back to the counting path this route used before the RPC
         // existed. It still enforces the Free plan's monthly limit,
         // paid plans keep the 150-a-day fair-use ceiling.
         console.warn('[search] reserve_live_search is unavailable, using the legacy bounded allowance')
         const legacy = await reserveLiveSearchLegacy(
-          meteredSearch.admin,
-          meteredSearch.subjectUserId,
-          meteredSearch.plan,
-          meteredSearch.role
+          admin,
+          access.quotaSubjectUserId,
+          plan,
+          role
         )
         if (!legacy.allowed) {
-          return allowanceReached(legacy.reason === 'daily', legacy.limit, meteredSearch.plan)
+          return allowanceReached(legacy.reason === 'daily', legacy.limit, plan)
         }
       }
     }
@@ -522,9 +398,9 @@ export async function POST(request: NextRequest) {
       hasPhone: undefined,
     }
     const restoreAllowance = async () => {
-      if (meteredSearch && searchReceipt) {
+      if (searchReceipt) {
         try {
-          await releaseLiveSearch(meteredSearch.admin, searchReceipt)
+          await releaseLiveSearch(admin, searchReceipt)
         } catch (error) {
           console.error('[search] could not restore provider-failed search allowance', searchReceipt, error)
         }
@@ -594,48 +470,26 @@ export async function POST(request: NextRequest) {
 
     // Mark leads already saved by this user
     try {
-      if (isSupabaseConfigured) {
-        const { createClient } = await import('@/lib/supabase/server')
-        const supabase = await createClient()
-        const { data: { user } } = await supabase.auth.getUser()
-        if (user) {
-          const { data: savedLeads } = await supabase
-            .from('leads')
-            .select('business_name, zip_code')
-            .eq('user_id', user.id)
-          if (savedLeads?.length) {
-            const { markDuplicates } = await import('@/lib/deduplicateLeads')
-            const savedForMark = savedLeads.map(l => ({ businessName: l.business_name, zipCode: l.zip_code })) as import('@/types/lead').Lead[]
-            results.leads = markDuplicates(results.leads, savedForMark)
-          }
-        }
+      const { data: savedLeads } = await supabase
+        .from('leads')
+        .select('business_name, zip_code')
+        .eq('user_id', user.id)
+      if (savedLeads?.length) {
+        const { markDuplicates } = await import('@/lib/deduplicateLeads')
+        const savedForMark = savedLeads.map(l => ({ businessName: l.business_name, zipCode: l.zip_code })) as import('@/types/lead').Lead[]
+        results.leads = markDuplicates(results.leads, savedForMark)
       }
     } catch { /* non-fatal */ }
 
     // ── Cache write + analytics (non-fatal) ───────────────────────────────────
-    if (isSupabaseConfigured && !continuedSearch && !body.offset) {
+    if (!continuedSearch && !body.offset) {
       try {
-        const { createClient } = await import('@/lib/supabase/server')
-        const supabase = await createClient()
         const cacheKey = buildCacheKey(body)
 
-        // Service-role admin client for ALL counter/cache WRITES. leads_cache,
-        // search_history and usage_limits are locked to service-role-write under
-        // RLS, so a session-client write is silently denied — the cache would never
-        // warm and usage counts would never move. Read paths (auth.getUser, the
-        // caller's own-row selects) still use the session client.
-        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-        let admin: import('@supabase/supabase-js').SupabaseClient | null = null
-        if (serviceRoleKey && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-          const { createClient: createAdminClient } = await import('@supabase/supabase-js')
-          admin = createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL, serviceRoleKey, {
-            auth: { autoRefreshToken: false, persistSession: false },
-          })
-        }
-
+        // leads_cache and search_history are service-role-write under RLS.
         // Shared cache rows cannot retain the degraded flag. Serve usable fallback
         // results now and retry the providers on the next uncached request.
-        if (!pilot && admin && poolLeads.length > 0 && !results.degraded) {
+        if (!pilot && poolLeads.length > 0 && !results.degraded) {
           await admin.from('leads_cache').upsert({
             cache_key: cacheKey,
             // Cache the RAW pool (pre-filter, pre-mark) so refining stays a cache hit
@@ -646,14 +500,8 @@ export async function POST(request: NextRequest) {
           })
         }
 
-        // Log search history + increment usage. These are counter tables locked to
-        // service-role writes, so the WRITES go through the admin client (a session
-        // write is silently denied post-lockdown, which would break counting).
-        const {
-          data: { user },
-        } = await supabase.auth.getUser()
-
-        if (user && admin && (!results.degraded || poolLeads.length > 0)) {
+        // History is separate from the live-search reservation.
+        if (!results.degraded || poolLeads.length > 0) {
           await admin.from('search_history').insert({
             user_id: user.id,
             // ZIP searches store the ZIP as always; international searches store
@@ -678,7 +526,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const searchToken = pilot && secret && continuationSubject && !results.degraded
+    const searchToken = pilot && !results.degraded
       ? continuedSearch ? body.searchToken : createSearchContinuation(body, continuationSubject, secret)
       : undefined
     return NextResponse.json({

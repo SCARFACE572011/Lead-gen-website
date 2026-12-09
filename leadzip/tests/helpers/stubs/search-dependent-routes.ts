@@ -1,4 +1,4 @@
-import type { SearchParams, SearchResult } from '@/types/lead'
+import type { SearchParams, SearchResult } from '../../../src/types/lead'
 import type { LocationParams, ResolvedLocation } from '../../../src/lib/geocode'
 
 type Row = Record<string, unknown>
@@ -14,6 +14,8 @@ interface RouteState {
   resolve?: (params: LocationParams) => ResolvedLocation
   checkLimit?: (limiter: string) => { success: boolean; retryAfter: number }
   featureReservations?: number
+  signedOut?: boolean
+  previewReservation?: string
 }
 
 const subject = 'test-user'
@@ -41,13 +43,25 @@ export const searchLimiterFree = 'search-free'
 export const searchLimiterPaid = 'search-paid'
 export const pilotSearchLimiterFree = 'catalog-free'
 export const pilotSearchLimiterPaid = 'catalog-paid'
-export const anonSearchLimiter = 'search-anon'
 export const anonSearchBurstLimiter = 'search-anon-burst'
 export const apiKeyLimiterFree = 'api-free'
 export const apiKeyLimiterPro = 'api-pro'
 export const apiKeyLimiterAgency = 'api-agency'
 export const checkRateLimit = async (limiter: string) => state().checkLimit?.(limiter) ?? { success: true, retryAfter: 0 }
-export const requireActiveUser = async () => ({ ok: true, user: { id: subject } })
+export const requireActiveUser = async () => state().signedOut
+  ? { ok: false, reason: 'unauthenticated' }
+  : { ok: true, user: { id: subject } }
+export async function reserveGuestSearch(_network: string, token: string) {
+  if (state().previewReservation === 'complete') return 'complete'
+  if (state().previewReservation) return 'in_progress'
+  state().previewReservation = token
+  return 'reserved'
+}
+export async function settleGuestSearch(_network: string, token: string, complete: boolean) {
+  if (state().previewReservation !== token) return false
+  state().previewReservation = complete ? 'complete' : undefined
+  return true
+}
 export const reserveFeatureUsage = async () => {
   state().featureReservations = (state().featureReservations ?? 0) + 1
   return { ok: true, usage: { allowed: true } }
@@ -71,6 +85,7 @@ export const SITE_URL = 'https://leadzipp.com'
 export const isUsZip = (value: string) => /^\d{5}$/.test(value)
 export class LocationNotFoundError extends Error {}
 export const resolveSearchLocation = async (params: LocationParams) => state().resolve?.(params)
+export const resolveOpenLocation = async (location: string) => state().resolve?.({ location }) ?? null
 export const effectiveRadiusMiles = (params: SearchParams) => params.radiusMiles
 
 const rows: Record<string, Row[]> = {

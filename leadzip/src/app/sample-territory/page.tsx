@@ -114,15 +114,22 @@ export default function SampleTerritoryPage() {
             <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
         </section>
-        <section aria-labelledby="directory-example" className="mx-auto grid max-w-6xl items-center gap-7 border-t border-sand px-5 py-12 sm:py-16 lg:grid-cols-2 lg:gap-14">
+        <section id="directory-example" aria-labelledby="directory-example-title" className="mx-auto grid max-w-6xl scroll-mt-28 items-center gap-7 border-t border-sand px-5 py-12 sm:py-16 lg:grid-cols-2 lg:gap-14">
           <div>
-            <h2 id="directory-example" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
+            <h2 id="directory-example-title" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
               What to do when a website is unlisted
             </h2>
             <p className="mt-4 max-w-md leading-relaxed text-ink-soft">
-              In a separate search across all business types in the same ZIP code, two listings had no website link.
-              Search the business name and confirm the location before deciding whether to reach out.
+              These two directory listings in ZIP code 90026 had no website link. Search each business by name and
+              confirm the location before deciding whether to reach out.
             </p>
+            <Link
+              href="/web-design-leads?website=unlisted#search-my-area"
+              className="mt-5 inline-flex min-h-11 items-center gap-2 rounded font-semibold text-signal hover:underline"
+            >
+              Find leads with no website listed
+              <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+            </Link>
           </div>
           <LeadSearchPreview />
         </section>

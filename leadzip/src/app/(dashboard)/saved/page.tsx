@@ -5,34 +5,28 @@ import {
   Search,
   Download,
   Trash2,
-  Pencil,
-  Check,
   X,
   ChevronDown,
-  Star,
-  Phone,
-  Globe,
+  ChevronRight,
   BookmarkX,
-  SortAsc,
   Plug,
   CheckCircle2,
   AlertCircle,
   RefreshCw,
-  Wand2,
   List as ListIcon,
   Columns3,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Lead, LeadStatus, PipelineStage, PIPELINE_STAGES, STATUS_LABELS, STATUS_COLORS } from '@/types/lead'
+import { Lead, LeadStatus, PipelineStage, PIPELINE_STAGES } from '@/types/lead'
 import { exportAllSavedLeadsCsv, exportReturnedLeadsCsv, LeadBulkActionError } from '@/lib/leadBulkActions'
 import { FollowUpUpdateError, updateLeadFollowUp } from '@/lib/leadFollowUpClient'
 import { cn } from '@/lib/utils'
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { fetchSavedLeadsByIds, fetchSavedLeadsPage, readDemoSavedLeads, writeDemoSavedLeads } from '@/lib/savedLeadClient'
-import PipelineBoard from '@/components/leads/PipelineBoard'
+import PipelineBoard, { LeadStageSelect } from '@/components/leads/PipelineBoard'
 import FollowUpControl from '@/components/leads/FollowUpControl'
 import ProposalModal from '@/components/leads/ProposalModal'
-import { WebsiteCheckSummary } from '@/components/leads/WebsiteCheckSummary'
+import { SavedLeadDetails } from '@/components/leads/SavedLeadDetails'
 
 const VIEW_KEY = 'leadzip_saved_view'
 // Device-local stage moves, kept only while the pipeline migration is pending.
@@ -52,7 +46,7 @@ type SortOption = 'score' | 'date' | 'category' | 'rating' | 'name'
 type StatusFilter = 'all' | LeadStatus
 
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: 'all', label: 'All Statuses' },
+  { value: 'all', label: 'All statuses' },
   { value: 'new', label: 'New' },
   { value: 'contacted', label: 'Contacted' },
   { value: 'interested', label: 'Interested' },
@@ -62,9 +56,9 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
 ]
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
-  { value: 'score', label: 'Lead Score' },
-  { value: 'date', label: 'Date Saved' },
-  { value: 'name', label: 'Business Name' },
+  { value: 'score', label: 'Score' },
+  { value: 'date', label: 'Date saved' },
+  { value: 'name', label: 'Name' },
   { value: 'category', label: 'Category' },
   { value: 'rating', label: 'Rating' },
 ]
@@ -131,220 +125,75 @@ function ScoreBadge({ score }: { score: number }) {
   )
 }
 
-function StatusSelect({
-  value,
-  onChange,
-}: {
-  value: LeadStatus
-  onChange: (v: LeadStatus) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const statuses: LeadStatus[] = ['new', 'contacted', 'interested', 'not_interested', 'follow_up', 'converted']
-
-  return (
-    <div className="relative">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium border transition-all',
-          STATUS_COLORS[value]
-        )}
-      >
-        {STATUS_LABELS[value]}
-        <ChevronDown className="w-3 h-3 opacity-60" />
-      </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 top-full mt-1 z-20 w-40 bg-card rounded-xl shadow-lg border border-sand py-1 overflow-hidden">
-            {statuses.map((s) => (
-              <button
-                key={s}
-                className={cn(
-                  'w-full text-left px-3 py-2 text-xs font-medium hover:bg-signal-50/60 transition-colors',
-                  s === value && 'bg-paper-2'
-                )}
-                onClick={() => {
-                  onChange(s)
-                  setOpen(false)
-                }}
-              >
-                <span className={cn('inline-flex px-2 py-0.5 rounded-md', STATUS_COLORS[s])}>
-                  {STATUS_LABELS[s]}
-                </span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-function LeadRow({
-  lead,
-  selected,
-  onSelect,
-  onStatusChange,
-  onNotesChange,
-  onDelete,
-  onGenerate,
-  followUp,
-}: {
+type LeadRowProps = {
   lead: Lead
   selected: boolean
   onSelect: (id: string, checked: boolean) => void
-  onStatusChange: (id: string, status: LeadStatus) => void
-  onNotesChange: (id: string, notes: string) => void
-  onDelete: (id: string) => void
-  onGenerate: (lead: Lead) => void
+  onOpenDetails: (id: string) => void
+  onStageChange: (id: string, stage: PipelineStage) => void
   followUp: ReactNode
-}) {
-  const [editingNotes, setEditingNotes] = useState(false)
-  const [noteDraft, setNoteDraft] = useState(lead.notes)
+}
 
-  const saveNotes = () => {
-    onNotesChange(lead.id, noteDraft)
-    setEditingNotes(false)
-  }
-
-  const cancelNotes = () => {
-    setNoteDraft(lead.notes)
-    setEditingNotes(false)
-  }
-
+function LeadRow({ lead, selected, onSelect, onOpenDetails, onStageChange, followUp }: LeadRowProps) {
   return (
-    <tr className={cn('border-b border-sand hover:bg-signal-50/50 transition-colors', selected && 'bg-signal-50')}>
-      <td className="pl-4 pr-2 py-3">
-        <input
-          type="checkbox"
-          aria-label={`Select ${lead.businessName}`}
-          checked={selected}
-          onChange={(e) => onSelect(lead.id, e.target.checked)}
-          className="w-4 h-4 rounded border-sand text-signal accent-signal"
-        />
+    <tr className={cn('border-b border-sand last:border-0', selected && 'bg-signal-50')}>
+      <td className="px-3 py-2">
+        <LeadCheckbox label={`Select ${lead.businessName}`} checked={selected} onChange={(checked) => onSelect(lead.id, checked)} />
       </td>
-      <td className="min-w-36 px-3 py-3">
-        <div className="font-semibold text-ink text-sm leading-tight">{lead.businessName}</div>
-        <div className="text-xs text-stone mt-0.5">{lead.city}, {lead.state}</div>
-        {followUp && <div className="-ml-1.5 mt-1.5">{followUp}</div>}
+      <td className="min-w-0 px-3 py-2">
+        <LeadName lead={lead} onOpenDetails={onOpenDetails} />
       </td>
-      <td className="px-3 py-3">
-        <span className="text-xs bg-paper-2 text-ink-soft px-2 py-1 rounded-md font-medium border border-sand">
-          {lead.category}
-        </span>
-      </td>
-      <td className="px-3 py-3">
-        {lead.phone ? (
-          <a href={`tel:${lead.phone}`} className="inline-flex items-center gap-1 text-xs font-mono text-signal hover:text-signal-600 hover:underline">
-            <Phone className="w-3 h-3" />
-            {lead.phone}
-          </a>
-        ) : (
-          <span className="text-xs text-stone">—</span>
-        )}
-      </td>
-      <td className="px-3 py-3">
-        {lead.website ? (
-          <a
-            href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-signal hover:text-signal-600 hover:underline max-w-[100px] truncate"
-          >
-            <Globe className="w-3 h-3 shrink-0" />
-            <span className="truncate">{lead.website.replace(/^https?:\/\//, '')}</span>
-          </a>
-        ) : (
-          <span className="text-xs text-stone">{lead.websiteStatus === 'unknown' ? 'Website unlisted' : 'No website'}</span>
-        )}
-        {lead.opportunityEvidence && (
-          <div className="mt-1">
-            <WebsiteCheckSummary lead={lead} />
-          </div>
-        )}
-      </td>
-      <td className="px-3 py-3">
-        <ScoreBadge score={lead.leadScore} />
-      </td>
-      <td className="px-3 py-3">
-        {lead.rating ? (
-          <span className="inline-flex items-center gap-1 text-xs font-mono text-ink-soft">
-            <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
-            {lead.rating}
-          </span>
-        ) : (
-          <span className="text-xs text-stone">—</span>
-        )}
-      </td>
-      <td className="px-3 py-3">
-        <StatusSelect
-          value={lead.status}
-          onChange={(s) => onStatusChange(lead.id, s)}
-        />
-      </td>
-      <td className="px-3 py-3 max-w-[180px]">
-        {editingNotes ? (
-          <div className="flex flex-col gap-1">
-            <textarea
-              aria-label={`Notes for ${lead.businessName}`}
-              value={noteDraft}
-              onChange={(e) => setNoteDraft(e.target.value)}
-              className="w-full text-xs border border-signal rounded-lg px-2 py-1.5 resize-none bg-card focus:outline-none focus:ring-2 focus:ring-signal/20"
-              rows={2}
-              autoFocus
-            />
-            <div className="flex gap-1">
-              <button
-                onClick={saveNotes}
-                className="inline-flex items-center gap-0.5 text-xs bg-signal text-white px-2 py-1 rounded-md hover:bg-signal-600 transition-colors"
-              >
-                <Check className="w-3 h-3" /> Save
-              </button>
-              <button
-                onClick={cancelNotes}
-                className="inline-flex items-center gap-0.5 text-xs border border-sand text-stone px-2 py-1 rounded-md hover:bg-paper-2 transition-colors"
-              >
-                <X className="w-3 h-3" /> Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => setEditingNotes(true)}
-            className="group flex items-start gap-1 w-full text-left"
-          >
-            <span className="text-xs text-ink-soft leading-relaxed flex-1 min-h-[1.5rem]">
-              {lead.notes || <span className="text-stone italic">Add note…</span>}
-            </span>
-            <Pencil className="w-3 h-3 text-stone/50 group-hover:text-signal shrink-0 mt-0.5 transition-colors" />
-          </button>
-        )}
-      </td>
-      <td className="px-3 py-3">
-        <span className="text-xs font-mono text-stone">
-          {lead.savedAt ? new Date(lead.savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
-        </span>
-      </td>
-      <td className="px-3 py-3 pr-4">
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => onGenerate(lead)}
-            className="p-1.5 rounded-lg text-stone hover:text-signal hover:bg-signal-50 transition-all"
-            title="Generate outreach"
-          >
-            <Wand2 className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => onDelete(lead.id)}
-            className="p-1.5 rounded-lg text-stone hover:text-red-500 hover:bg-red-50 transition-all"
-            title="Delete lead"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      </td>
+      <td className="px-3 py-2"><LeadStageSelect lead={lead} onChange={onStageChange} /></td>
+      <td className="px-3 py-2">{followUp}</td>
+      <td className="px-3 py-2"><ScoreBadge score={lead.leadScore} /></td>
     </tr>
+  )
+}
+
+function LeadCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="focus-signal size-4 rounded border-sand accent-signal"
+      />
+    </label>
+  )
+}
+
+function LeadName({ lead, onOpenDetails, showScore = false }: { lead: Lead; onOpenDetails: (id: string) => void; showScore?: boolean }) {
+  const location = [lead.city, lead.state].filter(Boolean).join(', ')
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenDetails(lead.id)}
+      className="focus-signal flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md text-left text-sm hover:text-signal"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block break-words font-semibold">{lead.businessName}</span>
+        {(location || lead.category) && <span className="mt-0.5 block break-words text-xs text-stone">{[location, lead.category].filter(Boolean).join(' · ')}</span>}
+      </span>
+      {showScore && <ScoreBadge score={lead.leadScore} />}
+      <ChevronRight className="size-4 shrink-0 text-stone" aria-hidden="true" />
+    </button>
+  )
+}
+
+function MobileLeadRow({ lead, selected, onSelect, onOpenDetails, onStageChange, followUp }: LeadRowProps) {
+  return (
+    <li className={cn('p-3', selected && 'bg-signal-50')}>
+      <div className="flex min-w-0 items-center gap-1">
+        <LeadCheckbox label={`Select ${lead.businessName}`} checked={selected} onChange={(checked) => onSelect(lead.id, checked)} />
+        <LeadName lead={lead} onOpenDetails={onOpenDetails} showScore />
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-3 sm:pl-12">
+        <LeadStageSelect lead={lead} onChange={onStageChange} />
+        {followUp}
+      </div>
+    </li>
   )
 }
 
@@ -366,6 +215,7 @@ export default function SavedLeadsPage() {
   const accountIdRef = useRef<string | null>(null)
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false)
   const [view, setView] = useState<SavedView>('list')
+  const [detailLeadId, setDetailLeadId] = useState<string | null>(null)
   const [proposalLead, setProposalLead] = useState<Lead | null>(null)
   const [pipelineMigrationNeeded, setPipelineMigrationNeeded] = useState(false)
   const [connectedCrms, setConnectedCrms] = useState<CrmType[]>([])
@@ -865,7 +715,7 @@ export default function SavedLeadsPage() {
           l.businessName.toLowerCase().includes(q) ||
           l.category.toLowerCase().includes(q) ||
           l.city.toLowerCase().includes(q) ||
-          l.phone.includes(q)
+          l.phone?.includes(q)
         )
       }
       return true
@@ -883,32 +733,37 @@ export default function SavedLeadsPage() {
 
   const allSelected = filtered.length > 0 && filtered.every((l) => selectedIds.has(l.id))
   const someSelected = selectedIds.size > 0
+  const detailLead = leads.find((lead) => lead.id === detailLeadId)
+
+  function rowProps(lead: Lead): LeadRowProps {
+    return {
+      lead,
+      selected: selectedIds.has(lead.id),
+      onSelect: handleSelect,
+      onOpenDetails: setDetailLeadId,
+      onStageChange: handleStageChange,
+      followUp: followUpControl(lead),
+    }
+  }
 
   if (!mounted) return null
 
   return (
-    <div className="min-h-screen bg-paper">
-      <div className="max-w-[1400px] mx-auto px-6 py-8">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <div>
-              <span className="readout text-signal">Pipeline</span>
-              <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-ink">Saved Leads</h1>
-              <p className="text-sm text-ink-soft mt-1.5">Manage and track your prospect pipeline</p>
-            </div>
-            <span className="bg-signal text-white text-sm font-mono font-semibold px-3 py-1 rounded-full self-start">
-              {totalLeads}
-            </span>
+    <div className="mx-auto max-w-7xl">
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:mb-7">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">Saved Leads</h1>
+            <p className="mt-0.5 text-sm text-stone">{totalLeads.toLocaleString()} {totalLeads === 1 ? 'saved lead' : 'saved leads'}</p>
           </div>
           <button
             onClick={handleExportAll}
             disabled={totalLeads === 0}
-            className="inline-flex items-center gap-2 bg-ink text-paper text-sm font-semibold px-5 py-2.5 rounded-full hover:bg-forest transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="focus-signal inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-sand bg-card px-4 text-sm font-semibold text-ink hover:bg-paper-2 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download className="w-4 h-4" />
-            Export All
+            Export all
           </button>
-        </div>
+        </header>
 
         {someSelected && (
           <div className="mb-4 flex flex-wrap items-center gap-2 bg-signal text-white px-4 py-3 rounded-2xl">
@@ -996,14 +851,14 @@ export default function SavedLeadsPage() {
           </div>
         )}
 
-        <div className="bg-card border border-sand rounded-2xl px-4 py-3 mb-4 flex flex-wrap gap-3 items-center">
-          <div className="inline-flex items-center rounded-full border border-sand bg-paper-2 p-0.5" role="tablist" aria-label="View">
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-sand bg-card p-2.5 sm:gap-3 sm:p-3">
+          <div className="inline-flex items-center rounded-full border border-sand bg-paper-2 p-0.5" role="group" aria-label="Saved leads view">
             <button
-              role="tab"
-              aria-selected={view === 'list'}
+              type="button"
+              aria-pressed={view === 'list'}
               onClick={() => switchView('list')}
               className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors',
+                'focus-signal inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold',
                 view === 'list' ? 'bg-card text-ink shadow-sm border border-sand' : 'text-stone hover:text-ink'
               )}
             >
@@ -1011,11 +866,11 @@ export default function SavedLeadsPage() {
               List
             </button>
             <button
-              role="tab"
-              aria-selected={view === 'board'}
+              type="button"
+              aria-pressed={view === 'board'}
               onClick={() => switchView('board')}
               className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors',
+                'focus-signal inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold',
                 view === 'board' ? 'bg-card text-ink shadow-sm border border-sand' : 'text-stone hover:text-ink'
               )}
             >
@@ -1023,7 +878,7 @@ export default function SavedLeadsPage() {
               Pipeline
             </button>
           </div>
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative min-w-0 basis-full sm:flex-1 sm:basis-40">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone" />
             <input
               type="text"
@@ -1031,26 +886,25 @@ export default function SavedLeadsPage() {
               placeholder="Search leads…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-sm bg-paper-2 border border-sand rounded-full focus:outline-none focus:ring-2 focus:ring-signal/20 focus:border-signal"
+              className="focus-signal min-h-11 w-full rounded-full border border-sand bg-paper-2 pl-9 pr-3 text-base sm:text-sm"
             />
           </div>
-          <select
-            aria-label="Filter saved leads by status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            className="text-sm border border-sand rounded-full px-3 py-2 focus:outline-none focus:ring-2 focus:ring-signal/20 focus:border-signal bg-card text-ink-soft"
-          >
-            {STATUS_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-          <div className="flex items-center gap-2">
-            <SortAsc className="w-4 h-4 text-stone" />
+          <div className="grid min-w-0 basis-full grid-cols-2 gap-2 sm:flex sm:basis-auto">
+            <select
+              aria-label="Filter saved leads by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+              className="focus-signal min-h-11 min-w-0 max-w-full rounded-full border border-sand bg-card px-3 text-base text-ink-soft sm:text-sm"
+            >
+              {STATUS_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
             <select
               aria-label="Sort saved leads"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="text-sm border border-sand rounded-full px-3 py-2 focus:outline-none focus:ring-2 focus:ring-signal/20 focus:border-signal bg-card text-ink-soft"
+              className="focus-signal min-h-11 min-w-0 max-w-full rounded-full border border-sand bg-card px-3 text-base text-ink-soft sm:text-sm"
             >
               {SORT_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>Sort: {o.label}</option>
@@ -1058,7 +912,7 @@ export default function SavedLeadsPage() {
             </select>
           </div>
           <span className="text-xs text-stone ml-auto">
-            <span className="font-mono">{filtered.length}</span> shown · <span className="font-mono">{totalLeads}</span> total
+            {filtered.length.toLocaleString()} shown
           </span>
         </div>
 
@@ -1146,50 +1000,36 @@ export default function SavedLeadsPage() {
               leads={filtered}
               onStageChange={handleStageChange}
               onGenerate={setProposalLead}
+              onOpenDetails={setDetailLeadId}
               renderFollowUp={followUpControl}
             />
           </div>
         ) : (
-          <div className="bg-card border border-sand rounded-2xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full">
+          <div className="rounded-2xl border border-sand bg-card">
+            <div className="md:hidden">
+              <div className="flex items-center gap-1 rounded-t-2xl border-b border-sand bg-paper-2 px-3 text-sm font-medium text-ink-soft">
+                <LeadCheckbox label="Select all shown leads" checked={allSelected} onChange={handleSelectAll} />
+                Select all shown leads
+              </div>
+              <ul className="divide-y divide-sand">
+                {filtered.map((lead) => <MobileLeadRow key={lead.id} {...rowProps(lead)} />)}
+              </ul>
+            </div>
+            <div className="hidden md:block">
+              <table className="w-full text-ink">
                 <thead>
-                  <tr className="border-b border-sand bg-paper-2">
-                    <th className="pl-4 pr-2 py-3 text-left">
-                      <input
-                        type="checkbox"
-                        aria-label="Select all shown leads"
-                        checked={allSelected}
-                        onChange={(e) => handleSelectAll(e.target.checked)}
-                        className="w-4 h-4 rounded border-sand accent-signal"
-                      />
+                  <tr className="border-b border-sand bg-paper-2 text-left text-xs font-semibold text-ink-soft">
+                    <th className="w-16 rounded-tl-2xl px-3">
+                      <LeadCheckbox label="Select all shown leads" checked={allSelected} onChange={handleSelectAll} />
                     </th>
-                    <th className="px-3 py-3 text-left readout font-semibold text-stone">Business</th>
-                    <th className="px-3 py-3 text-left readout font-semibold text-stone">Category</th>
-                    <th className="px-3 py-3 text-left readout font-semibold text-stone">Phone</th>
-                    <th className="px-3 py-3 text-left readout font-semibold text-stone">Website</th>
-                    <th className="px-3 py-3 text-left readout font-semibold text-stone">Score</th>
-                    <th className="px-3 py-3 text-left readout font-semibold text-stone">Rating</th>
-                    <th className="px-3 py-3 text-left readout font-semibold text-stone">Status</th>
-                    <th className="px-3 py-3 text-left readout font-semibold text-stone">Notes</th>
-                    <th className="px-3 py-3 text-left readout font-semibold text-stone">Saved</th>
-                    <th className="px-3 py-3 pr-4"><span className="sr-only">Actions</span></th>
+                    <th className="w-1/2 px-3 py-3">Business</th>
+                    <th className="px-3 py-3">Pipeline stage</th>
+                    <th className="px-3 py-3">Follow-up</th>
+                    <th className="rounded-tr-2xl px-3 py-3">Score</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((lead) => (
-                    <LeadRow
-                      key={lead.id}
-                      lead={lead}
-                      selected={selectedIds.has(lead.id)}
-                      onSelect={handleSelect}
-                      onStatusChange={handleStatusChange}
-                      onNotesChange={handleNotesChange}
-                      onDelete={handleDelete}
-                      onGenerate={setProposalLead}
-                      followUp={followUpControl(lead)}
-                    />
-                  ))}
+                  {filtered.map((lead) => <LeadRow key={lead.id} {...rowProps(lead)} />)}
                 </tbody>
               </table>
             </div>
@@ -1211,8 +1051,19 @@ export default function SavedLeadsPage() {
             )}
           </div>
         )}
-      </div>
-
+      {detailLead && (
+        <SavedLeadDetails
+          key={detailLead.id}
+          lead={detailLead}
+          onClose={() => setDetailLeadId(null)}
+          onStageChange={handleStageChange}
+          onStatusChange={handleStatusChange}
+          onNotesChange={handleNotesChange}
+          onGenerate={setProposalLead}
+          onDelete={handleDelete}
+          followUp={followUpControl(detailLead)}
+        />
+      )}
       <ProposalModal lead={proposalLead} onClose={() => setProposalLead(null)} />
     </div>
   )

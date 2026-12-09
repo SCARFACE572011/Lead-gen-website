@@ -24,10 +24,25 @@ function stageOf(lead: Lead): PipelineStage {
   return lead.pipelineStage ?? 'new'
 }
 
+export function LeadStageSelect({ lead, onChange }: { lead: Lead; onChange: (id: string, stage: PipelineStage) => void }) {
+  return (
+    <select
+      value={stageOf(lead)}
+      onChange={(event) => onChange(lead.id, event.target.value as PipelineStage)}
+      className="focus-signal min-h-11 max-w-full cursor-pointer rounded-lg border border-sand bg-paper-2 px-2 py-1 text-base font-medium text-ink sm:text-sm"
+      aria-label={`Pipeline stage for ${lead.businessName}`}
+    >
+      {PIPELINE_STAGES.map((stage) => <option key={stage} value={stage}>{PIPELINE_STAGE_LABELS[stage]}</option>)}
+    </select>
+  )
+}
+
 function BoardCard({
   lead,
   onGenerate,
+  onOpenDetails,
   onStageChange,
+  draggable = false,
   onDragStart,
   onDragEnd,
   dragging,
@@ -35,27 +50,29 @@ function BoardCard({
 }: {
   lead: Lead
   onGenerate: (lead: Lead) => void
+  onOpenDetails: (id: string) => void
   onStageChange: (id: string, stage: PipelineStage) => void
-  onDragStart: (e: React.DragEvent, id: string) => void
-  onDragEnd: () => void
-  dragging: boolean
+  draggable?: boolean
+  onDragStart?: (e: React.DragEvent, id: string) => void
+  onDragEnd?: () => void
+  dragging?: boolean
   followUp: ReactNode
 }) {
   return (
     <div
-      draggable
-      onDragStart={(e) => onDragStart(e, lead.id)}
+      draggable={draggable}
+      onDragStart={onDragStart && ((e) => onDragStart(e, lead.id))}
       onDragEnd={onDragEnd}
       className={cn(
-        'group bg-card border border-sand rounded-xl p-3 cursor-grab active:cursor-grabbing select-none transition-all',
-        'hover:border-signal/40 hover:shadow-sm',
+        'group rounded-xl border border-sand bg-card p-3',
+        draggable && 'cursor-grab active:cursor-grabbing select-none',
         dragging && 'opacity-40'
       )}
     >
       <div className="flex items-start gap-1.5">
-        <GripVertical className="w-3.5 h-3.5 text-stone/40 mt-0.5 shrink-0" />
+        {draggable && <GripVertical className="mt-2 size-3.5 shrink-0 text-stone/50" aria-hidden="true" />}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-ink leading-tight truncate">{lead.businessName}</p>
+          <button type="button" onClick={() => onOpenDetails(lead.id)} className="focus-signal min-h-8 max-w-full break-words rounded-sm text-left text-sm font-semibold leading-tight text-ink hover:text-signal pointer-coarse:min-h-11">{lead.businessName}</button>
           <p className="text-xs text-stone mt-0.5 truncate">
             {lead.category}
             {lead.city ? ` · ${lead.city}${lead.state ? `, ${lead.state}` : ''}` : ''}
@@ -74,7 +91,7 @@ function BoardCard({
           {lead.leadScore}
         </span>
       </div>
-      <div className="flex items-center justify-between mt-2.5 pl-5">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2">
         <span className="inline-flex items-center gap-1 text-[11px] font-mono text-stone">
           {lead.rating != null ? (
             <>
@@ -85,35 +102,21 @@ function BoardCard({
           ) : (
             <span className="text-stone/50">No rating</span>
           )}
-          {!lead.website && (
-            <span className="ml-1 px-1.5 py-0.5 rounded bg-signal-50 text-signal font-sans font-medium">
-              No site
-            </span>
-          )}
+          {!lead.website && <span className="ml-1 rounded bg-paper-2 px-1.5 py-0.5 font-sans font-medium text-ink-soft">{lead.websiteStatus === 'unknown' ? 'Website unlisted' : 'No site'}</span>}
         </span>
         <button
           onClick={() => onGenerate(lead)}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-signal hover:text-signal-600 transition-colors"
+          className="focus-signal inline-flex min-h-8 items-center gap-1 rounded-sm text-xs font-semibold text-signal hover:text-signal-600 pointer-coarse:min-h-11"
           title="Generate outreach"
         >
           <Wand2 className="w-3 h-3" />
           Outreach
         </button>
       </div>
-      <div className="mt-2 pl-5">
-        <select
-          value={stageOf(lead)}
-          onChange={(e) => onStageChange(lead.id, e.target.value as PipelineStage)}
-          onClick={(e) => e.stopPropagation()}
-          className="min-h-8 w-full cursor-pointer rounded-lg border border-sand bg-paper-2 px-2 py-1 text-xs text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
-          aria-label={`Stage for ${lead.businessName}`}
-        >
-          {PIPELINE_STAGES.map((s) => (
-            <option key={s} value={s}>{PIPELINE_STAGE_LABELS[s]}</option>
-          ))}
-        </select>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <LeadStageSelect lead={lead} onChange={onStageChange} />
+        {followUp}
       </div>
-      {followUp && <div className="mt-1 pl-4">{followUp}</div>}
     </div>
   )
 }
@@ -122,15 +125,20 @@ export default function PipelineBoard({
   leads,
   onStageChange,
   onGenerate,
+  onOpenDetails,
   renderFollowUp,
 }: {
   leads: Lead[]
   onStageChange: (id: string, stage: PipelineStage) => void
   onGenerate: (lead: Lead) => void
+  onOpenDetails: (id: string) => void
   renderFollowUp: (lead: Lead) => ReactNode
 }) {
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [overStage, setOverStage] = useState<PipelineStage | null>(null)
+  const [shownStage, setShownStage] = useState<PipelineStage>(() => leads[0] ? stageOf(leads[0]) : 'new')
+  const columns = PIPELINE_STAGES.map((stage) => ({ stage, leads: leads.filter((lead) => stageOf(lead) === stage) }))
+  const mobileLeads = columns.find(({ stage }) => stage === shownStage)?.leads ?? []
 
   const handleDragStart = (e: React.DragEvent, id: string) => {
     e.dataTransfer.setData('text/plain', id)
@@ -151,10 +159,20 @@ export default function PipelineBoard({
   }
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-4 snap-x snap-mandatory lg:snap-none">
-      {PIPELINE_STAGES.map((stage) => {
-        const column = leads.filter((l) => stageOf(l) === stage)
-        return (
+    <>
+      <div className="space-y-3 lg:hidden">
+        <label className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sand bg-paper-2 p-3 text-sm font-semibold text-ink">
+          Show stage
+          <select value={shownStage} onChange={(event) => setShownStage(event.target.value as PipelineStage)} className="focus-signal min-h-11 min-w-36 max-w-full rounded-lg border border-sand bg-card px-2 text-base">
+            {columns.map(({ stage, leads }) => <option key={stage} value={stage}>{PIPELINE_STAGE_LABELS[stage]} ({leads.length})</option>)}
+          </select>
+        </label>
+        {mobileLeads.length === 0
+          ? <p className="rounded-xl border border-sand bg-card px-4 py-6 text-sm text-ink-soft">No leads in this stage.</p>
+          : mobileLeads.map((lead) => <BoardCard key={lead.id} lead={lead} onGenerate={onGenerate} onOpenDetails={onOpenDetails} onStageChange={onStageChange} followUp={renderFollowUp(lead)} />)}
+      </div>
+      <div className="hidden gap-3 overflow-x-auto pb-4 lg:flex">
+        {columns.map(({ stage, leads: column }) => (
           <div
             key={stage}
             onDragOver={(e) => {
@@ -193,7 +211,9 @@ export default function PipelineBoard({
                     key={lead.id}
                     lead={lead}
                     onGenerate={onGenerate}
+                    onOpenDetails={onOpenDetails}
                     onStageChange={onStageChange}
+                    draggable
                     onDragStart={handleDragStart}
                     onDragEnd={() => { setDraggingId(null); setOverStage(null) }}
                     dragging={draggingId === lead.id}
@@ -203,8 +223,8 @@ export default function PipelineBoard({
               )}
             </div>
           </div>
-        )
-      })}
-    </div>
+        ))}
+      </div>
+    </>
   )
 }

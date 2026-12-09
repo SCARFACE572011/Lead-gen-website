@@ -7,11 +7,11 @@ import {
   Check,
   X,
   ArrowRight,
-  Zap,
   Shield,
   CreditCard,
   Loader2,
   Snowflake,
+  ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -218,16 +218,14 @@ function PlanCard({
 
   if (!paidPlan) {
     ctaButton = (
-      <Link href={plan.ctaHref} className="mb-6 block">
-        <Button className="h-11 w-full rounded-full border border-ink/25 bg-white text-sm font-semibold text-ink transition-all hover:bg-paper-2">
-          {plan.cta}
-          <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-        </Button>
+      <Link href={plan.ctaHref} className="mb-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-ink/25 bg-white text-sm font-bold text-ink hover:bg-paper-2">
+        {plan.cta}
+        <ArrowRight className="size-3.5" aria-hidden="true" />
       </Link>
     );
   } else {
     const checkoutClass = cn(
-      "h-11 w-full rounded-full text-sm font-semibold transition-all disabled:opacity-70",
+      "h-11 w-full rounded-lg text-sm font-bold disabled:opacity-70",
       // Signal bright is reserved for forest. Agency stays grounded in ink.
       onDark ? "bg-signal-bright text-forest-900 hover:bg-[#FF6A45]" : "bg-ink text-paper hover:bg-ink-soft"
     );
@@ -278,27 +276,19 @@ function PlanCard({
     <div
       id={`plan-${planKey}`}
       className={cn(
-        "relative flex scroll-mt-32 flex-col rounded-3xl border p-7 transition-all",
+        "relative flex min-w-0 scroll-mt-32 flex-col rounded-2xl border p-5 sm:p-6",
         onDark
-          ? "border-signal-bright bg-forest text-white signal-glow"
-          : "border-sand bg-white shadow-card card-lift",
+          ? "border-forest bg-forest text-white"
+          : "border-sand bg-white",
         highlighted && "ring-2 ring-signal-bright ring-offset-2 ring-offset-paper"
       )}
     >
-      {plan.popular && (
-        <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-          <Badge className="rounded-full border-0 bg-signal px-3 py-1 text-xs font-bold text-white">
-            Most Popular
-          </Badge>
-        </div>
-      )}
-
-      {/* Header */}
       <div className="mb-6">
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className={cn("readout", onDark ? "text-lime" : "text-signal")}>
+        <div className="mb-3 flex min-h-7 flex-wrap items-center justify-between gap-x-2">
+          <h3 className={cn("font-display text-lg font-extrabold", onDark ? "text-lime" : "text-ink")}>
             {plan.name}
           </h3>
+          {plan.popular && <span className="text-xs font-bold text-white/80">Most popular</span>}
         </div>
         <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <div className="inline-flex items-baseline gap-1 whitespace-nowrap">
@@ -315,11 +305,9 @@ function PlanCard({
             </Badge>
           )}
         </div>
-        {paidPlan && (
-          <p className={cn("text-sm font-medium", onDark ? "text-white/80" : "text-ink-soft")}>
-            Billed {billing === "annual" ? "yearly" : "monthly"}.
-          </p>
-        )}
+        <p className={cn("text-sm font-medium", onDark ? "text-white/85" : "text-ink-soft")}>
+          {paidPlan ? `Billed ${billing === "annual" ? "yearly" : "monthly"}.` : "No credit card required."}
+        </p>
         <p
           className={cn(
             "mt-3 text-sm leading-relaxed",
@@ -347,13 +335,13 @@ function PlanCard({
             className="flex items-baseline justify-between gap-3 py-2"
           >
             <dt
-              className={cn("readout", onDark ? "text-white/70" : "text-stone")}
+              className={cn("text-sm", onDark ? "text-white/75" : "text-stone")}
             >
               {row.label}
             </dt>
             <dd
               className={cn(
-                "readout text-right",
+                "text-right text-sm font-bold tabular-nums",
                 onDark ? "text-white" : "text-ink"
               )}
             >
@@ -365,11 +353,6 @@ function PlanCard({
 
       {/* CTA */}
       {ctaButton}
-      {!paidPlan && (
-        <p className="mb-4 -mt-4 text-center text-xs text-stone">
-          No credit card required
-        </p>
-      )}
 
       {/* Divider */}
       <div
@@ -566,50 +549,40 @@ export default function PricingPage() {
   }
 
   return (
-    <div className="grain relative flex min-h-screen flex-col bg-paper text-ink">
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
       <SiteHeader />
 
       <main id="main-content">
       {/* ── Header ── */}
-      <section id="holiday-offer" className={cn(
-        "map-grid relative scroll-mt-32 border-b border-sand bg-paper-2",
-        holidayActive ? "py-10 sm:py-12" : "py-16 lg:pb-20"
-      )}>
-        <div className="relative mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
-          {!holidayActive && (
-            <span className="readout mb-5 inline-flex items-center gap-2 rounded-full border border-sand bg-white px-3 py-1.5 text-signal">
-              <Zap className="h-3 w-3" aria-hidden="true" />
-              Transparent pricing
-            </span>
-          )}
-          <h1 className="mb-4 font-display text-4xl font-extrabold tracking-tight text-ink sm:text-5xl">
-            {holidayActive ? "Holiday pricing" : "Simple plans that scale with you"}
-          </h1>
-          {holidayActive ? (
-            <div className="mx-auto mb-6 max-w-md">
-              <p className="flex items-center justify-center gap-2 font-display text-base font-bold leading-snug text-[#662431] sm:text-lg">
-                <Snowflake aria-hidden="true" className="size-4 shrink-0" />
-                Paid plans are now {HOLIDAY_OFFER_PERCENT}% off.
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-                Your plan renews at the price shown. Prices in USD.
-                {holidayOffer === "preview" && <span className="mt-1 block font-medium text-stone">Local preview</span>}
-              </p>
-            </div>
-          ) : (
-            <p className="mb-8 text-lg text-ink-soft">
-              Start free with no credit card. Upgrade only when you need more.
-            </p>
-          )}
+      <section id="holiday-offer" className="scroll-mt-32 border-b border-sand bg-paper-2">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-5 px-4 py-8 sm:px-6 sm:py-10 lg:flex-row lg:items-end">
+          <div>
+            <h1 className="font-display text-4xl leading-[1.05] font-extrabold tracking-tight text-ink sm:text-5xl">
+              {holidayActive ? "Holiday pricing" : "Choose a LeadZipp plan"}
+            </h1>
+            {holidayActive ? (
+              <div className="mt-3 max-w-lg">
+                <p className="flex items-center gap-2 text-base font-bold text-[#662431]">
+                  <Snowflake aria-hidden="true" className="size-4 shrink-0" />
+                  Save {HOLIDAY_OFFER_PERCENT}% on Pro and Agency.
+                </p>
+                <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+                  Your plan renews at the price shown. Prices in USD.
+                  {holidayOffer === "preview" && <span className="mt-1 block font-medium text-stone">Local preview</span>}
+                </p>
+              </div>
+            ) : (
+              <p className="mt-3 text-base text-ink-soft">Start free with no credit card and upgrade when you need more searches.</p>
+            )}
+          </div>
 
-          {/* Billing toggle */}
-          <div className="inline-flex items-center rounded-full border border-sand bg-white p-1">
+          <div role="group" aria-label="Billing frequency" className="inline-flex items-center rounded-xl border border-sand bg-white p-1">
             <button
               onClick={() => setBilling("monthly")}
               aria-pressed={billing === "monthly"}
               className={cn(
-                "min-h-11 rounded-full px-5 py-2 text-sm font-semibold transition-colors",
-                billing === "monthly" ? "bg-ink text-paper" : "text-ink-soft hover:text-ink"
+                "min-h-11 rounded-lg px-4 py-2 text-sm font-bold",
+                billing === "monthly" ? "bg-forest text-white" : "text-ink-soft hover:bg-paper-2"
               )}
             >
               Monthly
@@ -618,8 +591,8 @@ export default function PricingPage() {
               onClick={() => setBilling("annual")}
               aria-pressed={billing === "annual"}
               className={cn(
-                "flex min-h-11 items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold transition-colors",
-                billing === "annual" ? "bg-ink text-paper" : "text-ink-soft hover:text-ink"
+                "flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold",
+                billing === "annual" ? "bg-forest text-white" : "text-ink-soft hover:bg-paper-2"
               )}
             >
               Annual
@@ -634,8 +607,8 @@ export default function PricingPage() {
       </section>
 
       {/* ── Plan cards ── */}
-      <section className={holidayActive ? "py-10 sm:py-12" : "py-16"}>
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <section className="py-7 sm:py-9">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <h2 className="sr-only">Plans</h2>
           {/* Payment status banners */}
           <Suspense fallback={null}>
@@ -643,11 +616,18 @@ export default function PricingPage() {
           </Suspense>
 
           {pilot && (
-            <p className="mb-6 rounded-xl border border-sand bg-paper-2 px-4 py-3 text-sm text-ink-soft">
+            <p className="mb-4 border-l-2 border-forest/40 py-1 pl-3 text-sm text-ink-soft">
               Search by ZIP, postal code or city. Coverage varies by location. New shareable audits and full Digital Health Scores are unavailable during the pilot.
             </p>
           )}
-          <div className="grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <nav aria-label="Jump to a plan" className="mb-4 grid grid-cols-3 gap-2 lg:hidden">
+            {PLANS.map((plan) => (
+              <a key={plan.name} href={`#plan-${plan.name.toLowerCase()}`} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-sand bg-card text-sm font-bold text-forest hover:bg-paper-2">
+                {plan.name}
+              </a>
+            ))}
+          </nav>
+          <div className="grid gap-4 lg:grid-cols-3">
             {PLANS.map((plan) => (
               <PlanCard
                 key={plan.name}
@@ -668,7 +648,7 @@ export default function PricingPage() {
           </div>
 
           {/* Stripe powered note */}
-          <div className="mx-auto mt-8 flex max-w-xl items-center justify-center gap-2 rounded-2xl border border-sand bg-white px-6 py-4 shadow-card">
+          <div className="mt-5 flex items-center gap-2 border-t border-sand py-4">
             <CreditCard className="h-4 w-4 shrink-0 text-signal" />
             <p className="text-sm text-ink-soft">
               <span className="font-semibold text-ink">
@@ -681,9 +661,9 @@ export default function PricingPage() {
       </section>
 
       {/* ── Trust bar ── */}
-      <section className="border-y border-sand bg-paper-2 py-8">
+      <section className="border-y border-sand bg-paper-2 py-5">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center justify-center gap-8 text-sm text-ink-soft">
+          <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-sm text-ink-soft">
             <div className="flex items-center gap-2">
               <Shield className="h-4 w-4 text-signal" />
               <span>Public data sources only</span>
@@ -701,30 +681,17 @@ export default function PricingPage() {
       </section>
 
       {/* ── FAQ ── */}
-      <section className="py-16">
-        <div className="mx-auto max-w-2xl px-4 sm:px-6 lg:px-8">
-          <div className="mb-8 text-center">
-            <span className="readout text-signal">Questions</span>
-            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-ink">
-              Pricing FAQ
-            </h2>
-          </div>
-          <div className="space-y-4">
-            {PRICING_FAQS.map((faq, i) => (
-              <div
-                key={i}
-                className="rounded-2xl border border-sand bg-white p-5 shadow-card"
-              >
-                <h3 className="mb-2 flex items-baseline gap-2.5 text-sm font-semibold text-ink">
-                  <span className="font-mono text-xs font-bold text-signal">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  {faq.q}
-                </h3>
-                <p className="pl-7 text-sm leading-relaxed text-ink-soft">
-                  {faq.a}
-                </p>
-              </div>
+      <section className="py-10 sm:py-14">
+        <div className="mx-auto grid max-w-6xl gap-4 px-4 sm:px-6 lg:grid-cols-[1fr_2fr]">
+          <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink">Pricing FAQ</h2>
+          <div className="divide-y divide-sand rounded-2xl border border-sand bg-card px-4 sm:px-5">
+            {PRICING_FAQS.map((faq) => (
+              <details key={faq.q} className="group">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-2 text-base font-bold text-ink">
+                  {faq.q}<ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <p className="pb-4 text-sm leading-relaxed text-ink-soft">{faq.a}</p>
+              </details>
             ))}
           </div>
         </div>
@@ -740,13 +707,8 @@ export default function PricingPage() {
           <p className="mb-7 text-white/70">
             Sign up free. No credit card, no commitment.
           </p>
-          <Link href="/signup">
-            {/* Same dark-surface CTA treatment as the Pro card (Two Oranges
-                Rule): signal was 2.67:1 against the topo forest. */}
-            <Button className="h-12 rounded-full bg-signal-bright px-8 text-base font-semibold text-forest-900 transition-all hover:bg-[#FF6A45]">
-              Get Started Free
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
+          <Link href="/signup" className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-signal-bright px-6 text-base font-bold text-forest-900 hover:bg-[#FF6A45]">
+            Get Started Free <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
       </section>

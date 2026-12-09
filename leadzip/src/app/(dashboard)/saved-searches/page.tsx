@@ -7,7 +7,7 @@ import { savedSearchUrl, type SavedSearch, type SavedSearchAlertCadence } from '
 import type { TerritoryFeed } from '@/lib/savedTerritories'
 
 const refreshMessages: Record<string, string> = {
-  complete: 'Territory checked. Any changes are listed below.',
+  complete: 'Territory checked. See What’s new for any changes.',
   filters: 'This territory uses filters the directory cannot check. Run a new search with supported filters and save it.',
   outside: 'The directory could not resolve this saved area. Try a city or postal code and save that search.',
   partial: 'The directory checked only part of this area. Your last complete check is still saved. Try a smaller radius around a city or postal code.',
@@ -124,10 +124,15 @@ export default function SavedSearchesPage() {
   const isWorking = pending !== null
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <header>
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink">Saved Searches</h1>
-        <p className="mt-1.5 text-sm text-ink-soft">Revisit a territory and see what changed since the last complete check.</p>
+    <div className="mx-auto max-w-6xl space-y-4 sm:space-y-6">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+        <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Saved searches</h1>
+        {searches.length > 0 && (
+          <Link href="/search" className="focus-signal inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-sand bg-card px-2.5 text-xs font-semibold text-ink hover:border-signal sm:gap-2 sm:px-3.5 sm:text-sm">
+            <Search className="size-4 shrink-0" aria-hidden="true" /> Find leads
+          </Link>
+        )}
+        <p className="col-span-full mt-0.5 text-sm text-ink-soft">Reopen a territory or check what’s changed.</p>
       </header>
 
       {feedback && !feedback.searchId && (
@@ -164,22 +169,26 @@ export default function SavedSearchesPage() {
               </Link>
             </section>
           ) : (
-            <>
-              <section id="territory-updates" className="scroll-mt-6 overflow-hidden rounded-2xl border border-sand bg-card" aria-labelledby="territory-heading">
-                <div className="flex items-start gap-3 border-b border-sand bg-paper-2 px-5 py-4 sm:px-6">
-                  <MapPin className="mt-1 size-5 shrink-0 text-signal" aria-hidden="true" />
+            <div className="grid items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]">
+              <section id="territory-updates" className="min-w-0 scroll-mt-6 overflow-hidden rounded-2xl border border-sand bg-card" aria-labelledby="territory-heading">
+                <div className="flex items-start justify-between gap-3 border-b border-sand bg-paper-2 px-4 py-3.5 sm:px-5 sm:py-4">
                   <div className="min-w-0">
-                    <h2 id="territory-heading" className="font-display text-lg font-bold text-ink">What’s new in your territories</h2>
-                    <p className="mt-1 text-sm text-ink-soft">New matches and changes backed by a fresh website check.</p>
+                    <h2 id="territory-heading" className="font-display text-lg font-bold text-ink">What’s new</h2>
+                    <p className="mt-0.5 text-sm text-ink-soft">New matches and verified website changes.</p>
                   </div>
+                  {territory && territory.count > 0 && (
+                    <span className="shrink-0 rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-ink-soft">
+                      {territory.count} {territory.count === 1 ? 'update' : 'updates'}
+                    </span>
+                  )}
                 </div>
                 {!territory ? (
                   <p className="p-5 text-sm text-stone sm:px-6">Territory updates are temporarily unavailable. You can still open saved searches.</p>
                 ) : territory.updates.length === 0 ? (
-                  <div className="p-5 text-sm sm:px-6">
+                  <div className="px-4 py-4 text-sm sm:px-5">
                     <p className="font-semibold text-ink">No updates to review</p>
                     <p className="mt-1 text-ink-soft">
-                      Use “Check for changes” below. Your first complete check gives us a starting point for future comparisons.
+                      Select “Check for changes” on a saved territory. The first complete check gives us a starting point for comparisons.
                     </p>
                   </div>
                 ) : (
@@ -190,7 +199,7 @@ export default function SavedSearchesPage() {
                         if (!search) return null
                         const checked = update.kind === 'website_change'
                         return (
-                          <li key={update.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 sm:px-6">
+                          <li key={update.id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 py-3.5 sm:px-5 sm:py-4">
                             <div className="min-w-0 max-w-2xl">
                               <p className="text-xs font-semibold text-signal">{checked ? 'Website check changed' : 'New match'}</p>
                               <p className="mt-0.5 break-words font-semibold text-ink">{update.businessName}</p>
@@ -212,10 +221,10 @@ export default function SavedSearchesPage() {
                               )}
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <Link href={savedSearchUrl(search)} className="focus-signal rounded-full border border-sand px-3 py-1.5 text-xs font-semibold text-ink hover:border-signal">Review search</Link>
+                              <Link href={savedSearchUrl(search)} className="focus-signal inline-flex min-h-11 items-center rounded-lg border border-sand px-3 text-xs font-semibold text-ink hover:border-signal sm:min-h-9">Review search</Link>
                               <button type="button" disabled={isWorking} onClick={() => updateTerritory(search.id, update.id)}
                                 aria-label={`Dismiss update for ${update.businessName}`}
-                                className="focus-signal rounded-full px-2.5 py-1.5 text-xs font-semibold text-stone hover:text-ink disabled:opacity-60">
+                                className="focus-signal min-h-11 rounded-lg px-2.5 text-xs font-semibold text-stone hover:text-ink disabled:opacity-60 sm:min-h-9">
                                 {pending === update.id ? 'Dismissing…' : 'Dismiss'}
                               </button>
                             </div>
@@ -232,17 +241,19 @@ export default function SavedSearchesPage() {
                 )}
               </section>
 
-              <section aria-labelledby="your-searches" className="space-y-2">
-                <h2 id="your-searches" className="font-display text-lg font-bold text-ink">Your searches</h2>
-                <p className="mb-3 text-sm text-ink-soft">
-                  {isPaidUser ? 'Choose weekly updates or daily new-match alerts for each territory.' : 'Email alerts are available with Pro and Agency.'}
-                </p>
-                <ul className="divide-y divide-sand overflow-hidden rounded-2xl border border-sand bg-card">
+              <section aria-labelledby="your-searches" className="min-w-0 overflow-hidden rounded-2xl border border-sand bg-card">
+                <div className="border-b border-sand bg-paper-2 px-4 py-3.5 sm:px-5 sm:py-4">
+                  <h2 id="your-searches" className="font-display text-lg font-bold text-ink">Saved territories</h2>
+                  <p className="mt-0.5 text-sm text-ink-soft">
+                    {isPaidUser ? 'Choose weekly updates or daily new-match alerts.' : 'Email alerts are available with Pro and Agency.'}
+                  </p>
+                </div>
+                <ul className="divide-y divide-sand">
                   {searches.map((search) => {
                     const completed = territory?.completedAt[search.id]
                     const radius = search.searchOptions?.exactZip ? 'ZIP only' : search.radiusKm != null ? `${search.radiusKm} km` : `${search.radius} mi`
                     return (
-                      <li key={search.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5">
+                      <li key={search.id} className="flex flex-col gap-2.5 px-4 py-3.5 sm:px-5 sm:py-4">
                         <div className="min-w-0">
                           <Link href={savedSearchUrl(search)} className="focus-signal break-words rounded-sm text-sm font-semibold text-ink underline decoration-sand underline-offset-4 hover:decoration-signal">
                             {search.name}
@@ -258,7 +269,7 @@ export default function SavedSearchesPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           {territory && (
                             <button type="button" disabled={isWorking} onClick={() => updateTerritory(search.id)}
-                              className="focus-signal inline-flex items-center gap-1.5 rounded-full border border-sand px-3 py-1.5 text-xs font-semibold text-ink hover:border-signal disabled:opacity-60">
+                              className="focus-signal inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-sand px-2.5 text-xs font-semibold text-ink hover:border-signal disabled:opacity-60 sm:min-h-9">
                               <RefreshCw className="size-3.5" aria-hidden="true" />
                               Check for changes
                             </button>
@@ -270,7 +281,7 @@ export default function SavedSearchesPage() {
                               <select aria-label={`Email updates for ${search.name}`}
                                 value={search.alertEnabled ? search.alertCadence ?? 'daily' : 'off'}
                                 disabled={isWorking} onChange={(event) => changeAlert(search.id, event.target.value as 'off' | SavedSearchAlertCadence)}
-                                className="focus-signal rounded-lg border border-sand bg-card px-2 py-1.5 disabled:opacity-60">
+                                className="focus-signal min-h-11 rounded-lg border border-sand bg-card px-2 disabled:opacity-60 sm:min-h-9">
                                 <option value="off">Email off</option>
                                 <option value="daily" disabled={!isPaidUser}>Daily new matches</option>
                                 {search.alertCadence && <option value="weekly" disabled={!isPaidUser}>Weekly changes</option>}
@@ -286,7 +297,7 @@ export default function SavedSearchesPage() {
                           ) : (
                             <button type="button" disabled={isWorking} onClick={() => setConfirmingDeleteId(search.id)}
                               aria-label={`Remove saved search ${search.name}`}
-                              className="focus-signal flex size-8 items-center justify-center rounded-lg text-stone hover:bg-red-50 hover:text-red-700 disabled:opacity-60">
+                              className="focus-signal flex size-11 shrink-0 items-center justify-center rounded-lg text-stone hover:bg-red-50 hover:text-red-700 disabled:opacity-60 sm:size-9">
                               <Trash2 className="size-3.5" aria-hidden="true" />
                             </button>
                           )}
@@ -304,7 +315,7 @@ export default function SavedSearchesPage() {
                   })}
                 </ul>
               </section>
-            </>
+            </div>
           )}
         </>
       )}

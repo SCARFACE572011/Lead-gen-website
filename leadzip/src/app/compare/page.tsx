@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowRight, Info, Search } from 'lucide-react'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
+import { MarketingPageIntro } from '@/components/marketing/MarketingPageIntro'
 import { Reveal } from '@/components/landing/Reveal'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
@@ -71,40 +72,28 @@ export default function CompareIndex() {
       <FaqSchema items={FAQS} />
 
       {/* HERO */}
-      <section className="topo relative overflow-hidden text-white">
-        <div className="mx-auto max-w-6xl px-5 py-16 sm:py-22">
-          <span className="readout inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-lime ring-1 ring-white/15">
-            <span className="h-1.5 w-1.5 rounded-full bg-lime" /> {COMPARISONS.length} comparisons
-          </span>
-          <h1 className="mt-6 max-w-3xl font-display text-[2.4rem] font-extrabold leading-[1.02] tracking-tight sm:text-[3.4rem]">
-            How LeadZipp compares.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/75">
-            Most of the tools people put next to LeadZipp are solving a different problem. These pages say
-            which problem each one solves, where the overlap is real, and when you should pick the other tool.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <MarketingPageIntro title="Compare LeadZipp with other tools" description="See how different tools handle local business search, contact data, and outreach before you choose one for your workflow.">
+          <div className="mt-5 flex flex-wrap items-center gap-2.5">
             <Link
               href="/signup"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white transition-all hover:bg-signal-600 active:scale-95"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-signal px-4 text-sm font-bold text-white hover:bg-signal-600"
             >
               <Search className="h-4 w-4" /> Create a free account
             </Link>
             <Link
               href="/pricing"
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-white/30 px-6 py-3 font-semibold text-white transition-colors hover:bg-white/10"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-sand bg-card px-4 text-sm font-bold text-ink hover:bg-paper-2"
             >
               See pricing
             </Link>
           </div>
-          <p className="readout mt-4 text-white/60">
+          <p className="mt-3 text-sm text-stone">
             {PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month · No credit card required
           </p>
-        </div>
-      </section>
+      </MarketingPageIntro>
 
       {/* COMPARISON CARDS */}
-      <section className="mx-auto max-w-6xl px-5 py-18 sm:py-24">
+      <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
         <div className="grid gap-6 md:grid-cols-2">
           {COMPARISONS.map((c, i) => (
             <Reveal key={c.slug} delay={(i % 2) * 0.08}>

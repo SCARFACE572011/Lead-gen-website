@@ -32,6 +32,7 @@ type FollowUpControlProps = {
   accountId: string | null
   onChange: (followUp: LeadFollowUp) => void
   saveLocally?: (dueOn: string | null, revision: string | null) => LeadFollowUp
+  quickActions?: boolean
 }
 
 const dateListeners = new Set<() => void>()
@@ -51,6 +52,10 @@ function subscribeToDate(onChange: () => void) {
 
 function serverToday() { return null }
 
+export function useLocalCalendarDate() {
+  return useSyncExternalStore(subscribeToDate, localCalendarDate, serverToday)
+}
+
 export default function FollowUpControl({
   leadId,
   businessName,
@@ -59,8 +64,9 @@ export default function FollowUpControl({
   accountId,
   onChange,
   saveLocally,
+  quickActions = false,
 }: FollowUpControlProps) {
-  const today = useSyncExternalStore(subscribeToDate, localCalendarDate, serverToday)
+  const today = useLocalCalendarDate()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<LeadFollowUp | null>(null)
@@ -76,13 +82,13 @@ export default function FollowUpControl({
   const openDueOn = editing?.dueOn
 
   const persist = saveLocally ?? (accountId ? updateLeadFollowUp.bind(null, accountId, leadId) : null)
-  async function save(nextDueOn: string | null) {
-    if (pending.current || !editing || !persist || nextDueOn === editing.dueOn) return
+  async function save(nextDueOn: string | null, source = editing) {
+    if (pending.current || !source || !persist || nextDueOn === source.dueOn) return
     pending.current = true
     setSaving(true)
     setError('')
     try {
-      const updated = await persist(nextDueOn, editing.revision)
+      const updated = await persist(nextDueOn, source.revision)
       if (updated.dueOn === null && !saveLocally) track('follow_up_completed')
       onChange(updated)
       setOpen(false)
@@ -109,6 +115,7 @@ export default function FollowUpControl({
   }
 
   return (
+    <div className={quickActions ? 'flex flex-wrap items-center gap-2' : 'inline-flex max-w-full'}>
     <Dialog.Root open={open} onOpenChange={(nextOpen, event) => {
       if (pending.current) {
         event.cancel()
@@ -122,6 +129,7 @@ export default function FollowUpControl({
       setOpen(nextOpen)
     }}>
       <Dialog.Trigger
+        disabled={saving}
         className={cn(
           'inline-flex min-h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 text-left text-xs font-semibold focus-signal pointer-coarse:min-h-11',
           status === 'overdue' || status === 'today'
@@ -138,8 +146,8 @@ export default function FollowUpControl({
         ) : 'Schedule follow-up'}
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-ink/40" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-2xl border border-sand bg-card p-5 text-ink shadow-xl sm:p-6">
+        <Dialog.Backdrop className="fixed inset-0 z-[70] bg-ink/40" />
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[70] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-2xl border border-sand bg-card p-5 text-ink shadow-xl sm:p-6">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <Dialog.Title className="text-lg font-semibold leading-tight">
@@ -192,5 +200,18 @@ export default function FollowUpControl({
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
+    {quickActions && dueOn && today && (
+      <div className="flex flex-wrap gap-x-1" role="group" aria-label={`Actions for ${businessName}`}>
+        <button type="button" disabled={saving} aria-label={`Complete follow-up for ${businessName}`} className="focus-signal inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-forest hover:bg-paper-2 disabled:opacity-55" onClick={() => void save(null, { id: leadId, dueOn, revision: revision ?? null })}>
+          <Check className="size-3.5" aria-hidden="true" /> Complete
+        </button>
+        <button type="button" disabled={saving} aria-label={`Snooze follow-up for ${businessName} until tomorrow`} className="focus-signal min-h-11 rounded-md px-2 text-xs font-semibold text-ink-soft hover:bg-paper-2 disabled:opacity-55" onClick={() => void save(addCalendarDays(today, 1), { id: leadId, dueOn, revision: revision ?? null })}>
+          Snooze
+        </button>
+      </div>
+    )}
+    {!open && saving && <p role="status" className="sr-only">Saving follow-up…</p>}
+    {!open && error && <p role="alert" className="basis-full text-xs font-medium text-signal-600">{error}</p>}
+    </div>
   )
 }

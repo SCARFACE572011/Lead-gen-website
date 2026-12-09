@@ -17,7 +17,7 @@ const dateLabel = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 }).format(new Date(sample.checkedDate))
 
-export function WebsiteCheckExample() {
+export function WebsiteCheckExample({ titleAs: Title = 'h2' }: { titleAs?: 'h2' | 'h3' }) {
   return (
     <figure className="overflow-hidden rounded-2xl border border-sand bg-paper text-ink shadow-card">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-sand bg-paper-2 px-5 py-4 sm:px-7">
@@ -28,7 +28,7 @@ export function WebsiteCheckExample() {
         <span className="text-sm text-ink-soft">{sample.category}</span>
       </div>
       <div className="px-5 pt-5 sm:px-7 sm:pt-7">
-        <h2 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{sample.name}</h2>
+        <Title className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{sample.name}</Title>
         <div className="mt-5 border-t border-sand pt-4">
           <p className="text-lg font-semibold leading-snug">No mobile viewport tag found</p>
           <p className="mt-2 text-base leading-relaxed text-ink-soft">

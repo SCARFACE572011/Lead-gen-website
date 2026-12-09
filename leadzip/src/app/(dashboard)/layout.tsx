@@ -1,99 +1,71 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { Dialog } from '@base-ui/react/dialog'
 import {
-  Bell,
-  Bookmark,
-  ChevronDown,
-  Clock,
-  Download,
-  LayoutDashboard,
-  LogOut,
-  MapPin,
-  Menu,
-  Search,
-  Settings,
-  TrendingUp,
-  Wrench,
-  X,
+  Bell, Bookmark, Clock, Download, LayoutDashboard, LogOut,
+  Menu, Search, Settings, TrendingUp, Wrench, X,
 } from 'lucide-react'
+import { BrandLink } from '@/components/BrandLink'
 import { cn } from '@/lib/utils'
 import { MOCK_PROFILE } from '@/lib/mock-auth'
 
-const NAV_ITEMS = [
+const PRIMARY_LINKS = [
   { label: 'Overview', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Find leads', href: '/search', icon: Search },
-  { label: 'Market gaps', href: '/market-gaps', icon: TrendingUp },
   { label: 'Saved leads', href: '/saved', icon: Bookmark },
   { label: 'Saved searches', href: '/saved-searches', icon: Bell },
+]
+
+const OTHER_LINKS = [
+  { label: 'Market gaps', href: '/market-gaps', icon: TrendingUp },
   { label: 'History', href: '/history', icon: Clock },
   { label: 'Exports', href: '/exports', icon: Download },
 ]
 
-const SETTINGS_ITEM = { label: 'Settings', href: '/settings', icon: Settings }
-const ADMIN_ITEM = { label: 'Owner', href: '/admin', icon: Wrench }
+const SETTINGS_LINK = { label: 'Settings', href: '/settings', icon: Settings }
+const ADMIN_LINK = { label: 'Owner', href: '/admin', icon: Wrench }
 
 const isSupabaseConfigured =
   typeof process !== 'undefined' &&
   process.env.NEXT_PUBLIC_SUPABASE_URL !== 'https://placeholder.supabase.co'
 
-async function handleSignOut() {
+async function signOut() {
   try {
     const { createClient } = await import('@/lib/supabase/client')
-    const supabase = createClient()
-    await supabase.auth.signOut()
+    await createClient().auth.signOut()
   } catch {
     // The redirect still clears the app shell if the local client is unavailable.
   }
   window.location.href = '/login'
 }
 
-function LzLogo() {
-  return (
-    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-signal">
-      <MapPin className="h-4 w-4 text-white" aria-hidden="true" />
-      <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-lime ring-2 ring-card" />
-    </span>
-  )
-}
-
-function NavLink({
-  item,
-  pathname,
-  onClick,
-  compact = false,
-}: {
-  item: (typeof NAV_ITEMS)[number]
+function NavLink({ item, pathname, variant = 'rail', onClick }: {
+  item: (typeof PRIMARY_LINKS)[number]
   pathname: string
+  variant?: 'rail' | 'bar' | 'drawer'
   onClick?: () => void
-  compact?: boolean
 }) {
   const Icon = item.icon
   const active = pathname === item.href || pathname.startsWith(`${item.href}/`)
-
+  const dark = variant !== 'drawer'
   return (
     <Link
       href={item.href}
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group relative flex items-center gap-2 rounded-xl text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal',
-        compact ? 'px-3 py-3' : 'px-3 py-2',
-        active
-          ? 'bg-signal-50 text-signal-600'
-          : 'text-ink-soft hover:bg-paper-2 hover:text-ink'
+        'relative flex min-h-11 items-center gap-2 rounded-lg font-semibold',
+        variant === 'bar' ? 'flex-auto justify-center whitespace-nowrap px-1 text-[0.72rem] min-[375px]:px-2 min-[375px]:text-[0.8125rem]' : 'px-3 text-sm',
+        dark
+          ? active ? 'bg-white/12 text-white' : 'text-white/80 hover:bg-white/8 hover:text-white'
+          : active ? 'bg-forest/8 text-forest' : 'text-ink-soft hover:bg-paper-2 hover:text-ink'
       )}
     >
-      <Icon
-        className={cn('h-4 w-4 shrink-0', active ? 'text-signal' : 'text-stone group-hover:text-ink')}
-        aria-hidden="true"
-      />
+      <Icon aria-hidden="true" className={cn('size-4 shrink-0', variant === 'bar' && 'hidden sm:block', active && dark && 'text-lime')} />
       <span>{item.label}</span>
-      {!compact && active && (
-        <span className="absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full bg-signal" aria-hidden="true" />
-      )}
     </Link>
   )
 }
@@ -108,10 +80,6 @@ interface AccountState {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [accountOpen, setAccountOpen] = useState(false)
-  const menuButtonRef = useRef<HTMLButtonElement>(null)
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
-  const accountWrapRef = useRef<HTMLDivElement>(null)
   const [account, setAccount] = useState<AccountState>({
     name: isSupabaseConfigured ? '' : MOCK_PROFILE.fullName,
     email: isSupabaseConfigured ? '' : MOCK_PROFILE.email,
@@ -121,37 +89,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
+    let active = true
 
     async function fetchAccount() {
       try {
         const { createClient } = await import('@/lib/supabase/client')
         const supabase = createClient()
         const { data: { user } } = await supabase.auth.getUser()
-        if (!user) return
+        if (!user || !active) return
 
-        const { data } = await supabase
-          .from('users_profile')
-          .select('plan, full_name')
-          .eq('id', user.id)
-          .maybeSingle()
-
-        let isPlatformAdmin = false
-        try {
-          const accessResponse = await fetch('/api/admin/access', { cache: 'no-store' })
-          if (accessResponse.ok) {
-            const access = await accessResponse.json() as { isPlatformAdmin?: boolean }
-            isPlatformAdmin = access.isPlatformAdmin === true
-          }
-        } catch {
-          // Fail closed: customer plans never imply owner access.
-        }
-
+        const [profile, owner] = await Promise.all([
+          supabase.from('users_profile').select('plan, full_name').eq('id', user.id).maybeSingle(),
+          fetch('/api/admin/access', { cache: 'no-store' })
+            .then(async (response) => response.ok && (await response.json()).isPlatformAdmin === true)
+            .catch(() => false),
+        ])
+        if (!active) return
         const email = user.email ?? ''
         setAccount({
           email,
-          name: data?.full_name || (email ? email.split('@')[0] : 'Account'),
-          plan: data?.plan ?? 'free',
-          isPlatformAdmin,
+          name: profile.data?.full_name || (email ? email.split('@')[0] : 'Account'),
+          plan: profile.data?.plan ?? 'free',
+          isPlatformAdmin: owner,
         })
       } catch {
         // The shell remains usable and owner navigation stays hidden.
@@ -159,162 +118,88 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
 
     void fetchAccount()
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
-    if (!accountOpen) return
-    const onPointerDown = (event: MouseEvent) => {
-      if (accountWrapRef.current && !accountWrapRef.current.contains(event.target as Node)) {
-        setAccountOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    return () => document.removeEventListener('mousedown', onPointerDown)
-  }, [accountOpen])
-
-  useEffect(() => {
     if (!menuOpen) return
-    closeButtonRef.current?.focus()
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMenuOpen(false)
-        window.setTimeout(() => menuButtonRef.current?.focus(), 0)
-      }
+    const desktop = window.matchMedia('(min-width: 64rem)')
+    function closeOnDesktop(event: MediaQueryListEvent) {
+      if (event.matches) setMenuOpen(false)
     }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => desktop.removeEventListener('change', closeOnDesktop)
   }, [menuOpen])
 
-  const planLabel = account.plan === 'agency' ? 'Agency' : account.plan === 'pro' ? 'Pro' : 'Free'
-  const initials = account.name
-    .split(/[\s@.]+/)
-    .map((part) => part[0])
-    .filter(Boolean)
-    .join('')
-    .toUpperCase()
-    .slice(0, 2) || 'LZ'
-  const mobileItems = [
-    ...NAV_ITEMS,
-    SETTINGS_ITEM,
-    ...(account.isPlatformAdmin ? [ADMIN_ITEM] : []),
+  const plan = account.plan === 'agency' ? 'Agency' : account.plan === 'pro' ? 'Pro' : 'Free'
+  const accountName = account.name || 'Your account'
+  const mobileLinks = [
+    ...PRIMARY_LINKS,
+    ...OTHER_LINKS,
+    SETTINGS_LINK,
+    ...(account.isPlatformAdmin ? [ADMIN_LINK] : []),
   ]
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-paper">
-      <header className="relative z-40 shrink-0 border-b border-sand bg-card/95 backdrop-blur">
-        <div className="mx-auto flex h-16 w-full max-w-[1720px] items-center gap-4 px-4 sm:px-6">
-          <Link
-            href="/dashboard"
-            className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
-            aria-label="LeadZipp dashboard"
-          >
-            <LzLogo />
-            <span className="font-display text-lg font-extrabold tracking-tight text-ink">LeadZipp</span>
-          </Link>
-
-          <nav className="mx-auto hidden items-center gap-0.5 xl:flex" aria-label="Workspace navigation">
-            {NAV_ITEMS.map((item) => (
-              <NavLink key={item.href} item={item} pathname={pathname} />
-            ))}
-          </nav>
-
-          <div className="ml-auto hidden items-center gap-2 xl:flex">
-            {account.isPlatformAdmin && (
-              <NavLink item={ADMIN_ITEM} pathname={pathname} />
-            )}
-            <Link
-              href="/settings"
-              aria-label="Settings"
-              aria-current={pathname.startsWith('/settings') ? 'page' : undefined}
-              className={cn(
-                'flex h-9 w-9 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal',
-                pathname.startsWith('/settings')
-                  ? 'bg-signal-50 text-signal'
-                  : 'text-stone hover:bg-paper-2 hover:text-ink'
-              )}
-            >
-              <Settings className="h-4 w-4" aria-hidden="true" />
-            </Link>
-
-            <div ref={accountWrapRef} className="relative">
-              <button
-                onClick={() => setAccountOpen((open) => !open)}
-                className="flex items-center gap-2 rounded-xl border border-sand bg-card py-1.5 pl-1.5 pr-2.5 text-left transition-colors hover:bg-paper-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
-                aria-expanded={accountOpen}
-                aria-haspopup="menu"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-ink text-xs font-bold text-white">
-                  {initials}
-                </span>
-                <span className="hidden max-w-32 2xl:block">
-                  <span className="block truncate text-xs font-semibold text-ink">{account.name || 'Account'}</span>
-                  <span className="block text-[10px] font-bold uppercase tracking-wide text-signal-600">{planLabel}</span>
-                </span>
-                <ChevronDown className={cn('h-3.5 w-3.5 text-stone transition-transform', accountOpen && 'rotate-180')} aria-hidden="true" />
-              </button>
-
-              {accountOpen && (
-                <div role="menu" className="absolute right-0 top-full mt-2 w-64 overflow-hidden rounded-2xl border border-sand bg-card p-2 shadow-xl">
-                  <div className="border-b border-sand px-3 pb-3 pt-2">
-                    <p className="truncate text-sm font-semibold text-ink">{account.name || 'Account'}</p>
-                    <p className="truncate text-xs text-stone">{account.email}</p>
-                    <span className="mt-2 inline-flex rounded-full bg-signal-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-signal-600">
-                      {planLabel} plan
-                    </span>
-                  </div>
-                  <Link role="menuitem" href="/settings" className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink-soft hover:bg-paper-2 hover:text-ink">
-                    <Settings className="h-4 w-4 text-stone" aria-hidden="true" />
-                    Account settings
-                  </Link>
-                  <button role="menuitem" onClick={handleSignOut} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-ink-soft hover:bg-signal-50 hover:text-signal">
-                    <LogOut className="h-4 w-4 text-stone" aria-hidden="true" />
-                    Sign out
-                  </button>
-                </div>
-              )}
-            </div>
+    <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-paper lg:grid-cols-[202px_minmax(0,1fr)] lg:grid-rows-1 xl:grid-cols-[218px_minmax(0,1fr)]">
+      <aside className="hidden min-h-0 flex-col overflow-y-auto bg-forest px-4 pb-4 pt-6 text-white lg:flex" aria-label="Workspace">
+        <BrandLink href="/dashboard" label="LeadZipp dashboard" dark className="mx-2" />
+        <nav className="mt-7 grid gap-1" aria-label="Workspace navigation">
+          {PRIMARY_LINKS.map((item) => <NavLink key={item.href} item={item} pathname={pathname} />)}
+          <div className="my-2 border-t border-white/15" />
+          {OTHER_LINKS.map((item) => <NavLink key={item.href} item={item} pathname={pathname} />)}
+          {account.isPlatformAdmin && <NavLink item={ADMIN_LINK} pathname={pathname} />}
+        </nav>
+        <div className="mt-auto pt-6">
+          <div className="mb-2 border-t border-white/15 px-3 pt-4">
+            <p className="truncate text-sm font-semibold" title={accountName}>{accountName}</p>
+            <p className="mt-0.5 text-xs text-white/70">{plan} plan</p>
           </div>
-
-          <button
-            ref={menuButtonRef}
-            onClick={() => setMenuOpen(true)}
-            aria-label="Open workspace menu"
-            aria-expanded={menuOpen}
-            className="ml-auto flex h-11 w-11 items-center justify-center rounded-xl text-ink-soft hover:bg-paper-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal xl:hidden"
-          >
-            <Menu className="h-5 w-5" aria-hidden="true" />
+          <NavLink item={SETTINGS_LINK} pathname={pathname} />
+          <button type="button" onClick={signOut} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-white/80 hover:bg-white/8 hover:text-white">
+            <LogOut className="size-4" aria-hidden="true" /> Sign out
           </button>
         </div>
+      </aside>
+
+      <header className="bg-forest px-3 pb-1 text-white lg:hidden">
+        <div className="flex min-h-14 items-center justify-between gap-3 px-1">
+          <BrandLink href="/dashboard" label="LeadZipp dashboard" dark />
+          <Dialog.Root open={menuOpen} onOpenChange={setMenuOpen}>
+            <Dialog.Trigger type="button" aria-label="Open workspace menu" className="flex size-11 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/12">
+              <Menu className="size-5" aria-hidden="true" />
+            </Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Backdrop className="fixed inset-0 z-50 bg-forest-900/55" />
+              <Dialog.Popup className="fixed inset-y-0 right-0 z-50 w-full max-w-[22rem] overflow-y-auto border-l border-sand bg-paper p-4 text-ink shadow-xl">
+                <div className="flex items-start justify-between gap-3 border-b border-sand pb-3">
+                  <div className="min-w-0 pt-1">
+                    <Dialog.Title className="font-display text-lg font-bold">Workspace</Dialog.Title>
+                    <Dialog.Description className="mt-0.5 truncate text-sm text-stone">
+                      {account.email || accountName} · {plan} plan
+                    </Dialog.Description>
+                  </div>
+                  <Dialog.Close type="button" aria-label="Close workspace menu" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-paper-2">
+                    <X className="size-5" aria-hidden="true" />
+                  </Dialog.Close>
+                </div>
+                <nav className="grid gap-1 py-3" aria-label="All workspace pages">
+                  {mobileLinks.map((item) => <NavLink key={item.href} item={item} pathname={pathname} variant="drawer" onClick={() => setMenuOpen(false)} />)}
+                </nav>
+                <button type="button" onClick={signOut} className="flex min-h-11 w-full items-center gap-2 rounded-lg border-t border-sand px-3 text-left text-sm font-semibold text-ink-soft hover:bg-paper-2">
+                  <LogOut className="size-4" aria-hidden="true" /> Sign out
+                </button>
+              </Dialog.Popup>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </div>
+
+        <nav className="flex gap-0.5" aria-label="Workspace navigation">
+          {PRIMARY_LINKS.map((item) => <NavLink key={item.href} item={item} pathname={pathname} variant="bar" />)}
+        </nav>
       </header>
 
-      {menuOpen && (
-        <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label="Workspace menu">
-          <button className="absolute inset-0 bg-forest-900/55 backdrop-blur-sm" onClick={() => setMenuOpen(false)} aria-label="Close workspace menu" />
-          <div className="absolute inset-x-3 top-3 max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl border border-sand bg-card p-3 shadow-2xl sm:left-auto sm:w-[420px]">
-            <div className="flex items-center gap-2 border-b border-sand px-2 pb-3">
-              <LzLogo />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-ink">{account.name || 'LeadZipp workspace'}</p>
-                <p className="truncate text-xs text-stone">{account.email || `${planLabel} plan`}</p>
-              </div>
-              <button ref={closeButtonRef} onClick={() => setMenuOpen(false)} aria-label="Close workspace menu" className="flex h-11 w-11 items-center justify-center rounded-xl text-stone hover:bg-paper-2 hover:text-ink">
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-            <nav className="grid gap-1 py-3 sm:grid-cols-2" aria-label="Mobile workspace navigation">
-              {mobileItems.map((item) => (
-                <NavLink key={item.href} item={item} pathname={pathname} compact onClick={() => setMenuOpen(false)} />
-              ))}
-            </nav>
-            <button onClick={handleSignOut} className="flex w-full items-center gap-2 rounded-xl border-t border-sand px-3 py-3 text-left text-sm font-medium text-ink-soft hover:bg-signal-50 hover:text-signal">
-              <LogOut className="h-4 w-4 text-stone" aria-hidden="true" />
-              Sign out
-            </button>
-          </div>
-        </div>
-      )}
-
-      <main id="main-content" className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 lg:py-7" tabIndex={-1}>
+      <main id="main-content" className="min-w-0 overflow-y-auto px-4 py-5 sm:px-6 xl:px-8 xl:py-7" tabIndex={-1}>
         {children}
       </main>
     </div>

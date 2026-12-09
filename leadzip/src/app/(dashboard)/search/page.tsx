@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import {
   LayoutGrid,
   List,
+  Rows3,
   Map as MapIcon,
   Download,
   CheckSquare,
@@ -16,7 +17,6 @@ import {
   Bell,
   Bookmark,
   Activity,
-  SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -44,10 +44,9 @@ import { SaveSearchModal } from '@/components/SaveSearchModal'
 import type { SavedSearch } from '@/types/saved-search'
 import { PLAN_POLICY } from '@/lib/planPolicy'
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
-import { countryName } from '@/lib/countries'
 
-type ViewMode = 'card' | 'table' | 'map'
-type ResultMode = 'all' | 'prospects'
+type ViewMode = 'list' | 'card' | 'table' | 'map'
+type ResultMode = 'all' | 'prospects' | 'research'
 type SortOption = 'outreach' | 'score_desc' | 'score_asc' | 'rating_desc' | 'name_asc'
 
 const SORT_LABELS: Record<SortOption, string> = {
@@ -87,12 +86,6 @@ const PROBLEM_TITLES: Record<string, string> = {
   signup_required: 'Sign in to search',
   unsupported_filters: 'These filters are unavailable here',
   search_session_expired: 'This search session expired',
-}
-
-function searchLabel(params: SearchParams) {
-  const radius = params.exactZip && params.zipCode ? 'ZIP code only' : params.radiusKm == null ? `${params.radiusMiles} miles` : `${params.radiusKm} km`
-  const country = params.countryCode && params.countryCode !== 'US' ? countryName(params.countryCode) : undefined
-  return [params.location || params.zipCode, country, params.category || 'All business types', radius].filter(Boolean).join(' · ')
 }
 
 // Radius options offered in international (km) mode. Reruns from history store
@@ -221,7 +214,8 @@ function EmptyState({
 function SearchPageInner() {
   const routeParams = useSearchParams()
   const pathname = usePathname()
-  const resultMode: ResultMode = routeParams.get('view') === 'prospects' ? 'prospects' : 'all'
+  const requestedView = routeParams.get('view')
+  const resultMode: ResultMode = requestedView === 'prospects' || requestedView === 'research' ? requestedView : 'all'
   // A different results view changes presentation only. Keep it out of the
   // search identity so switching views never runs the metered search again.
   const urlSearch = useMemo(() => {
@@ -258,7 +252,9 @@ function SearchPageInner() {
   const prospects = useMemo(() => shortlistWebsiteProspects(allLeads).map((lead) =>
     lead.emailConfidence === 'verified' ? lead : { ...lead, email: undefined, emailConfidence: undefined }
   ), [allLeads])
-  const leads = resultMode === 'prospects' ? prospects : allLeads
+  const researchLeads = useMemo(() =>
+    rankedLeads.filter(({ id }) => outreachByLeadId.get(id)?.priority === 'research'), [rankedLeads, outreachByLeadId])
+  const leads = resultMode === 'prospects' ? prospects : resultMode === 'research' ? researchLeads : allLeads
   const [mapCenter, setMapCenter] = useState<{ lat: number; lon: number } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [hasSearched, setHasSearched] = useState(false)
@@ -270,16 +266,15 @@ function SearchPageInner() {
   const [nextOffset, setNextOffset] = useState<number | undefined>(undefined)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [alternativeTotal, setAlternativeTotal] = useState<number | undefined>(undefined)
-  const [filtersOpen, setFiltersOpen] = useState(!queuedLocation)
-  const editingDuringSearch = useRef(false)
   const [formOverride, setFormOverride] = useState<{ url: string; params: SearchParams }>()
   const resultsHeading = useRef<HTMLHeadingElement>(null)
-  const [viewMode, setViewMode] = useState<ViewMode>('card')
+  const [viewMode, setViewMode] = useState<ViewMode>('list')
   const [sortOption, setSortOption] = useState<SortOption>('outreach')
   const [savedLeadIds, setSavedLeadIds] = useState<Set<string>>(new Set())
   const savedIdsStorageKey = useRef<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [selectionMode, setSelectionMode] = useState(resultMode)
+  const [selectionEnabled, setSelectionEnabled] = useState(false)
   const [totalFound, setTotalFound] = useState(0)
 
   const [searchMode, setSearchMode] = useState<'single' | 'bulk'>('single')
@@ -309,7 +304,6 @@ function SearchPageInner() {
   const [stale, setStale] = useState(false)
   const [coverageNote, setCoverageNote] = useState<string>()
   const pilotCoverage = overtureCoverageFromSource(dataSource)
-  const [sourceBannerDismissed, setSourceBannerDismissed] = useState(false)
   const [fetchedAt, setFetchedAt] = useState<string | null>(null)
   const [fromCache, setFromCache] = useState(false)
   const [locationLabel, setLocationLabel] = useState<string | null>(null)
@@ -319,11 +313,12 @@ function SearchPageInner() {
 
   if (selectionMode !== resultMode) {
     setSelectionMode(resultMode)
+    setSelectionEnabled(false)
     setSelectedIds(new Set())
   }
 
   useEffect(() => {
-    if (resultMode === 'all') {
+    if (resultMode !== 'prospects') {
       healthCheckAbortRef.current = true
       autoCheckScope.current = undefined
     }
@@ -476,7 +471,6 @@ function SearchPageInner() {
     if (searchInFlight.current) return
     const startedAt = Date.now()
     searchInFlight.current = true
-    editingDuringSearch.current = false
     const appending = offset !== undefined
     setLastAttempt({ mode: 'single', params, offset, checkWebsites })
     setSearchProblem(null)
@@ -549,12 +543,10 @@ function SearchPageInner() {
       setCoverageNote(result.coverageNote)
       setFetchedAt(result.fetchedAt ?? null)
       setFromCache(result.fromCache ?? false)
-      setSourceBannerDismissed(false)
       setLocationLabel(result.locationLabel ?? params.location ?? params.zipCode)
       if (checkWebsites && !result.degraded && !result.stale && !alternatives && result.source !== 'demo') {
         autoCheckScope.current = healthCheckScopeRef.current
       }
-      if (!editingDuringSearch.current) setFiltersOpen(false)
 
       // Aggregate usage only, with no search terms or personal data.
       track('search_run', {
@@ -667,7 +659,6 @@ function SearchPageInner() {
       setDegraded(false)
       setStale(false)
       setCoverageNote(undefined)
-      setSourceBannerDismissed(false)
       setNextOffset(undefined)
       setAlternativeTotal(undefined)
       setLastSearchParams(null)
@@ -775,8 +766,6 @@ function SearchPageInner() {
   }, [lastSearchParams])
 
   function editSearch() {
-    if (searchInFlight.current) editingDuringSearch.current = true
-    setFiltersOpen(true)
     requestAnimationFrame(() => {
       const field = document.getElementById(searchMode === 'bulk' ? 'bulkZipInput' : 'locationInput')
       field?.focus()
@@ -1091,12 +1080,6 @@ function SearchPageInner() {
 
   const showAlternatives = alternativeTotal !== undefined && allLeads.length > 0
   const initialLoading = allLeads.length === 0 && (isLoading || (queuedLocation && !hasSearched))
-  const compactParams = lastSearchParams ?? (queuedLocation ? {
-    ...initialValues,
-    zipCode: initialValues.zipCode ?? '',
-    radiusMiles: initialValues.radiusMiles ?? 25,
-    category: initialValues.category ?? '',
-  } : null)
   const currentFormOverride = formOverride?.url === urlSearch ? formOverride.params : undefined
   const area = lastSearchParams ?? currentFormOverride ?? initialValues
   const areaName = area.location?.trim() || area.zipCode?.trim()
@@ -1111,8 +1094,6 @@ function SearchPageInner() {
   const searchSuggestions = pilot && lastAttempt?.mode === 'single' ? tradeSearchSuggestions(lastAttempt.params) : []
   const showFewMatches = !isLoading && !isLoadingMore && !searchProblem && !showAlternatives &&
     !degraded && !stale && totalFound > 0 && totalFound <= 3 && allLeads.length > 0 && searchSuggestions.length > 0
-  const researchLeads = resultMode === 'prospects'
-    ? rankedLeads.filter(({ id }) => outreachByLeadId.get(id)?.priority === 'research').slice(0, 3) : []
   const secondaryAction = 'inline-flex min-h-11 items-center gap-2 rounded-full border border-sand bg-card px-4 text-sm font-semibold text-ink-soft transition-colors hover:bg-paper-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal disabled:opacity-60'
   const refinementActions = searchSuggestions.map(({ label, params }) => (
     <button key={label} type="button" className={secondaryAction} onClick={() => runRefinedSearch(params)}>{label}</button>
@@ -1127,100 +1108,83 @@ function SearchPageInner() {
 
   function changeResultMode(mode: ResultMode) {
     if (mode === resultMode) return
-    if (mode === 'all') {
+    if (mode !== 'prospects') {
       healthCheckAbortRef.current = true
       autoCheckScope.current = undefined
     }
     const url = new URL(window.location.href)
-    if (mode === 'prospects') url.searchParams.set('view', mode)
-    else url.searchParams.delete('view')
+    if (mode === 'all') url.searchParams.delete('view')
+    else url.searchParams.set('view', mode)
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
   }
 
+  const resultArea = locationLabel || areaName
+  const resultTrade = area.category && area.category !== 'Custom Keyword' ? area.category : area.keyword
+  const resultsTitle = showAlternatives ? `Other businesses near ${resultArea ?? 'your search'}`
+    : searchedZipCount > 1 ? `${resultTrade || 'Businesses'} across ${searchedZipCount} ZIP codes`
+      : resultArea ? `${resultTrade || 'Businesses'} in ${resultArea}` : 'Search results'
+  const resultCount = showAlternatives ? (alternativeTotal ?? 0) : totalFound
+  const resultTabs = (
+    <div className="flex min-w-0 flex-wrap border-b border-sand pl-1 sm:pl-2" role="group" aria-label="Filter results">
+      {([
+        ['prospects', 'Verified', prospects.length],
+        ['research', 'Needs research', researchLeads.length],
+        ['all', 'All leads', resultCount],
+      ] as const).map(([mode, label, count]) => (
+        <button key={mode} type="button" aria-pressed={resultMode === mode} onClick={() => changeResultMode(mode)}
+          className={cn('focus-signal flex min-h-11 items-center gap-1 border-b-[3px] px-2 text-xs font-semibold sm:px-3',
+            resultMode === mode ? 'border-signal text-forest' : 'border-transparent text-stone hover:text-forest')}>
+          {label}
+          <span className={cn('rounded-sm px-1.5 py-0.5 tabular-nums', resultMode === mode ? 'bg-emerald-50 text-forest' : 'bg-paper-2 text-stone')}>{count.toLocaleString()}</span>
+        </button>
+      ))}
+    </div>
+  )
+  const sourceFooter = (
+    <div className="space-y-1 border-t border-sand px-4 py-3 text-xs text-stone">
+      <p><Link href="/lead-scoring-methodology" className="focus-signal rounded-sm underline underline-offset-2 hover:text-forest">How LeadZipp checks websites</Link></p>
+      {pilotCoverage ? <p>
+        <a className="rounded-sm underline underline-offset-2" href={OVERTURE_ATTRIBUTION_URL}>Overture Maps Places</a>
+        {' · '}<a className="rounded-sm underline underline-offset-2" href={OVERTURE_LICENSE_URL}>Data license</a>.
+        {coverageNote ? ` ${coverageNote}` : pilotCoverage === 'limited' ? ` ${OVERTURE_LIMITED_COVERAGE}` : ''}
+        </p> : dataSource && dataSource !== 'demo' && <p>Listings from {sourceLabel(dataSource)}.</p>}
+      {pilotCoverage && <p>Postal code data from <a className="underline underline-offset-2" href="https://www.geonames.org/">GeoNames</a> and <a className="underline underline-offset-2" href="https://postcodes.io/">Postcodes.io</a>.</p>}
+    </div>
+  )
+  const showResults = allLeads.length > 0 || (hasSearched && !searchProblem && !isLoading)
+  const listResults = resultMode !== 'all' || viewMode === 'list'
+  const emptyResultView = resultMode === 'research' ? 'None of the loaded listings need a website lookup.'
+    : loadingWebsiteCache || healthCheckProgress ? 'Looking for verified website issues.'
+      : candidateWebsites.length === 0 ? 'None of the loaded listings have a website to check.'
+        : 'No verified website issues in the checks so far.'
+
   return (
-    <div className="mx-auto max-w-[1720px] space-y-4 sm:space-y-5">
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Find leads</h1>
-          <Link href={marketHref} className="focus-signal inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-semibold text-signal underline-offset-4 hover:underline">
-            <TrendingUp className="size-4 shrink-0" aria-hidden="true" />
-            Compare business categories
-          </Link>
-        </div>
-        {filtersOpen && <p className="mt-1 text-sm text-ink-soft">Find businesses to contact by ZIP code, postal code, or city.</p>}
+    <div className="mx-auto max-w-[1440px] space-y-4 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h1 className="font-display text-[2rem] font-bold leading-none tracking-[-0.045em] text-ink sm:text-[2.75rem]">Find leads</h1>
+        <Link href={marketHref} className="focus-signal inline-flex min-h-10 items-center gap-1.5 rounded-sm text-xs font-semibold text-forest underline-offset-4 hover:underline">
+          <TrendingUp className="size-3.5 shrink-0" aria-hidden="true" /> Market gaps
+        </Link>
       </div>
 
-      <div>
-        <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-sand bg-paper-2 p-1" role="group" aria-label="Find leads view">
-          <button type="button" aria-pressed={resultMode === 'all'} onClick={() => changeResultMode('all')}
-            className={cn('min-h-11 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-signal', resultMode === 'all' ? 'bg-card text-ink shadow-sm' : 'text-ink-soft')}>
-            All businesses
-          </button>
-          <button type="button" aria-pressed={resultMode === 'prospects'} onClick={() => changeResultMode('prospects')}
-            className={cn('min-h-11 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-signal', resultMode === 'prospects' ? 'bg-card text-ink shadow-sm' : 'text-ink-soft')}>
-            Website prospects
-          </button>
-        </div>
-        {filtersOpen && (
-          <p className="mt-2 max-w-2xl text-sm text-ink-soft">
-            {resultMode === 'all'
-              ? 'See local listings ranked by outreach priority, with a reason on each result.'
-              : 'Find verified website issues. Searches reuse recent checks and can check up to five listed sites.'}
-          </p>
-        )}
-      </div>
-
-      {!filtersOpen && compactParams && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-sand bg-card px-4 py-2">
-          <div className="min-w-0">
-            <p className="break-words text-sm font-semibold text-ink">{searchLabel(compactParams)}</p>
-            {(compactParams.keyword || compactParams.websiteUnlisted || compactParams.hasWebsite || compactParams.hasPhone || compactParams.excludeSaved) && (
-              <p className="break-words text-xs text-stone">
-                {[
-                  compactParams.keyword,
-                  compactParams.websiteUnlisted ? 'Website unlisted' : undefined,
-                  compactParams.hasWebsite ? 'Website listed' : undefined,
-                  compactParams.hasPhone ? 'Phone listed' : undefined,
-                  compactParams.excludeSaved ? 'Already saved hidden' : undefined,
-                ].filter(Boolean).join(' · ')}
-              </p>
-            )}
-          </div>
-          <button type="button" onClick={editSearch} className={`${secondaryAction} shrink-0`} aria-expanded={filtersOpen} aria-controls="lead-search-editor">
-            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-            Edit search
-          </button>
-        </div>
-      )}
-
-      <div id="lead-search-editor" hidden={!filtersOpen && Boolean(compactParams)}>
-        <SearchFilters
-          key={currentFormOverride ? JSON.stringify(currentFormOverride) : urlSearch}
-          onSearch={(params, checkWebsites) => {
-            if (checkWebsites) changeResultMode('prospects')
-            void handleSearch(params, undefined, undefined, checkWebsites)
-          }}
-          onBulkSearch={handleBulkSearch}
-          isLoading={isLoading || isLoadingMore}
-          initialValues={currentFormOverride ?? initialValues}
-          searchMode={searchMode}
-          onSearchModeChange={setSearchMode}
-          maxBulkZips={maxBulkZips}
-          bulkEnabled={userPlan !== 'free'}
-          websiteProspects={resultMode === 'prospects'}
-        />
-      </div>
-
-      {pilot && filtersOpen && searchProblem?.code !== 'outside_coverage' && (
-        <SearchCoverage onSelect={searchExample} disabled={isLoading || isLoadingMore} />
-      )}
-
-      {pilot && filtersOpen && (
-        <p className="text-xs text-stone">
-          Postal code data from <a className="underline underline-offset-2" href="https://www.geonames.org/">GeoNames</a> and{' '}
-          <a className="underline underline-offset-2" href="https://postcodes.io/">Postcodes.io</a>.
-        </p>
-      )}
+      <SearchFilters
+        key={currentFormOverride ? JSON.stringify(currentFormOverride) : urlSearch}
+        onSearch={(params, checkWebsites) => {
+          changeResultMode(checkWebsites ? 'prospects' : 'all')
+          void handleSearch(params, undefined, undefined, checkWebsites)
+        }}
+        onBulkSearch={(params, zips) => {
+          changeResultMode('all')
+          void handleBulkSearch(params, zips)
+        }}
+        isLoading={isLoading || isLoadingMore}
+        initialValues={currentFormOverride ?? initialValues}
+        searchMode={searchMode}
+        onSearchModeChange={setSearchMode}
+        maxBulkZips={maxBulkZips}
+        bulkEnabled={userPlan !== 'free'}
+        initialWebsiteProspects={resultMode === 'prospects' || (!queuedLocation && !hasSearched)}
+      />
 
       {pilot && !currentFormOverride && (Number(searchParams.get('minRating')) > 0 || Number(searchParams.get('minReviews')) > 0) && (
         <p className="text-sm text-stone" role="status">Ratings and reviews are unavailable in these listings. This search uses your other filters.</p>
@@ -1228,19 +1192,11 @@ function SearchPageInner() {
 
       <section className="min-w-0 space-y-4" aria-label="Lead search results" aria-busy={initialLoading || isLoading || isLoadingMore}>
         {(initialLoading || isLoading) && (
-          <p className={initialLoading && !filtersOpen ? 'sr-only' : 'flex items-center gap-2 text-sm text-stone'} role="status">
+          <p className="flex items-center gap-2 text-sm text-stone" role="status">
             <Loader2 className="h-4 w-4 shrink-0 text-signal motion-safe:animate-spin" aria-hidden="true" />
             {bulkProgress ? `Searching ${bulkProgress.total} ZIP codes (${bulkProgress.done} complete)…` : 'Searching for businesses…'}
           </p>
         )}
-        {initialLoading && !filtersOpen && (
-          <div className="space-y-4" aria-hidden="true">
-            <div className="h-24 rounded-xl bg-paper-2 motion-safe:animate-pulse sm:h-11 sm:max-w-sm" />
-            <div className="h-32 rounded-xl bg-paper-2 motion-safe:animate-pulse sm:h-16" />
-            <div className="h-24 rounded-xl bg-paper-2 motion-safe:animate-pulse sm:h-11" />
-          </div>
-        )}
-
         {searchProblem && (
           <div role="alert" className="rounded-2xl border border-sand bg-paper-2 p-4 text-ink-soft">
             <h2 className="font-display text-base font-semibold text-ink">
@@ -1284,13 +1240,6 @@ function SearchPageInner() {
           </div>
         )}
 
-        {showFewMatches && (
-          <div className="rounded-xl border border-sand bg-paper-2 px-4 py-3">
-            <p className="text-sm font-semibold text-ink">Only {totalFound} {totalFound === 1 ? 'business matches' : 'businesses match'} this search</p>
-            <div className="mt-2 flex flex-wrap gap-2">{refinementActions}</div>
-          </div>
-        )}
-
         {stale && allLeads.length > 0 && (
           <p role="status" className="rounded-xl border border-sand bg-paper-2 px-4 py-3 text-sm text-ink-soft">
             Showing the last available results{fetchedAt ? ` from ${formatAge(fetchedAt)}` : ''}. A fresh search could not finish.
@@ -1307,28 +1256,27 @@ function SearchPageInner() {
           <p className="text-sm font-semibold text-stone">Previous results{lastSearchParams ? ` for ${lastSearchParams.location || lastSearchParams.zipCode}` : ''}</p>
         )}
 
-        {/* Results toolbar */}
-        {(allLeads.length > 0 || (hasSearched && !searchProblem && !isLoading)) && (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h2 ref={resultsHeading} tabIndex={-1} className="font-display text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-signal">
-                  {resultMode === 'prospects' ? 'Website prospect shortlist' : showAlternatives ? `Other businesses near ${locationLabel ?? 'your search'}` : 'Search results'}
-                </h2>
-                <p className="mt-0.5 text-sm text-ink-soft" role="status">
-                  {resultMode === 'prospects' ? (prospects.length === 1 ? '1 business with a checked website issue' : `${prospects.length} businesses with checked website issues`)
-                    : showAlternatives ? `Showing ${allLeads.length.toLocaleString()} of ${alternativeTotal.toLocaleString()} nearby listings`
-                      : searchedZipCount > 1 ? `${totalFound.toLocaleString()} combined results across ${searchedZipCount} ZIP codes`
-                        : `${totalFound.toLocaleString()} matches${lastSearchParams?.exactZip ? ` in ZIP ${lastSearchParams.zipCode}` : locationLabel ? ` near ${locationLabel}` : ''}`}
-                  {resultMode === 'all' && !showAlternatives && nextOffset !== undefined && ` · ${allLeads.length.toLocaleString()} loaded`}
-                </p>
-                {fetchedAt && !stale && !pilotCoverage && (
-                  <p className="mt-1 text-xs text-stone">{fromCache ? 'Cached results' : `From ${sourceLabel(dataSource)}`} · fetched {formatAge(fetchedAt)}</p>
-                )}
-                {noResultZips.length > 0 && <p className="mt-1 text-sm text-ink-soft">No matching listings for {noResultZips.join(', ')}.</p>}
-                {failedBulkZips.length > 0 && <p className="mt-1 text-sm text-ink-soft">Could not search {failedBulkZips.join(', ')}.</p>}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-end gap-2">
+        {showResults && (
+          <div className="relative">
+            <div className="min-w-0">
+              <h2 ref={resultsHeading} tabIndex={-1} className="focus-signal rounded-sm font-display text-2xl font-bold leading-tight tracking-[-0.035em] text-ink sm:text-[1.85rem] lg:pr-28">{resultsTitle}</h2>
+              <p className="mt-1 pr-28 text-sm text-stone lg:pr-0" role="status">
+                {resultCount.toLocaleString()} matching {resultCount === 1 ? 'business' : 'businesses'}
+                {dataSource === 'demo' && ' · Sample data'}
+                {nextOffset !== undefined && ` · ${allLeads.length.toLocaleString()} loaded`}
+                {resultMode === 'prospects' && healthCheckProgress && ` · Checking sites (${healthCheckProgress.done}/${healthCheckProgress.total})`}
+              </p>
+              {fetchedAt && !stale && !pilotCoverage && (
+                <p className="mt-1 text-xs text-stone">{fromCache ? 'Cached' : sourceLabel(dataSource)} · fetched {formatAge(fetchedAt)}</p>
+              )}
+              {noResultZips.length > 0 && <p className="mt-1 text-sm text-stone">No matching listings for {noResultZips.join(', ')}.</p>}
+              {failedBulkZips.length > 0 && <p className="mt-1 text-sm text-stone">Could not search {failedBulkZips.join(', ')}.</p>}
+            </div>
+            {allLeads.length > 0 && <details className="absolute -bottom-2 right-0 z-10 lg:bottom-auto lg:top-0">
+              <summary className="focus-signal flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-md px-1 text-xs font-semibold text-forest [&::-webkit-details-marker]:hidden">
+                Result actions <ChevronDown className="size-3.5" aria-hidden="true" />
+              </summary>
+              <div className="absolute right-0 top-full flex w-max max-w-[min(20rem,calc(100vw_-_2.5rem))] flex-wrap items-center gap-2 rounded-xl border border-sand bg-card p-3 shadow-lg">
                 {leads.length > 0 && !isLoading && (
                   <button
                     onClick={() => handleSelectAllVisible(!allVisibleSelected)}
@@ -1364,7 +1312,7 @@ function SearchPageInner() {
                 )}
 
                 {/* Save this search */}
-                {leads.length > 0 && !isLoading && !showAlternatives && resultMode === 'all' && lastSearchParams && (
+                {leads.length > 0 && !isLoading && !showAlternatives && lastSearchParams && (
                   <button
                     onClick={() => setSaveModalOpen(true)}
                     className="flex items-center gap-1.5 rounded-full border border-sand bg-card px-3 py-2 text-xs font-medium text-ink-soft shadow-card transition-colors hover:bg-paper-2"
@@ -1386,14 +1334,24 @@ function SearchPageInner() {
                   </div>
                 )}
 
+                {listResults && leads.length > 0 && (
+                  <button type="button" aria-pressed={selectionEnabled} onClick={() => setSelectionEnabled((enabled) => !enabled)} className={secondaryAction}>
+                    <CheckSquare className="size-3.5" aria-hidden="true" /> {selectionEnabled ? 'Hide row checkboxes' : 'Show row checkboxes'}
+                  </button>
+                )}
+
                 {/* View toggle */}
                 {resultMode === 'all' && <div className="flex rounded-full border border-sand bg-card p-0.5 shadow-card">
+                  <button type="button" onClick={() => setViewMode('list')} aria-label="List view" aria-pressed={viewMode === 'list'}
+                    className={cn('flex size-10 items-center justify-center rounded-full', viewMode === 'list' ? 'bg-signal text-white' : 'text-stone hover:text-ink-soft')}>
+                    <Rows3 className="h-4 w-4" aria-hidden="true" />
+                  </button>
                   <button
                     onClick={() => setViewMode('card')}
                     aria-label="Card view"
                     aria-pressed={viewMode === 'card'}
                     className={cn(
-                      'flex h-7 w-7 items-center justify-center rounded-full transition-all',
+                      'flex h-10 w-10 items-center justify-center rounded-full transition-all',
                       viewMode === 'card'
                         ? 'bg-signal text-white shadow-sm'
                         : 'text-stone hover:text-ink-soft'
@@ -1406,7 +1364,7 @@ function SearchPageInner() {
                     aria-label="Table view"
                     aria-pressed={viewMode === 'table'}
                     className={cn(
-                      'hidden lg:flex h-7 w-7 items-center justify-center rounded-full transition-all',
+                      'flex h-10 w-10 items-center justify-center rounded-full transition-all',
                       viewMode === 'table'
                         ? 'bg-signal text-white shadow-sm'
                         : 'text-stone hover:text-ink-soft'
@@ -1419,7 +1377,7 @@ function SearchPageInner() {
                     aria-label="Map view"
                     aria-pressed={viewMode === 'map'}
                     className={cn(
-                      'flex h-7 w-7 items-center justify-center rounded-full transition-all',
+                      'flex h-10 w-10 items-center justify-center rounded-full transition-all',
                       viewMode === 'map'
                         ? 'bg-signal text-white shadow-sm'
                         : 'text-stone hover:text-ink-soft'
@@ -1428,9 +1386,11 @@ function SearchPageInner() {
                     <MapIcon className="h-3.5 w-3.5 shrink-0" />
                   </button>
                 </div>}
+
               </div>
-            </div>
-          )}
+            </details>}
+          </div>
+        )}
 
           {actionNotice && (
             <div
@@ -1455,116 +1415,57 @@ function SearchPageInner() {
             </div>
           )}
 
-          {/* Data source banner */}
-          {!isLoading && allLeads.length > 0 && !sourceBannerDismissed && dataSource && dataSource !== 'google_places' && dataSource !== 'foursquare' && (
-            <div className={cn(
-              'flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm',
-              dataSource === 'demo'
-                ? 'border-amber-200 bg-amber-50 text-amber-800'
-                : 'border-sand bg-paper-2 text-ink-soft'
-            )}>
-              <span>
-                {dataSource === 'demo' ? (
-                  <>
-                    <span className="font-semibold">Demo data:</span> these are sample businesses, not real leads.{' '}
-                    Add a <span className="font-medium">GOOGLE_PLACES_API_KEY</span> in your Vercel environment variables to get real results.
-                  </>
-                ) : pilotCoverage ? (
-                  <>
-                    <a className="font-medium underline underline-offset-2" href={OVERTURE_ATTRIBUTION_URL}>Overture Maps Places</a>
-                    {' · '}<a className="underline underline-offset-2" href={OVERTURE_LICENSE_URL}>Data license</a>.
-                    {coverageNote ? ` ${coverageNote}` : pilotCoverage === 'limited' ? ` ${OVERTURE_LIMITED_COVERAGE}` : ''}
-                  </>
-                ) : (
-                  <>Data from <span className="font-medium">{sourceLabel(dataSource)}</span> · Contact details may be limited</>
-                )}
-              </span>
-              <button
-                onClick={() => setSourceBannerDismissed(true)}
-                aria-label="Dismiss"
-                className="shrink-0 rounded p-0.5 hover:bg-black/10 transition-colors"
-              >
-                <X className="h-3.5 w-3.5 shrink-0" />
-              </button>
+          {resultMode === 'prospects' && allLeads.length > 0 && !isLoading &&
+            (prospects.length === 0 || loadingWebsiteCache || websiteCacheFailed || websiteCheckLimitReached ||
+              healthCheckProgress || (prospects.length < WEBSITE_PROSPECT_LIMIT && websitesToCheck.length > 0)) && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-stone">
+              <p role="status">
+                {loadingWebsiteCache ? 'Looking up recent website checks…'
+                  : websiteCheckLimitReached ? 'Website check allowance used'
+                  : candidateWebsites.length === 0 ? 'The loaded listings have no website links'
+                  : `${candidateWebsites.length - uncheckedWebsites.length} sites checked · ${unattemptedWebsites.length} unchecked${unavailableWebsiteCount ? ` · ${unavailableWebsiteCount} unavailable` : ''}`}
+                {websiteCheckNotice && !healthCheckProgress && ` · ${websiteCheckNotice}`}
+              </p>
+              {healthCheckProgress ? (
+                <button type="button" onClick={() => { healthCheckAbortRef.current = true }} className="focus-signal min-h-9 rounded-md font-semibold text-forest">Stop after current check</button>
+              ) : websiteCacheFailed ? (
+                <button type="button" onClick={() => setWebsiteCacheFailed(false)} className="focus-signal min-h-9 rounded-md font-semibold text-forest">Retry saved checks</button>
+              ) : !websiteCheckLimitReached && prospects.length < WEBSITE_PROSPECT_LIMIT && websitesToCheck.length > 0 && !loadingWebsiteCache && (
+                <button type="button" disabled={isLoadingMore} onClick={() => void handleBatchHealthCheck()} className="focus-signal inline-flex min-h-9 items-center gap-1 rounded-md font-semibold text-forest">
+                  <Activity className="size-3.5" aria-hidden="true" />
+                  {unattemptedWebsites.length ? 'Check' : 'Retry'} {websitesToCheck.length === 1 ? '1 website' : `up to ${websitesToCheck.length} websites`}
+                </button>
+              )}
             </div>
           )}
 
-          {resultMode === 'prospects' && allLeads.length > 0 && (
-            <>
-              <div className="rounded-2xl border border-sand bg-card p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="font-display text-base font-semibold text-ink">Check websites for issues</h3>
-                    <p className="mt-1 text-sm text-ink-soft" role="status">
-                      {loadingWebsiteCache ? 'Looking up recent website checks…' : candidateWebsites.length === 0
-                        ? 'The loaded listings have no website links. Load more businesses or change your search.'
-                        : `${candidateWebsites.length - uncheckedWebsites.length} checked · ${unattemptedWebsites.length} unchecked${unavailableWebsiteCount ? ` · ${unavailableWebsiteCount} unavailable` : ''}`}
-                    </p>
-                  </div>
-                  {healthCheckProgress ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm text-stone" role="status">Checking {healthCheckProgress.done}/{healthCheckProgress.total} websites…</span>
-                      <button type="button" className={secondaryAction} onClick={() => { healthCheckAbortRef.current = true }}>Stop after current check</button>
-                    </div>
-                  ) : !websiteCheckLimitReached && prospects.length < WEBSITE_PROSPECT_LIMIT && websitesToCheck.length > 0 && (
-                    <button type="button" onClick={() => void handleBatchHealthCheck()} disabled={isLoading || isLoadingMore || loadingWebsiteCache} className={secondaryAction}>
-                      <Activity className="h-4 w-4" aria-hidden="true" />
-                      {unattemptedWebsites.length ? 'Check' : 'Retry'} {websitesToCheck.length === 1 ? '1 website' : `up to ${websitesToCheck.length} websites`}
-                    </button>
-                  )}
-                </div>
-                {websiteCacheFailed && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <p className="text-sm text-ink-soft" role="status">Recent checks could not be loaded.</p>
-                    <button type="button" className={secondaryAction} disabled={Boolean(healthCheckProgress)} onClick={() => setWebsiteCacheFailed(false)}>Retry saved checks</button>
-                  </div>
-                )}
-                {websiteCheckLimitReached && !websiteCheckNotice && <p className="mt-2 text-sm text-ink-soft" role="status">Your website check allowance has been reached.</p>}
-                {websiteCheckNotice && <p className="mt-2 text-sm text-ink-soft" role="status">{websiteCheckNotice}</p>}
-                {prospects.length === 0 && !loadingWebsiteCache && !healthCheckProgress && (
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3">
-                    {candidateWebsites.length > 0 && !websiteCheckLimitReached && (
-                      <p className="text-sm text-ink-soft">
-                        {candidateWebsites.length > uncheckedWebsites.length || unavailableWebsiteCount > 0
-                          ? 'No confirmed issues in the checks so far.'
-                          : 'When a check confirms an issue, the business appears here.'}
-                      </p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => changeResultMode('all')}
-                      className="focus-signal inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-signal underline-offset-4 hover:underline"
-                    >
-                      See ranked businesses
-                    </button>
-                  </div>
-                )}
-              </div>
-              {prospects.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="font-display font-semibold text-ink">Verified website opportunities</h3>
-                  <WebsiteProspectList leads={prospects} savedIds={savedLeadIds} selectedIds={selectedIds}
-                    onSave={handleSave} onSelect={handleSelect} />
-                </div>
-              )}
-              {researchLeads.length > 0 && (
-                <div className="rounded-xl border border-sand bg-paper-2 px-4 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-x-4">
-                    <h3 className="font-display font-semibold text-ink">Worth researching</h3>
-                    <button type="button" className="focus-signal inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-signal underline-offset-4 hover:underline" onClick={() => changeResultMode('all')}>See ranked businesses</button>
-                  </div>
-                  <ul className="divide-y divide-sand">
-                    {researchLeads.map((lead) => (
-                      <li key={lead.id} className="py-2 text-sm">
-                        <p className="font-semibold text-ink">{lead.businessName}</p>
-                        <p className="text-ink-soft">{outreachByLeadId.get(lead.id)?.reason}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </>
-          )}
+          {allLeads.length > 0 && (listResults ? (
+            <WebsiteProspectList
+              key={resultMode}
+              leads={resultMode === 'all' ? sortedLeads : leads}
+              opportunities={outreachByLeadId}
+              savedIds={savedLeadIds}
+              selectedIds={selectedIds}
+              selectionEnabled={selectionEnabled || selectedCount > 0}
+              actionError={actionNotice?.tone !== 'success' ? actionNotice?.message : undefined}
+              emptyMessage={emptyResultView}
+              tabs={resultTabs}
+              footer={sourceFooter}
+              onSave={handleSave}
+              onSelect={handleSelect}
+              renderTools={(lead) => <LeadCard
+                lead={lead}
+                outreach={outreachByLeadId.get(lead.id)}
+                onSave={handleSave}
+                onEmailFound={handleEmailFound}
+                onWebsiteCheck={handleWebsiteCheck}
+                isSaved={savedLeadIds.has(lead.id)}
+                isSelected={selectedIds.has(lead.id)}
+                onSelect={handleSelect}
+                distanceUnit={lastSearchParams?.radiusKm != null ? 'km' : 'mi'}
+              />}
+            />
+          ) : <div className="overflow-hidden rounded-xl border border-sand bg-card">{resultTabs}</div>)}
 
           {/* Loading skeletons */}
           {initialLoading && viewMode === 'card' && (
@@ -1591,22 +1492,6 @@ function SearchPageInner() {
 
           {initialLoading && viewMode === 'map' && (
             <div className="h-96 motion-safe:animate-pulse rounded-2xl bg-sand" />
-          )}
-
-          {resultMode === 'all' && allLeads.length > 0 && (
-            <details className="group rounded-xl border border-sand bg-card px-3 text-sm">
-              <summary className="focus-signal flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 rounded-lg py-2 [&::-webkit-details-marker]:hidden">
-                <ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
-                <span className="font-semibold text-ink">How ranking works</span>
-                <span className="text-stone">Checked issues come first.</span>
-              </summary>
-              <dl className="space-y-1.5 pb-2 text-ink-soft sm:pl-6">
-                <div><dt className="inline font-semibold text-ink">Verified opportunity.</dt>{' '}<dd className="inline">A recent website check found a specific issue.</dd></div>
-                <div><dt className="inline font-semibold text-ink">Worth researching.</dt>{' '}<dd className="inline">The directory has no website listed. Confirm whether the business has one.</dd></div>
-                <div><dt className="inline font-semibold text-ink">Directory match.</dt>{' '}<dd className="inline">A business in your search area with no confirmed website issue.</dd></div>
-              </dl>
-              <p className="pb-3 text-stone sm:pl-6">Ranks reflect the results you’ve loaded so far.</p>
-            </details>
           )}
 
           {/* Results */}
@@ -1654,6 +1539,15 @@ function SearchPageInner() {
             />
           )}
 
+          {allLeads.length > 0 && !listResults && sourceFooter}
+
+        {showFewMatches && (
+          <div className="rounded-xl border border-sand bg-paper-2 px-4 py-3">
+            <p className="text-sm font-semibold text-ink">Only {totalFound} {totalFound === 1 ? 'business matches' : 'businesses match'} this search</p>
+            <div className="mt-2 flex flex-wrap gap-2">{refinementActions}</div>
+          </div>
+        )}
+
           {nextOffset !== undefined && lastSearchParams && !showAlternatives && (
             <div className="flex justify-center">
               <button type="button" className={secondaryAction}
@@ -1679,6 +1573,13 @@ function SearchPageInner() {
             )
           )}
       </section>
+
+      {pilot && !hasSearched && searchProblem?.code !== 'outside_coverage' && (
+        <div className="space-y-2">
+          <SearchCoverage onSelect={searchExample} disabled={isLoading || isLoadingMore} />
+          <p className="text-xs text-stone">Postal code data from <a className="underline underline-offset-2" href="https://www.geonames.org/">GeoNames</a> and <a className="underline underline-offset-2" href="https://postcodes.io/">Postcodes.io</a>.</p>
+        </div>
+      )}
 
       {/* Floating bulk action bar */}
       {selectedCount > 0 && (

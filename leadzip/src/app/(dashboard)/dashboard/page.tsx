@@ -4,7 +4,6 @@ import { StatsCards } from '@/components/dashboard/StatsCards'
 import { LeadChart } from '@/components/dashboard/LeadChart'
 import { DashboardRecentSearches } from '@/components/dashboard/DashboardRecentSearches'
 import { ProspectingOverview, type DashboardFollowUp } from '@/components/dashboard/ProspectingOverview'
-import { MOCK_PROFILE } from '@/lib/mock-auth'
 import { TrialStartedTracker, type BillingPeriod } from '@/lib/analytics'
 import { SearchHistory } from '@/types/lead'
 import { normalizeWebsiteCheckEvidence } from '@/lib/leadOpportunity'
@@ -22,13 +21,6 @@ const FIND_LEADS_NOTICE_END = Date.parse('2027-01-02T00:00:00-08:00')
  */
 function normalizePlan(value: string | null | undefined): string {
   return value === 'pro' || value === 'agency' ? value : 'unknown'
-}
-
-function getGreeting(now: Date): string {
-  const hour = now.getHours()
-  if (hour < 12) return 'Good morning'
-  if (hour < 17) return 'Good afternoon'
-  return 'Good evening'
 }
 
 const MOCK_STATS = {
@@ -118,7 +110,6 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   let checkoutActivated = false
   let existingTrialStarted = false
   const now = new Date()
-  const greeting = getGreeting(now)
 
   // Start with the selected plan, then prefer the confirmed subscription.
   let conversionPlan = normalizePlan(params.plan)
@@ -131,7 +122,6 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   // without a backend). A real logged-in user must never see fabricated numbers.
   let stats = MOCK_STATS
   let searches: SearchHistory[] = MOCK_SEARCHES
-  let firstName = MOCK_PROFILE.fullName.split(' ')[0]
   let showFirstSearchGuide = false
   let showFindLeadsUpdate = false
   let accountId: string | undefined
@@ -142,7 +132,6 @@ export default async function DashboardPage({ searchParams }: PageProps) {
     // with the user's real rows below.
     stats = { totalLeads: 0, savedLeads: 0, exportedLeads: 0, searchesThisMonth: 0 }
     searches = []
-    firstName = 'there'
     try {
       const { createClient } = await import('@/lib/supabase/server')
       const supabase = await createClient()
@@ -197,10 +186,10 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       }
 
       if (userId) {
-        // usage_limits / users_profile use .maybeSingle(): a brand-new user has
+        // usage_limits uses .maybeSingle(): a brand-new user has
         // no row yet, and .single() errors on zero rows (which previously left
         // the mock 847/23/5/12 numbers in place). Every metric defaults to 0.
-        const [usageRes, searchRes, profileRes, totalsRes, followUpsRes] = await Promise.all([
+        const [usageRes, searchRes, totalsRes, followUpsRes] = await Promise.all([
           supabase
             .from('usage_limits')
             .select('*')
@@ -212,11 +201,6 @@ export default async function DashboardPage({ searchParams }: PageProps) {
             .eq('user_id', userId)
             .order('created_at', { ascending: false })
             .limit(5),
-          supabase
-            .from('users_profile')
-            .select('*')
-            .eq('id', userId)
-            .maybeSingle(),
           supabase
             .from('search_history')
             .select('result_count')
@@ -273,10 +257,6 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           createdAt: s.created_at,
         }))
 
-        const fullName = profileRes.data?.full_name || user?.email || ''
-        firstName =
-          fullName.split(' ')[0] ||
-          (user?.email ? user.email.split('@')[0] : 'there')
       }
     } catch {
       // Non-fatal — keep the clean zero/empty state (set above); a configured
@@ -286,7 +266,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
 
   const categoryCount: Record<string, number> = {}
   for (const s of searches) {
-    if (s.category) categoryCount[s.category] = (categoryCount[s.category] ?? 0) + (s.resultCount || 1)
+    if (s.category) categoryCount[s.category] = (categoryCount[s.category] ?? 0) + s.resultCount
   }
   const CHART_DATA = Object.entries(categoryCount).length > 0
     ? Object.entries(categoryCount)
@@ -298,7 +278,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       : CHART_FALLBACK
 
   return (
-    <div className="mx-auto max-w-7xl space-y-7">
+    <div className="mx-auto max-w-7xl space-y-5 sm:space-y-7">
       {existingTrialStarted && (
         <TrialStartedTracker
           sessionId={checkoutSessionId}
@@ -319,9 +299,8 @@ export default async function DashboardPage({ searchParams }: PageProps) {
         </div>
       )}
 
-      {/* Page header */}
-      <div className="grain relative overflow-hidden rounded-3xl border border-sand bg-card p-6 map-grid sm:p-7">
-        {showFirstSearchGuide ? (
+      {showFirstSearchGuide ? (
+        <div className="grain relative overflow-hidden rounded-2xl border border-sand bg-card p-5 map-grid sm:p-7">
           <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-xl">
               <h1 className="text-balance font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">
@@ -347,62 +326,33 @@ export default async function DashboardPage({ searchParams }: PageProps) {
               </Link>
             </div>
           </div>
-        ) : (
-          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <span className="text-sm font-semibold text-signal">{greeting}</span>
-              <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">
-                Welcome back, {firstName}
-              </h1>
-              <p className="mt-1.5 text-sm text-ink-soft">
-                Here&apos;s what&apos;s happening with your leads today.
-              </p>
-            </div>
+        </div>
+      ) : (
+        <>
+          <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">Overview</h1>
             <Link
               href="/search"
-              className="inline-flex items-center gap-2 self-start rounded-full bg-signal px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-signal-600 active:scale-95 sm:self-auto"
+              className="focus-signal inline-flex min-h-11 items-center gap-2 rounded-full bg-signal px-4 text-sm font-semibold text-white hover:bg-signal-600"
             >
               <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
               Search new leads
             </Link>
-          </div>
-        )}
-      </div>
-
-      {!showFirstSearchGuide && (
-        <ProspectingOverview key={accountId ?? 'guest'} accountId={accountId} followUps={followUps} />
+          </header>
+          <ProspectingOverview key={accountId ?? 'guest'} accountId={accountId} followUps={followUps} />
+        </>
       )}
-
-      {showFindLeadsUpdate && (
-        <section aria-labelledby="find-leads-update" className="flex flex-col gap-2 rounded-2xl border border-sand bg-paper-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div>
-            <h2 id="find-leads-update" className="text-sm font-bold text-ink">Find Leads now explains each rank</h2>
-            <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink-soft">
-              Try a ZIP or city search to see why a business is worth researching. Market Gaps now shows what each comparison measures.
-            </p>
-          </div>
-          <Link
-            href="/settings#product-updates"
-            className="inline-flex min-h-11 shrink-0 items-center self-start rounded-sm text-sm font-semibold text-signal underline underline-offset-4 hover:text-signal-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal sm:self-auto"
-          >
-            Get product updates by email
-          </Link>
-        </section>
-      )}
-
-      {/* Stats row */}
-      <StatsCards stats={stats} />
 
       {/* Two-column section */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5 lg:gap-6">
         {/* Recent Searches (60%) */}
         <div className="lg:col-span-3">
           <div className="rounded-2xl border border-sand bg-card">
-            <div className="flex items-center justify-between border-b border-sand px-5 py-4">
+            <div className="flex items-center justify-between border-b border-sand px-4 py-2 sm:px-5">
               <h2 className="font-display text-base font-bold text-ink">Recent searches</h2>
               <Link
                 href="/history"
-                className="text-xs font-semibold text-signal transition-colors hover:text-signal-600"
+                className="focus-signal inline-flex min-h-11 items-center rounded-sm text-xs font-semibold text-signal hover:text-signal-600"
               >
                 View all
               </Link>
@@ -426,6 +376,22 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           </div>
         </div>
       </div>
+
+      <StatsCards stats={stats} />
+
+      {showFindLeadsUpdate && (
+        <section aria-labelledby="find-leads-update" className="flex flex-col gap-2 rounded-2xl border border-sand bg-paper-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div>
+            <h2 id="find-leads-update" className="text-sm font-bold text-ink">Find Leads now explains each rank</h2>
+            <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink-soft">
+              Try a ZIP or city search to see why a business is worth researching. Market Gaps now shows what each comparison measures.
+            </p>
+          </div>
+          <Link href="/settings#product-updates" className="focus-signal inline-flex min-h-11 shrink-0 items-center self-start rounded-sm text-sm font-semibold text-signal underline underline-offset-4 hover:text-signal-600 sm:self-auto">
+            Get product updates by email
+          </Link>
+        </section>
+      )}
 
       {/* Compliance / Tips card */}
       <div className="rounded-2xl border border-sand bg-paper-2 p-5">

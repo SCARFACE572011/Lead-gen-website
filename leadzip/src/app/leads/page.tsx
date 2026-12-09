@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowRight, Globe2, MapPin, Search } from 'lucide-react'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
+import { MarketingPageIntro } from '@/components/marketing/MarketingPageIntro'
 import { Reveal } from '@/components/landing/Reveal'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
@@ -70,37 +71,25 @@ export default function LeadsIndex() {
 
       <main id="main-content">
       {/* HERO */}
-      <section className="topo relative overflow-hidden text-white">
-        <div className="mx-auto max-w-6xl px-5 py-16 sm:py-22">
-          <span className="readout inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-lime ring-1 ring-white/15">
-            <span className="h-1.5 w-1.5 rounded-full bg-lime" /> {total} location guides
-          </span>
-          <h1 className="mt-6 max-w-3xl font-display text-[2.4rem] font-extrabold leading-[1.02] tracking-tight sm:text-[3.4rem]">
-            Lead lists by city and category.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/75">
-            Pick a metro and a trade and see exactly what that market looks like: the gaps you will find,
-            who picks up the phone, and what a scored list of those businesses actually contains.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <MarketingPageIntro title="Lead lists by city and category" description="Pick a city and business type, then use the guide to start a LeadZipp search for that territory.">
+          <div className="mt-5 flex flex-wrap items-center gap-2.5">
             <Link
               href="/signup"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white transition-all hover:bg-signal-600 active:scale-95"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-signal px-4 text-sm font-bold text-white hover:bg-signal-600"
             >
               <Search className="h-4 w-4" /> Start free
             </Link>
             <Link
               href="/pricing"
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-white/30 px-6 py-3 font-semibold text-white transition-colors hover:bg-white/10"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-sand bg-card px-4 text-sm font-bold text-ink hover:bg-paper-2"
             >
               See pricing
             </Link>
           </div>
-          <p className="readout mt-4 text-white/60">
-            {PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month on Free. No credit card required.
+          <p className="mt-3 text-sm text-stone">
+            {total} location guides · {PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month on Free
           </p>
-        </div>
-      </section>
+      </MarketingPageIntro>
 
       {/* CATEGORY STRIP */}
       <section className="border-y border-sand bg-paper-2 py-6">

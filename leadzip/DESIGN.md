@@ -172,12 +172,11 @@ in the mono readout style, not in body type — the map's instrument voice.
 
 ## Layout
 
-Max-width containers (~72–80rem) with generous vertical rhythm between marketing
-sections; content stays on the paper ground while alternating full-bleed forest
-bands create the light/dark cadence. The app shell is a fixed white sidebar over
-paper content with dense, compact controls. Spacing follows Tailwind's 4px scale;
-44px minimum touch targets. Dot-grid (`.map-grid`) and grain (`.grain`) textures
-sit behind hero/section content at low opacity.
+Public pages use a consistent paper header and content width of about 72rem.
+Short introductory sections bring forms and guide lists into view sooner. Use
+Forest for sections that need a strong visual anchor. The workspace has a Forest
+navigation rail beside paper content on desktop and a compact top bar on phones.
+Spacing follows Tailwind's 4px scale with 44px touch targets for primary actions.
 
 ## Elevation & Depth
 
@@ -195,8 +194,8 @@ depth stays inside the paper world.
 
 ## Shapes
 
-Soft, confident rounding from a 0.75rem base scale. Marketing CTAs are full
-pills; cards round at ~1–1.5rem; app controls at 0.6–0.75rem. Borders are Sand
+Soft, confident rounding from a 0.75rem base scale. Navigation and action buttons
+use rounded rectangles. Cards round at ~1–1.5rem and app controls at 0.6–0.75rem. Borders are Sand
 hairlines (1px) on light, translucent paper (12–16% white) on forest. The
 signature silhouette is the map pin — pulsing rings (`.pin-pulse`) radiate from
 pin markers.
@@ -204,8 +203,8 @@ pin markers.
 ## Components
 
 ### Buttons
-- **Marketing CTA (pill):** Signal fill, white 600-weight text, `rounded-full`,
-  ~12px×24px padding; hover deepens to Signal Deep; min-height 44–48px.
+- **Marketing CTA:** Signal fill, bold white text, `rounded-lg`, and a minimum
+  height of 44px. Signal Deep is the hover color.
 - **App button:** compact (h-8, rounded-lg, text-sm) with Signal fill and
   white text; presses down 1px on click (`active:translate-y-px`).
 - **Outline/Ghost/Secondary:** Sand border or Paper Raised fill, Ink text.
@@ -221,9 +220,13 @@ pin markers.
   with a 3px soft ring; placeholder in Stone.
 
 ### Navigation
-- Marketing: paper-toned bar, Ink links, Signal hover, pill CTA at right; 44px
-  targets; mobile sheet menu.
-- App: white sidebar with Sand hairline edge, Signal Bright active states.
+- Marketing uses a paper-toned bar with Ink links and a Signal CTA. The mobile
+  menu uses a focus-managed sheet.
+- The app puts Overview, Find Leads, Saved Leads, and Saved Searches first.
+  Mobile keeps those links visible and puts account and secondary pages in a sheet.
+- Keep the holiday offer in a burgundy header ribbon with a gold accent and pricing
+  badges. Short snowfall belongs in the homepage evidence panel and respects
+  reduced-motion preferences.
 
 ### Signature Component: The Beacon Pin
 A Signal circle with `.pin-pulse` rings expanding outward (2.4s spring loop) —

@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { ArrowRight, Clock } from 'lucide-react'
 import { getAllPosts, formatDate } from '@/lib/blog'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
+import { MarketingPageIntro } from '@/components/marketing/MarketingPageIntro'
 import { Reveal } from '@/components/landing/Reveal'
 
 const BLOG_TITLE = 'Blog: Local Lead Generation Playbooks'
@@ -41,20 +42,12 @@ export default function BlogIndex() {
 
       <main id="main-content">
       {/* Header */}
-      <section className="border-b border-sand bg-paper-2 map-grid">
-        <div className="mx-auto max-w-6xl px-5 py-16 sm:py-20">
-          <span className="readout text-signal">The LeadZipp blog</span>
-          <h1 className="mt-3 max-w-3xl font-display text-4xl font-extrabold leading-[1.02] sm:text-5xl">
-            Playbooks for finding local clients.
-          </h1>
-          <p className="mt-4 max-w-xl text-lg text-ink-soft">
-            Practical guides on prospecting by ZIP code, finding businesses that need you, and turning a
-            neighborhood into a pipeline.
-          </p>
-        </div>
-      </section>
+      <MarketingPageIntro
+        title="Guides for finding local clients"
+        description="Find businesses to pitch, check a prospect’s website, and write a first message that gives the owner a reason to reply."
+      />
 
-      <section className="mx-auto max-w-6xl px-5 py-16">
+      <section className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
         {posts.length === 0 ? (
           <p className="text-ink-soft">New posts are on the way. Check back soon.</p>
         ) : (
@@ -62,7 +55,7 @@ export default function BlogIndex() {
             {/* Load a fresh document when moving between blog URLs so metadata belongs to the destination. */}
             {featured && (
               <Reveal>
-                <a href={`/blog/${featured.slug}`} className="group grid overflow-hidden rounded-3xl border border-sand bg-white card-lift md:grid-cols-2">
+                <a href={`/blog/${featured.slug}`} className="group grid overflow-hidden rounded-2xl border border-sand bg-card hover:border-forest/35 md:grid-cols-2">
                   <div className="relative aspect-[16/10] md:aspect-auto">
                     {featured.cover && (
                       <Image src={featured.cover} alt={featured.coverAlt ?? featured.title} fill sizes="(max-width:768px) 100vw, 50vw" className="object-cover" priority />

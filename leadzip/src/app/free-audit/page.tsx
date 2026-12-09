@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { BadgeCheck, Gauge, Globe, MapPin } from 'lucide-react'
 import { FreeAuditChecker } from '@/components/marketing/FreeAuditChecker'
 import { SiteFooter, SiteHeader } from '@/components/marketing/MarketingChrome'
+import { MarketingPageIntro } from '@/components/marketing/MarketingPageIntro'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
 import { SITE_URL } from '@/components/seo/site'
@@ -89,28 +90,22 @@ export default function FreeAuditPage() {
 
       <main id="main-content">
         {/* HERO */}
-        <section className="topo relative overflow-hidden text-white">
-          <div className="mx-auto max-w-6xl px-5 py-16 sm:py-22">
-            <span className="readout inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-lime ring-1 ring-white/15">
-              <BadgeCheck className="h-3.5 w-3.5" /> Free tool · no signup
-            </span>
-            <h1 className="mt-6 max-w-3xl font-display text-[2.4rem] font-extrabold leading-[1.02] tracking-tight sm:text-[3.4rem]">
-              {pilot ? 'Run a free website audit in the pilot areas.' : 'Run a free website audit on any local business.'}
-            </h1>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/75">
-              {pilot
-                ? 'Enter the exact business name and ZIP code. LeadZipp checks the business’s listed website for security, a working domain, and availability.'
-                : 'Enter a business and its city or ZIP code. LeadZipp scores its Google profile, website, and conversion signals out of 100, with every point explained and a live check of the site itself.'}
-            </p>
-            <p className="readout mt-6 text-white/60">
-              No signup · 3 checks a day · results in seconds
-            </p>
-          </div>
-        </section>
+        <MarketingPageIntro
+          title={pilot ? 'Check a local business website' : 'Run a free website audit'}
+          description={pilot
+            ? 'Enter the exact business name and ZIP code. LeadZipp checks the listed website for security and availability in the pilot areas.'
+            : 'Enter a business and its city or ZIP code. LeadZipp checks its Google profile, website, and conversion signals and explains each part of the score.'}
+        >
+          <p className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-forest">
+            <BadgeCheck className="size-4" aria-hidden="true" /> 3 free checks a day. No signup required.
+          </p>
+        </MarketingPageIntro>
 
         {/* CHECKER */}
-        <section className="mx-auto max-w-3xl px-5 py-12 sm:py-14">
+        <section className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
+          <div className="max-w-3xl">
           <FreeAuditChecker pilot={pilot} />
+          </div>
         </section>
 
         {/* WHAT IS SCORED */}

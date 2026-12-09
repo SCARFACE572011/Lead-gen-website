@@ -39,6 +39,8 @@ Read what the pages say as well as where the links go. A call button can work wh
 - **Page refresh.** If a service page leaves customers guessing while the surrounding navigation and inquiry flow work, start with that page and a clear next step.
 - **Redesign candidate.** If several important pages use the same confusing layout, share a failing inquiry flow, or give inconsistent service information, review the shared templates with the owner. Multiple symptoms can still come from a single setting. Confirm the cause and what the team can change before estimating the project. [How to scope and price a small business website redesign](https://leadzipp.com/blog/price-small-business-website-redesign)
 
+Some repairs reveal work that keeps coming back, such as checking appointment links or updating hours across several pages. Ask the owner who handles those changes today. [How to find and scope website maintenance work](/blog/website-maintenance-clients)
+
 ## Work through two hypothetical redesign leads
 
 One window installer sends visitors from its replacement-windows page to a quote URL that returns a 404. Its homepage button opens the live form. Save the two URLs and record which button fails. A small link repair is a sensible first offer.

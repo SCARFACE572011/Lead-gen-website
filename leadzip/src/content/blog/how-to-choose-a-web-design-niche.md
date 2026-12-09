@@ -19,6 +19,8 @@ Compare two or three business types in one area. Check five businesses per type 
 
 Choose an area you can serve and two business types whose customers you understand. For plumbers, that might mean helping someone figure out if their address is in the service area and how to call. For auto shops, it might mean making it easier to check which services the shop provides and request an appointment.
 
+If you're considering heating and cooling contractors, compare the paths for a repair request, a tune-up, and a replacement estimate. Each gives you a different customer task to test. [How to find HVAC companies as web design clients](/blog/web-design-leads-for-hvac-companies)
+
 In LeadZipp, open [Market Gaps](/market-gaps?location=90026&country=US), enter a ZIP code or city, and choose **Compare business types**. The comparison shows how many listings matched each of six business types and what share had a website on file in the directory. Read the coverage note when one appears.
 
 ### A real comparison near Los Angeles ZIP 90026

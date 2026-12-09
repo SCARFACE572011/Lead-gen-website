@@ -25,6 +25,8 @@ Start with up to five businesses from a local directory. The example at the end 
 
 Look at the public profile and the destination it sends people to. Use the business’s own website to corroborate details such as hours and services. If sources conflict, record exactly what each says and ask the owner which is current.
 
+For a full review of one listing, work through its business details, links, and customer-facing information in order. [Google Business Profile audit checklist](/blog/google-business-profile-audit-checklist)
+
 <figure class="listing-comparison article-checklist">
   <table>
     <caption>Three checks for each local SEO prospect</caption>

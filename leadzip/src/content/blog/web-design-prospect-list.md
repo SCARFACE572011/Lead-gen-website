@@ -42,6 +42,8 @@ Fill the evidence column with an observation another person can reproduce. “Mo
 
 The Ready stage means your team has enough evidence to start a conversation. Discovery checks such as project timing, budget, and approval happen if the prospect responds. [How to qualify web design leads before a proposal](https://leadzipp.com/blog/how-to-qualify-web-design-leads)
 
+If the business has several locations or you found a shared inbox, check who handles the page before addressing your pitch. [Find the right contact for a web design pitch](/blog/web-design-outreach-find-right-contact)
+
 ## Hand off a row someone can use
 
 Here’s a hypothetical example. Maple Lane Detailing has a ceramic coating page with a button that opens the general homepage on mobile. The researcher logs the site URL, the tap sequence, and the date. The row moves to Ready after they confirm the business has a public inquiry channel. They assign one teammate to draft a note that asks whether the owner intended the page to send customers to a quote form.

@@ -33,6 +33,8 @@ Find Leads can help you build that first list by area and business type. Its out
 
 Write down what the prospect confirms. If the launch date is still flexible, put that in your notes and agree on when to check in again.
 
+For a promising redesign, use the next call to map what the new site must preserve, what the client will supply, and what you'll test before launch. [Website redesign discovery call questions](/blog/website-redesign-discovery-call-questions)
+
 ## Choose the next step before you scope the work
 
 <figure class="listing-comparison article-checklist">

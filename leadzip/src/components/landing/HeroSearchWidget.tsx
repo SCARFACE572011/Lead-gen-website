@@ -10,6 +10,7 @@ import backdrop from '@/components/marketing/SeasonalBackdrop.module.css'
 type SearchPreview = {
   locationLabel: string
   leads: { businessName: string; category: string; websiteListed: boolean }[]
+  canRetry?: true
 }
 
 type SearchOutcome =
@@ -79,8 +80,15 @@ export function HeroSearchWidget({
       const data = await response.json()
       if (response.ok) {
         const preview: SearchPreview = data
-        setOutcome({ kind: 'preview', destination, preview })
         track('territory_preview_completed', { entry_page: entryPage, found: preview.leads.length > 0 })
+        if (preview.canRetry) {
+          setSearchError({
+            message: 'No listings without a website link matched. Try another business type or area.',
+            destination,
+          })
+        } else {
+          setOutcome({ kind: 'preview', destination, preview })
+        }
       } else if (data.code === 'authenticated') {
         window.location.assign(destination)
       } else if (data.code === 'signup_required') {

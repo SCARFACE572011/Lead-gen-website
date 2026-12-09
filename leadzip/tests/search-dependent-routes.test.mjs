@@ -136,6 +136,26 @@ test('the guest website-unlisted preview filters the requested ZIP and trade bef
   })
 })
 
+test('an empty filtered preview leaves the guest allowance available for another search', async () => {
+  const state = installProvider(empty)
+  state.signedOut = true
+  const response = await guestPreview.POST(previewPost({ location: '90026', category: 'Plumbers', websiteUnlisted: true }))
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { locationLabel: '90026', leads: [], canRetry: true })
+  assert.equal(response.cookies.has('leadzipp_preview_used'), false)
+  assert.equal(state.previewReservation, undefined)
+
+  state.find = () => ({
+    leads: [{ businessName: 'Example Bistro', category: 'Restaurants', websiteStatus: 'unknown' }],
+    total: 1,
+    coverage: 'covered',
+  })
+  const retry = await guestPreview.POST(previewPost({ location: '90026', category: 'Restaurants', websiteUnlisted: true }))
+  assert.equal(retry.status, 200)
+  assert.equal(retry.cookies.has('leadzipp_preview_used'), true)
+  assert.equal((await retry.json()).leads[0].businessName, 'Example Bistro')
+})
+
 test('invalid and interrupted guest searches can be retried, but a completed empty search counts', async () => {
   const state = installProvider(outage)
   state.signedOut = true

@@ -88,7 +88,8 @@ export async function POST(request: NextRequest) {
     const result = await searchLeadsOverture({ ...params, resolved })
     if (result.coverage === 'outside' || (result.degraded && !result.leads.length)) return previewUnavailable()
 
-    if (!await settleGuestSearch(network, token, true)) return previewUnavailable()
+    const canRetry = params.websiteUnlisted === true && result.leads.length === 0
+    if (!await settleGuestSearch(network, token, !canRetry)) return previewUnavailable()
     reserved = false
     const response = NextResponse.json({
       locationLabel: result.locationLabel || resolved.displayName,
@@ -97,7 +98,10 @@ export async function POST(request: NextRequest) {
         category: lead.category,
         websiteListed: Boolean(lead.website),
       })),
+      ...(canRetry ? { canRetry } : {}),
     }, { headers: { 'Cache-Control': 'no-store' } })
+    if (canRetry) return response
+
     response.cookies.set(USED_COOKIE, '1', {
       maxAge: COOKIE_AGE_SECONDS,
       path: '/api/leads/search/preview',

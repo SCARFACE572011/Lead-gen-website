@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { HeroSearchWidget } from '@/components/landing/HeroSearchWidget'
+import { LeadSearchPreview } from '@/components/landing/LeadSearchPreview'
 import { WebsiteCheckExample } from '@/components/landing/WebsiteCheckExample'
 import { SiteFooter, SiteHeader } from '@/components/marketing/MarketingChrome'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
@@ -43,7 +44,7 @@ const FAQS = [
   {
     question: 'What does Website unlisted mean?',
     answer:
-      'The directory listing has no standalone website link. Use the Website unlisted filter in Find Leads to see those listings, then check whether the business has a website before you pitch.',
+      'The directory listing has no standalone website link. Use the Website unlisted filter to find these listings, then check whether the business has a website before you pitch.',
   },
   {
     question: 'What details come with a listing?',
@@ -88,7 +89,19 @@ const WORKFLOW = [
   },
 ]
 
-export default function WebDesignLeadsPage() {
+const CONFIRM_WEBSITE_STEP = {
+  title: 'Confirm the website status',
+  body: 'Search for the business by name and address to see if it has a standalone website before you reach out.',
+}
+
+export default async function WebDesignLeadsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ website?: string | string[] }>
+}) {
+  const websiteUnlisted = (await searchParams).website === 'unlisted'
+  const workflow = websiteUnlisted ? [WORKFLOW[0], CONFIRM_WEBSITE_STEP, WORKFLOW[2]] : WORKFLOW
+
   return (
     <div className="grain relative min-h-screen bg-paper text-ink">
       <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
@@ -105,27 +118,32 @@ export default function WebDesignLeadsPage() {
       <main id="main-content">
         <section className="topo text-white">
           <div className="mx-auto grid max-w-6xl items-center gap-9 px-5 py-10 sm:gap-11 sm:px-8 sm:py-16 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16 lg:py-20">
-            <div>
+            <div className="min-w-0">
               <h1 className="max-w-2xl text-balance font-display text-[2.75rem] font-extrabold leading-[1.04] tracking-tight sm:text-[3.75rem] lg:text-[4.25rem]">
-                Find local web design leads
+                {websiteUnlisted ? 'Find local businesses with no website listed' : 'Find local web design leads'}
               </h1>
               <p className="mt-5 max-w-lg text-lg leading-relaxed text-white/85 sm:text-xl">
-                Search by city, ZIP code, or postal code. Check listed websites for specific issues, then save the
-                businesses you’d pitch.
+                {websiteUnlisted
+                  ? 'Preview businesses in your city, ZIP code, or postal code. Start with listings that have no website link and choose which prospects to research.'
+                  : 'Search by city, ZIP code, or postal code. Check listed websites for specific issues, then save the businesses you’d pitch.'}
               </p>
               <div id="search-my-area" tabIndex={-1} className="mt-6 max-w-lg scroll-mt-24">
-                <HeroSearchWidget webDesignLanding />
+                <HeroSearchWidget
+                  key={websiteUnlisted ? 'unlisted' : 'all'}
+                  webDesignLanding
+                  initialWebsiteUnlisted={websiteUnlisted}
+                />
               </div>
               <Link
-                href="/sample-territory"
+                href={websiteUnlisted ? '/sample-territory#directory-example' : '/sample-territory'}
                 className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-white underline decoration-white/55 underline-offset-4 hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
               >
-                See a real search example
+                {websiteUnlisted ? 'See the Los Angeles listing example' : 'See a real search example'}
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </Link>
             </div>
 
-            <WebsiteCheckExample />
+            {websiteUnlisted ? <LeadSearchPreview /> : <WebsiteCheckExample />}
           </div>
         </section>
 
@@ -134,7 +152,7 @@ export default function WebDesignLeadsPage() {
             From a local search to a shortlist
           </h2>
           <ol className="mt-7 grid gap-6 sm:gap-8 md:grid-cols-3">
-            {WORKFLOW.map(({ title, body }) => (
+            {workflow.map(({ title, body }) => (
               <li key={title} className="border-t border-sand pt-4">
                 <h3 className="font-display text-xl font-bold">{title}</h3>
                 <p className="mt-2 max-w-[45ch] leading-relaxed text-ink-soft">{body}</p>

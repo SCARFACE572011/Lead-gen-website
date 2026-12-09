@@ -335,6 +335,10 @@ export function bucketResultCount(count: number): ResultBucket {
 /** First-party cookie holding the Google click id. */
 export const GCLID_COOKIE = 'lz_gclid'
 
+const WEB_DESIGN_PILOT_CAMPAIGN = 'web_design_no_website_us_pilot'
+// Bind the pilot to one click so a later Google Ads click cannot inherit it.
+const WEB_DESIGN_PILOT_CLICK_COOKIE = 'lz_web_design_pilot_click'
+
 /** 90 days, matching the default Google Ads click-through conversion window. */
 const GCLID_MAX_AGE_SECONDS = 60 * 60 * 24 * 90
 
@@ -354,16 +358,36 @@ const GCLID_PATTERN = /^[A-Za-z0-9._-]{1,512}$/
  * event: it is a no-op when there is nothing new to capture.
  */
 export function captureGclid(): string | null {
+  return captureGoogleAdsAttribution()?.gclid ?? null
+}
+
+/** Read the allowlisted pilot campaign for signup, including a freshly tagged URL. */
+export function readPilotAcquisitionCampaign(): typeof WEB_DESIGN_PILOT_CAMPAIGN | null {
+  return captureGoogleAdsAttribution()?.campaign ?? null
+}
+
+function captureGoogleAdsAttribution(): { gclid: string | null; campaign: typeof WEB_DESIGN_PILOT_CAMPAIGN | null } | null {
   if (typeof window === 'undefined' || !hasAnalyticsConsent()) return null
   try {
-    const fromUrl = new URLSearchParams(window.location.search).get('gclid')
-    if (!fromUrl || !GCLID_PATTERN.test(fromUrl)) return readGclid()
+    const params = new URLSearchParams(window.location.search)
+    const fromUrl = params.get('gclid')
+    const pilotClick = readClickIdCookie(WEB_DESIGN_PILOT_CLICK_COOKIE)
+    if (!fromUrl || !GCLID_PATTERN.test(fromUrl)) {
+      const gclid = readGclid()
+      return { gclid, campaign: gclid && gclid === pilotClick ? WEB_DESIGN_PILOT_CAMPAIGN : null }
+    }
 
-    const secure = window.location.protocol === 'https:' ? '; Secure' : ''
-    document.cookie =
-      `${GCLID_COOKIE}=${encodeURIComponent(fromUrl)}` +
-      `; Max-Age=${GCLID_MAX_AGE_SECONDS}; Path=/; SameSite=Lax${secure}`
-    return fromUrl
+    const source = params.get('utm_source')
+    const medium = params.get('utm_medium')
+    const campaign = params.get('utm_campaign')
+    const taggedPilot = source === 'google' && medium === 'cpc' && campaign === WEB_DESIGN_PILOT_CAMPAIGN
+    const samePilotClick = fromUrl === pilotClick && source === null && medium === null && campaign === null
+    const isPilot = taggedPilot || samePilotClick
+
+    if (isPilot) writeClickIdCookie(WEB_DESIGN_PILOT_CLICK_COOKIE, fromUrl, GCLID_MAX_AGE_SECONDS)
+    else if (pilotClick) writeClickIdCookie(WEB_DESIGN_PILOT_CLICK_COOKIE, '', 0)
+    writeClickIdCookie(GCLID_COOKIE, fromUrl, GCLID_MAX_AGE_SECONDS)
+    return { gclid: fromUrl, campaign: isPilot ? WEB_DESIGN_PILOT_CAMPAIGN : null }
   } catch {
     return null
   }
@@ -371,22 +395,31 @@ export function captureGclid(): string | null {
 
 /** Remove attribution storage when analytics consent is denied or withdrawn. */
 export function clearGclid(): void {
+  writeClickIdCookie(GCLID_COOKIE, '', 0)
+  writeClickIdCookie(WEB_DESIGN_PILOT_CLICK_COOKIE, '', 0)
+}
+
+function writeClickIdCookie(name: string, clickId: string, maxAge: number): void {
   if (typeof document === 'undefined') return
   try {
     const secure = typeof window !== 'undefined' && window.location.protocol === 'https:' ? '; Secure' : ''
-    document.cookie = `${GCLID_COOKIE}=; Max-Age=0; Path=/; SameSite=Lax${secure}`
+    document.cookie = `${name}=${encodeURIComponent(clickId)}; Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`
   } catch {
-    // A blocked cookie jar is already the desired privacy outcome.
+    // Attribution is best effort when cookies are unavailable.
   }
 }
 
 /** Read the stored gclid, or null when there is none. */
 export function readGclid(): string | null {
+  return readClickIdCookie(GCLID_COOKIE)
+}
+
+function readClickIdCookie(name: string): string | null {
   if (typeof document === 'undefined') return null
   try {
     for (const part of document.cookie.split(';')) {
       const [rawName, ...rest] = part.split('=')
-      if (rawName.trim() !== GCLID_COOKIE) continue
+      if (rawName.trim() !== name) continue
       const value = decodeURIComponent(rest.join('=').trim())
       return GCLID_PATTERN.test(value) ? value : null
     }

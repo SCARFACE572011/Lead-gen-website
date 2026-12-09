@@ -22,9 +22,11 @@ function accountLink(page: 'signup' | 'login', destination: string) {
 
 export function HeroSearchWidget({
   webDesignLanding = false,
+  initialWebsiteUnlisted = false,
   variant = 'compact',
 }: {
   webDesignLanding?: boolean
+  initialWebsiteUnlisted?: boolean
   variant?: 'panel' | 'compact'
 }) {
   const hasLabels = variant === 'panel'
@@ -34,6 +36,7 @@ export function HeroSearchWidget({
   const pendingSearch = useRef(false)
   const [location, setLocation] = useState('')
   const [category, setCategory] = useState('')
+  const [websiteUnlisted, setWebsiteUnlisted] = useState(webDesignLanding && initialWebsiteUnlisted)
   const [locationError, setLocationError] = useState('')
   const [searchError, setSearchError] = useState<{ message: string; destination: string } | null>(null)
   const [pending, setPending] = useState(false)
@@ -58,6 +61,7 @@ export function HeroSearchWidget({
     const field = /^\d{5}(-\d{4})?$/.test(query) ? 'zip' : 'location'
     const params = new URLSearchParams({ [field]: query })
     if (category) params.set('category', category)
+    if (websiteUnlisted) params.set('websiteUnlisted', 'true')
     const destination = `/search?${params}`
     track('territory_search_setup', {
       location_type: field === 'zip' ? 'us_zip' : 'city_or_postal',
@@ -70,7 +74,7 @@ export function HeroSearchWidget({
       const response = await fetch('/api/leads/search/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ location: query, category }),
+        body: JSON.stringify({ location: query, category, websiteUnlisted: websiteUnlisted || undefined }),
       })
       const data = await response.json()
       if (response.ok) {
@@ -132,7 +136,9 @@ export function HeroSearchWidget({
           </>
         )}
         {preview && preview.leads.length === 0 && (
-          <p className="px-4 py-4 text-sm text-ink-soft sm:px-5">No listings matched this search.</p>
+          <p className="px-4 py-4 text-sm text-ink-soft sm:px-5">
+            {websiteUnlisted ? 'No listings without a website link matched this search.' : 'No listings matched this search.'}
+          </p>
         )}
         <div className="border-t border-sand bg-paper-2 px-4 py-4 sm:px-5">
           <p className="mb-3 text-sm text-ink-soft">
@@ -182,6 +188,26 @@ export function HeroSearchWidget({
             </div>
           </div>
 
+          {webDesignLanding && (
+            <div className="sm:col-span-2">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl bg-paper-2 px-3 py-2 text-ink has-checked:bg-signal-50">
+                <input
+                  type="checkbox"
+                  checked={websiteUnlisted}
+                  disabled={pending}
+                  aria-labelledby={`${fieldId}-website-unlisted`}
+                  aria-describedby={`${fieldId}-website-unlisted-help`}
+                  onChange={(e) => { setWebsiteUnlisted(e.target.checked); setSearchError(null) }}
+                  className="size-4 shrink-0 accent-signal"
+                />
+                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span id={`${fieldId}-website-unlisted`} className="text-sm font-semibold">Website unlisted</span>
+                  <span id={`${fieldId}-website-unlisted-help`} className="text-xs text-ink-soft">Only listings without a website link</span>
+                </span>
+              </label>
+            </div>
+          )}
+
           <div className="min-w-0">
             {hasLabels && <label htmlFor={`${fieldId}-category`} className="mb-1 block pl-0.5 text-sm font-bold text-ink">Business type <span className="font-normal text-stone">(optional)</span></label>}
             <select
@@ -217,7 +243,10 @@ export function HeroSearchWidget({
       {searchError && (
         <div className="mt-2 rounded-lg bg-paper px-3 py-2 text-sm text-ink">
           <p role="alert">{searchError.message}</p>
-          <a href={accountLink('signup', searchError.destination)} className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4">Create free account</a>
+          <div className="flex flex-wrap gap-x-4">
+            <a href={accountLink('signup', searchError.destination)} className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4">Create free account</a>
+            {webDesignLanding && <a href={accountLink('login', searchError.destination)} className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4">Log in</a>}
+          </div>
         </div>
       )}
       <p className={`mt-3 text-sm text-white/80 ${hasLabels ? '' : 'text-center sm:pl-2 sm:text-left'}`}>

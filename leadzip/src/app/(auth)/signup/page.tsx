@@ -9,7 +9,7 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { safeAuthRedirect, safeSearchAuthRedirect } from "@/lib/authRedirect";
 import { friendlyAuthError } from "../authErrors";
 import { AuthFlowLink } from "../AuthFlowLink";
-import { track, readGclid } from "@/lib/analytics";
+import { track, readGclid, readPilotAcquisitionCampaign } from "@/lib/analytics";
 import { useHolidayOffer } from "@/components/HolidayOfferProvider";
 import { HOLIDAY_OFFER_PERCENT } from "@/lib/holidayOffer";
 import { formatPlanPrice, getPlanPriceCents } from "@/lib/planPricing";
@@ -129,7 +129,7 @@ export default function SignupPage() {
   const [success, setSuccess] = useState(false);
   const [wantsProductUpdates, setWantsProductUpdates] = useState(false);
   const [intent, setIntent] = useState<ReturnType<typeof readPlanIntent> & {
-    search: { area: string; category?: string } | null;
+    search: { area: string; category?: string; websiteUnlisted: boolean } | null;
   } | null>(null);
   const selectedPlan = intent?.plan ?? null;
   const selectedBilling = intent?.billing ?? "monthly";
@@ -147,10 +147,11 @@ export default function SignupPage() {
     const searchParams = intendedSearch ? new URL(intendedSearch, window.location.origin).searchParams : undefined;
     const area = (searchParams?.get("zip") || searchParams?.get("location") || "").trim().slice(0, 160);
     const category = searchParams?.get("category")?.trim().slice(0, 80) || undefined;
+    const websiteUnlisted = searchParams?.get("websiteUnlisted") === "true";
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIntent({
       ...readPlanIntent(params),
-      search: area ? { area, category } : null,
+      search: area ? { area, category, websiteUnlisted } : null,
     });
   }, []);
 
@@ -193,12 +194,14 @@ export default function SignupPage() {
     const callbackUrl = new URL("/auth/callback", window.location.origin);
     const confirmationDestination = resumePlan || redirectTo;
     if (confirmationDestination) callbackUrl.searchParams.set("next", confirmationDestination);
+    const acquisitionCampaign = readPilotAcquisitionCampaign();
 
     const { data, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
         emailRedirectTo: callbackUrl.toString(),
+        ...(acquisitionCampaign && { data: { leadzipp_acquisition_campaign: acquisitionCampaign } }),
       },
     });
 
@@ -351,7 +354,7 @@ export default function SignupPage() {
         <div className="mb-6 rounded-xl border border-sand bg-paper-2 px-4 py-3">
           <p className="text-sm font-semibold text-ink">Your search</p>
           <p className="mt-1 break-words text-sm text-ink-soft">
-            {[intent.search.area, intent.search.category].filter(Boolean).join(" · ")}
+            {[intent.search.area, intent.search.category, intent.search.websiteUnlisted && "Website unlisted"].filter(Boolean).join(" · ")}
           </p>
         </div>
       )}

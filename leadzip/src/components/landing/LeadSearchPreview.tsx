@@ -20,7 +20,7 @@ export function LeadSearchPreview() {
           </p>
         </div>
         <p className="mt-2 text-sm text-ink-soft">
-          <span className="font-semibold tabular-nums">1,524 directory matches</span> · ZIP code only
+          <span className="font-semibold tabular-nums">1,524 total directory listings</span> · ZIP code only
         </p>
       </div>
 

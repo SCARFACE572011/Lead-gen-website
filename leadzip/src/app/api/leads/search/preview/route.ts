@@ -77,6 +77,7 @@ export async function POST(request: NextRequest) {
       radiusKm: zipCode ? undefined : 2,
       exactZip: Boolean(zipCode),
       outreachOrder: true,
+      ...(input.websiteUnlisted === true && { websiteUnlisted: true }),
       pageSize: MAX_PREVIEW_LEADS,
     }
     // The preview uses open data even in a legacy deployment. It never invokes

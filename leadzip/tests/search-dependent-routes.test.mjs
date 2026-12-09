@@ -90,7 +90,8 @@ function previewPost(body, cookies = new Map()) {
 test('signed-out callers only get the limited preview and must sign up for another search', async () => {
   const lead = { businessName: 'Example Plumbing', category: 'Plumbing', website: 'https://example.org', phone: '555-5555' }
   let providerCalls = 0
-  const state = installProvider(() => {
+  const state = installProvider((params) => {
+    assert.equal(params.websiteUnlisted, undefined)
     providerCalls++
     return { leads: [lead, lead, lead, lead], total: 4, coverage: 'covered' }
   })
@@ -109,6 +110,30 @@ test('signed-out callers only get the limited preview and must sign up for anoth
   assert.equal((await guestPreview.POST(previewPost({ location: '18901' }))).status, 401)
   assert.equal((await interactive.POST(post('leads/search', { zipCode: '18901' }))).status, 401)
   assert.equal(providerCalls, 1)
+})
+
+test('the guest website-unlisted preview filters the requested ZIP and trade before slicing', async () => {
+  const state = installProvider((params) => {
+    assert.equal(params.zipCode, '90026')
+    assert.equal(params.category, 'Plumbers')
+    assert.equal(params.exactZip, true)
+    assert.equal(params.websiteUnlisted, true)
+    assert.equal(params.pageSize, 3)
+    return {
+      leads: [{ businessName: 'Example Plumbing', category: 'Plumbers', website: '', websiteStatus: 'unknown' }],
+      total: 1,
+      coverage: 'covered',
+    }
+  })
+  state.signedOut = true
+
+  const response = await guestPreview.POST(previewPost({ location: '90026', category: 'Plumbers', websiteUnlisted: true }))
+
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), {
+    locationLabel: '90026',
+    leads: [{ businessName: 'Example Plumbing', category: 'Plumbers', websiteListed: false }],
+  })
 })
 
 test('invalid and interrupted guest searches can be retried, but a completed empty search counts', async () => {

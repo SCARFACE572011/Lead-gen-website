@@ -5,8 +5,8 @@ import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-modu
 const { safeAuthRedirect, safeSearchAuthRedirect } = await loadTypeScriptModule(modulePath('src/lib/authRedirect.ts'))
 
 test('signed-in signup continuation preserves the exact search and its parameters', () => {
-  const zip = '/search?zip=90026&category=Roofing'
-  const city = '/search?location=London%2C+UK&category=Hair+%26+Beauty+Salons'
+  const zip = '/search?zip=90026&category=Roofing&websiteUnlisted=true'
+  const city = '/search?location=London%2C+UK&category=Hair+%26+Beauty+Salons&websiteUnlisted=true'
   assert.equal(safeSearchAuthRedirect(zip), zip)
   assert.equal(safeSearchAuthRedirect(city), city)
 })

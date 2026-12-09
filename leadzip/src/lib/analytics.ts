@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { WEB_DESIGN_PILOT_CAMPAIGN } from './pilotAcquisition.mjs'
 
 /**
  * Conversion tracking for LeadZipp.
@@ -335,7 +336,6 @@ export function bucketResultCount(count: number): ResultBucket {
 /** First-party cookie holding the Google click id. */
 export const GCLID_COOKIE = 'lz_gclid'
 
-const WEB_DESIGN_PILOT_CAMPAIGN = 'web_design_no_website_us_pilot'
 // Bind the pilot to one click so a later Google Ads click cannot inherit it.
 const WEB_DESIGN_PILOT_CLICK_COOKIE = 'lz_web_design_pilot_click'
 

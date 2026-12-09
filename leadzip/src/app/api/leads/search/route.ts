@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { searchLeads } from '@/lib/providers/leadDataProvider'
 import {
   isOverturePilot,
@@ -24,6 +25,7 @@ import {
 import { requireActiveUser } from '@/lib/requireActiveUser'
 import { releaseLiveSearch, reserveRefundableLiveSearch, reserveLiveSearchLegacy } from '@/lib/searchUsage'
 import { resolveProductAccess } from '@/lib/productAccess'
+import { ACQUISITION_CAMPAIGN_METADATA_KEY, WEB_DESIGN_PILOT_CAMPAIGN } from '@/lib/pilotAcquisition.mjs'
 
 export const maxDuration = 60
 
@@ -44,6 +46,25 @@ function searchUnavailable() {
 
 function cacheAlternatives(leads: Lead[], filtered: Lead[]) {
   return !filtered.length && leads.length > 0 ? { leads: leads.slice(0, 12), total: leads.length } : undefined
+}
+
+async function createSearchAdmin(supabaseUrl: string, serviceRoleKey: string) {
+  const { createClient } = await import('@supabase/supabase-js')
+  return createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+}
+
+async function recordPilotActivation(admin: SupabaseClient | Promise<SupabaseClient>, userId: string) {
+  try {
+    const { error } = await (await admin)
+      .from('web_design_pilot_activations')
+      .upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true })
+      .abortSignal(AbortSignal.timeout(2500))
+    if (error) console.warn('[search] web design pilot activation write failed', error.code)
+  } catch (error) {
+    console.warn('[search] web design pilot activation write failed', error instanceof Error ? error.name : 'unknown')
+  }
 }
 
 // Cache key + TTL now live in src/lib/leadsCache.ts so every reader and writer of
@@ -184,6 +205,8 @@ export async function POST(request: NextRequest) {
       }, { status: 401 })
     }
     const { user } = auth
+    const tracksPilotActivation = !body.offset &&
+      user.user_metadata?.[ACQUISITION_CAMPAIGN_METADATA_KEY] === WEB_DESIGN_PILOT_CAMPAIGN
     let searchReceipt: string | undefined
     let lastOpenMapResults: (SearchResult & { fromCache: true }) | undefined
 
@@ -248,7 +271,12 @@ export async function POST(request: NextRequest) {
             // so the results header can still say "42 leads in Berlin, Germany".
             locationLabel: body.location || undefined,
           }
-          if (Date.parse(cached.expires_at) > Date.now()) return NextResponse.json(cacheResponse)
+          if (Date.parse(cached.expires_at) > Date.now()) {
+            if (tracksPilotActivation && secret && leads.length > 0) {
+              await recordPilotActivation(createSearchAdmin(supabaseUrl, secret), user.id)
+            }
+            return NextResponse.json(cacheResponse)
+          }
 
           // The last OpenStreetMap result can bridge a brief outage. Expired
           // commercial listing caches are ineligible for this extension.
@@ -268,10 +296,7 @@ export async function POST(request: NextRequest) {
     // billing). Instead we fail CLOSED where a miss would cost money and only fail
     // OPEN for paying customers over a pure infra blip.
     if (!secret) return searchUnavailable()
-    const { createClient: createAdminClient } = await import('@supabase/supabase-js')
-    const admin = createAdminClient(supabaseUrl, secret, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
+    const admin = await createSearchAdmin(supabaseUrl, secret)
     const access = await resolveProductAccess(admin, user.id, auth.profile)
     if (!access) {
       return searchUnavailable()
@@ -524,6 +549,10 @@ export async function POST(request: NextRequest) {
       } catch {
         // Non-fatal — search result still returned
       }
+    }
+
+    if (tracksPilotActivation && !results.degraded && !results.stale && results.leads.length > 0) {
+      await recordPilotActivation(admin, user.id)
     }
 
     const searchToken = pilot && !results.degraded

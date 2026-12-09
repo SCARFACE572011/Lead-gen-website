@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-module.mjs'
+import { ACQUISITION_CAMPAIGN_METADATA_KEY, WEB_DESIGN_PILOT_CAMPAIGN } from '../src/lib/pilotAcquisition.mjs'
 
 const stub = modulePath('tests/helpers/stubs/search-dependent-routes.ts')
 const aliases = Object.fromEntries([
@@ -22,6 +23,7 @@ const aliases = Object.fromEntries([
 ].map((specifier) => [specifier, stub]))
 aliases['next/server'] = modulePath('tests/helpers/stubs/next-server.ts')
 aliases['@/lib/leadsCache'] = modulePath('src/lib/leadsCache.ts')
+aliases['@/lib/pilotAcquisition.mjs'] = modulePath('src/lib/pilotAcquisition.mjs')
 aliases['@/lib/searchContinuation'] = modulePath('src/lib/searchContinuation.ts')
 aliases['@/lib/providers/overturePlacesProvider'] = stub
 aliases['@/lib/clientIp'] = modulePath('src/lib/clientIp.ts')
@@ -64,7 +66,7 @@ const outage = { ...empty, degraded: true, providerErrors: ['osm'] }
 const fallback = { ...outage, leads: [{ id: 'known', businessName: 'Test restaurant' }], total: 1 }
 
 function installProvider(result = outage) {
-  const state = { find: typeof result === 'function' ? result : () => result, writes: [], emails: [], released: [] }
+  const state = { find: typeof result === 'function' ? result : () => result, writes: [], activationAttempts: [], emails: [], released: [] }
   globalThis.searchDependentRoutes = state
   return state
 }
@@ -296,6 +298,98 @@ test('pilot pagination and same-scope filters share one allowance reservation', 
   assert.equal(rankedNext.status, 200)
   assert.equal((await rankedNext.json()).leads[0].id, 'page-1')
   assert.equal(state.reservations, 2)
+})
+
+test('the paid pilot records its first nonempty primary result on a same-scope continuation', async (t) => {
+  process.env.LEADZIPP_DATA_MODE = 'overture-pilot'
+  t.after(() => { delete process.env.LEADZIPP_DATA_MODE })
+  const state = installProvider((params) => params.websiteUnlisted && !params.offset
+    ? { leads: [], total: 0 }
+    : { leads: [{ id: 'prospect' }], total: 1 })
+  state.userMetadata = { [ACQUISITION_CAMPAIGN_METADATA_KEY]: WEB_DESIGN_PILOT_CAMPAIGN }
+  const query = { zipCode: '90026', websiteUnlisted: true, includeAlternatives: false }
+  const first = await interactive.POST(post('leads/search', query))
+  assert.equal(first.status, 200)
+  const emptyPage = await first.json()
+  assert.deepEqual(emptyPage.leads, [])
+  assert.ok(emptyPage.searchToken)
+  assert.deepEqual(state.activationAttempts, [])
+
+  const continuation = { ...query, searchToken: emptyPage.searchToken }
+  const pagination = await interactive.POST(post('leads/search', { ...continuation, offset: 1 }))
+  assert.equal(pagination.status, 200)
+  assert.equal((await pagination.json()).leads.length, 1)
+  assert.deepEqual(state.activationAttempts, [])
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const refined = await interactive.POST(post('leads/search', { ...continuation, websiteUnlisted: false }))
+    assert.equal(refined.status, 200)
+    assert.equal((await refined.json()).leads.length, 1)
+  }
+
+  const expectedUpsert = { row: { user_id: 'test-user' }, options: { onConflict: 'user_id', ignoreDuplicates: true } }
+  assert.deepEqual(state.activationAttempts, [expectedUpsert, expectedUpsert])
+  assert.deepEqual(state.writes.map(({ table }) => table), ['search_history', 'web_design_pilot_activations'])
+  assert.equal(state.writes[0].row.result_count, 0)
+  assert.equal(state.reservations, 1)
+  assert.deepEqual(state.released, [])
+})
+
+test('paid pilot activation excludes unrelated accounts, degraded and stale results, and alternatives', async (t) => {
+  process.env.LEADZIPP_DATA_MODE = 'overture-pilot'
+  t.after(() => { delete process.env.LEADZIPP_DATA_MODE })
+  const cohort = { [ACQUISITION_CAMPAIGN_METADATA_KEY]: WEB_DESIGN_PILOT_CAMPAIGN }
+  const complete = { leads: [{ id: 'prospect' }], total: 1 }
+  const unrelated = installProvider(complete)
+  unrelated.userMetadata = { [ACQUISITION_CAMPAIGN_METADATA_KEY]: `${WEB_DESIGN_PILOT_CAMPAIGN}_other` }
+  assert.equal((await interactive.POST(post('leads/search', { zipCode: '90026', ...cohort }))).status, 200)
+  assert.deepEqual(unrelated.activationAttempts, [])
+
+  for (const quality of [{ degraded: true }, { stale: true }]) {
+    const incomplete = installProvider({ ...complete, ...quality })
+    incomplete.userMetadata = cohort
+    const response = await interactive.POST(post('leads/search', { zipCode: '90026' }))
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).leads.length, 1)
+    assert.deepEqual(incomplete.activationAttempts, [])
+  }
+
+  const alternatives = installProvider((params) => params.category ? { leads: [], total: 0 } : complete)
+  alternatives.userMetadata = cohort
+  const result = await (await interactive.POST(post('leads/search', { zipCode: '90026', category: 'Roofing' }))).json()
+  assert.deepEqual(result.leads, [])
+  assert.deepEqual(result.alternatives?.leads, complete.leads)
+  assert.deepEqual(alternatives.activationAttempts, [])
+})
+
+test('an activation storage error leaves a successful paid pilot search intact', async (t) => {
+  process.env.LEADZIPP_DATA_MODE = 'overture-pilot'
+  t.after(() => { delete process.env.LEADZIPP_DATA_MODE })
+  const warn = t.mock.method(console, 'warn', () => {})
+  const state = installProvider({ leads: [{ id: 'prospect' }], total: 1 })
+  state.userMetadata = { [ACQUISITION_CAMPAIGN_METADATA_KEY]: WEB_DESIGN_PILOT_CAMPAIGN }
+  state.activationError = { code: 'PGRST205' }
+  const response = await interactive.POST(post('leads/search', { zipCode: '90026' }))
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).leads.length, 1)
+  assert.equal(state.activationAttempts.length, 1)
+  assert.deepEqual(state.writes.map(({ table }) => table), ['search_history'])
+  assert.equal(state.reservations, 1)
+  assert.deepEqual(state.released, [])
+  assert.deepEqual(warn.mock.calls[0].arguments, ['[search] web design pilot activation write failed', 'PGRST205'])
+})
+
+test('a fresh cached match qualifies for paid pilot activation without search history or allowance', async () => {
+  const state = installProvider(() => assert.fail('Fresh cache hit reached provider'))
+  state.userMetadata = { [ACQUISITION_CAMPAIGN_METADATA_KEY]: WEB_DESIGN_PILOT_CAMPAIGN }
+  state.cached = {
+    leads: [{ id: 'cached-prospect' }], expires_at: new Date(Date.now() + 60_000).toISOString(), source: 'osm',
+  }
+  const response = await interactive.POST(post('leads/search', { zipCode: '90026' }))
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).fromCache, true)
+  assert.deepEqual(state.writes.map(({ table }) => table), ['web_design_pilot_activations'])
+  assert.equal(state.reservations, undefined)
 })
 
 test('pilot keeps no-match count accurate while offering nearby listings', async (t) => {

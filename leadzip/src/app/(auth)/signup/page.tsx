@@ -10,6 +10,7 @@ import { safeAuthRedirect, safeSearchAuthRedirect } from "@/lib/authRedirect";
 import { friendlyAuthError } from "../authErrors";
 import { AuthFlowLink } from "../AuthFlowLink";
 import { track, readGclid, readPilotAcquisitionCampaign } from "@/lib/analytics";
+import { ACQUISITION_CAMPAIGN_METADATA_KEY } from "@/lib/pilotAcquisition.mjs";
 import { useHolidayOffer } from "@/components/HolidayOfferProvider";
 import { HOLIDAY_OFFER_PERCENT } from "@/lib/holidayOffer";
 import { formatPlanPrice, getPlanPriceCents } from "@/lib/planPricing";
@@ -201,7 +202,7 @@ export default function SignupPage() {
       password,
       options: {
         emailRedirectTo: callbackUrl.toString(),
-        ...(acquisitionCampaign && { data: { leadzipp_acquisition_campaign: acquisitionCampaign } }),
+        ...(acquisitionCampaign && { data: { [ACQUISITION_CAMPAIGN_METADATA_KEY]: acquisitionCampaign } }),
       },
     });
 

@@ -6,6 +6,8 @@ type Row = Record<string, unknown>
 interface RouteState {
   find: (params: SearchParams) => SearchResult
   writes: { table: string; row: Row }[]
+  activationAttempts: { row: Row; options?: { onConflict?: string; ignoreDuplicates?: boolean } }[]
+  activationError?: { code: string }
   emails: Row[]
   released: string[]
   reservations?: number
@@ -15,6 +17,7 @@ interface RouteState {
   checkLimit?: (limiter: string) => { success: boolean; retryAfter: number }
   featureReservations?: number
   signedOut?: boolean
+  userMetadata?: Row
   previewReservation?: string
 }
 
@@ -50,7 +53,7 @@ export const apiKeyLimiterAgency = 'api-agency'
 export const checkRateLimit = async (limiter: string) => state().checkLimit?.(limiter) ?? { success: true, retryAfter: 0 }
 export const requireActiveUser = async () => state().signedOut
   ? { ok: false, reason: 'unauthenticated' }
-  : { ok: true, user: { id: subject } }
+  : { ok: true, user: { id: subject, user_metadata: state().userMetadata ?? {} } }
 export async function reserveGuestSearch(_network: string, token: string) {
   if (state().previewReservation === 'complete') return 'complete'
   if (state().previewReservation) return 'in_progress'
@@ -114,9 +117,20 @@ export function createClient() {
           return Promise.resolve({ data: data ?? [], error: null }).then(resolve)
         },
         async maybeSingle() { return { data: table === 'leads_cache' ? state().cached ?? null : null, error: null } },
-        async upsert(row: Row) {
+        upsert(row: Row, options?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+          if (table === 'web_design_pilot_activations') {
+            return {
+              abortSignal() {
+                state().activationAttempts.push({ row, options })
+                const error = state().activationError ?? null
+                const alreadyRecorded = state().writes.some((write) => write.table === table && write.row.user_id === row.user_id)
+                if (!error && !(options?.ignoreDuplicates && alreadyRecorded)) state().writes.push({ table, row })
+                return Promise.resolve({ error })
+              },
+            }
+          }
           state().writes.push({ table, row })
-          return { error: null }
+          return Promise.resolve({ error: null })
         },
         async insert(row: Row) {
           state().writes.push({ table, row })

@@ -127,7 +127,7 @@ export default async function WebDesignLeadsPage({
                   ? 'Preview businesses in your city, ZIP code, or postal code. Start with listings that have no website link and choose which prospects to research.'
                   : 'Search by city, ZIP code, or postal code. Check listed websites for specific issues, then save the businesses you’d pitch.'}
               </p>
-              <div id="search-my-area" tabIndex={-1} className="mt-6 max-w-lg scroll-mt-24">
+              <div id="search-my-area" tabIndex={-1} className="mt-6 max-w-lg scroll-mt-32">
                 <HeroSearchWidget
                   key={websiteUnlisted ? 'unlisted' : 'all'}
                   webDesignLanding
@@ -203,10 +203,11 @@ export default async function WebDesignLeadsPage({
               </Link>
             </div>
           </div>
-          <Link href="#search-my-area" className="inline-flex min-h-12 w-fit items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white hover:bg-signal-600">
+          {/* Native fragment navigation also scrolls when the hash is already present. */}
+          <a href="#search-my-area" className="inline-flex min-h-12 w-fit items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white hover:bg-signal-600">
             Search my area
             <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-          </Link>
+          </a>
         </section>
       </main>
 

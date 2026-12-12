@@ -202,7 +202,7 @@ export const CATEGORIES: CategoryDef[] = [
         answer: 'Sort by opportunity score and start at the top. The plumbers that rise are the ones with no website, a thin review count, or a rating that does not match the quality of their work. Those three signals tend to travel together, and they point at an owner who already knows something is wrong and has not had time to fix it.',
       },
     ],
-    posts: ['find-local-businesses-without-a-website', 'how-to-get-web-design-clients'],
+    posts: ['plumbing-website-design-checklist', 'find-local-businesses-without-a-website', 'how-to-get-web-design-clients'],
   },
   {
     slug: 'dentists',
@@ -263,7 +263,7 @@ export const CATEGORIES: CategoryDef[] = [
         answer: 'Be specific and be brief. Reference something visible on their own listing, ask for the practice owner by name if it is published, and offer a two minute call rather than a meeting. LeadZipp hands you the phone number, the website and the review profile before you dial, which is usually enough to earn the transfer.',
       },
     ],
-    posts: ['lead-scoring-explained', 'cold-email-templates-local-business-outreach'],
+    posts: ['dental-seo-audit-new-patients', 'lead-scoring-explained', 'cold-email-templates-local-business-outreach'],
   },
   {
     slug: 'hair-salons',
@@ -446,7 +446,7 @@ export const CATEGORIES: CategoryDef[] = [
         answer: 'Yes, and it is usually easier. During a storm response the phones are chaos and nobody will take your call. In the quieter weeks a contractor has time to look at their own website and enough recent frustration to act on what they see. Build in the quiet season so they are ready for the busy one.',
       },
     ],
-    posts: ['how-to-get-web-design-clients', 'lead-scoring-explained'],
+    posts: ['roofing-website-project-pages', 'how-to-get-web-design-clients', 'lead-scoring-explained'],
   },
   {
     slug: 'auto-repair-shops',
@@ -1444,6 +1444,7 @@ export interface PageSection {
 
 export interface LocationPage {
   kind: 'us' | 'intl'
+  lastModified?: string
   slug: string
   path: string
   /** Grouping label used by the /leads index. */
@@ -1494,18 +1495,21 @@ const ATLANTA_PLUMBERS_SEARCH = {
 
 const ATLANTA_PLUMBERS_PAGE = {
   freeSearch: ATLANTA_PLUMBERS_SEARCH,
-  metaTitle: 'Find Plumbing Businesses in Atlanta, GA',
-  metaDescription: 'Search Atlanta plumbing businesses, review available phone numbers and website links, and save prospects. Start free with no credit card.',
-  ogSubtitle: 'Search public business listings and check listed websites',
-  h1: 'Find plumbing businesses in Atlanta, GA',
-  lede: 'Find Atlanta plumbers, see available phone numbers and website links, and save the businesses you want to research.',
+  lastModified: '2026-12-12',
+  metaTitle: 'Review Websites for Atlanta Plumbers',
+  metaDescription: 'Find plumbers in Atlanta, GA and review their websites on a phone. Check service areas, contact options and page titles before pitching a design project.',
+  ogTitle: 'Atlanta plumbers for web designers',
+  ogSubtitle: 'Check how a homeowner would find a service and call the shop',
+  h1: 'Find Atlanta plumbers and review their websites',
+  lede: 'Designing websites for plumbers in Atlanta? Look up local shops, open their listed sites and save the ones where you can suggest a specific fix.',
   recipe: [
     { label: 'Area', value: ATLANTA_PLUMBERS_SEARCH.location },
     { label: 'Business type', value: ATLANTA_PLUMBERS_SEARCH.category },
     { label: 'Radius', value: `${ATLANTA_PLUMBERS_SEARCH.radiusKm} km` },
   ],
   context: [
-    'The search starts in Atlanta with Plumbers selected. Results come from Overture Maps Places. Coverage and contact details vary by location and listing.',
+    'Imagine a homeowner in Midtown who wants a kitchen faucet installed on a Saturday. Open an Atlanta plumber’s site on your phone and look for the answer to two questions. Does the shop serve Midtown? Can you request a Saturday appointment?',
+    'If the office lists weekday phone hours but says nothing about appointment times, ask the owner how scheduling works. A short sentence beside the call button might be all the page needs.',
   ],
   areas: [],
   gaps: {
@@ -1537,9 +1541,128 @@ const ATLANTA_PLUMBERS_PAGE = {
   ctaBody: 'Create a free account and open the search with Atlanta and Plumbers already selected.',
 } satisfies Partial<LocationPage>
 
-const AGENCY_FOCUSED_PAGES: Partial<Record<string, Pick<LocationPage,
+type AgencyPage = Pick<LocationPage,
   'metaTitle' | 'metaDescription' | 'ogTitle' | 'ogSubtitle' | 'h1' | 'lede' | 'context' | 'ctaHeading'
->>> = {
+> & Partial<Pick<LocationPage, 'lastModified' | 'gaps' | 'benefits' | 'variant' | 'faqs'>>
+
+const AGENCY_FOCUSED_PAGES: Partial<Record<string, AgencyPage>> = {
+  'dentists-in-phoenix': {
+    lastModified: '2026-12-12',
+    metaTitle: 'Find Dental SEO Prospects in Phoenix, AZ',
+    metaDescription: 'Research Phoenix dental practices for local SEO work. Compare office listings, location pages and booking links to find an issue a practice manager can verify.',
+    ogTitle: 'Dental SEO prospects in Phoenix',
+    ogSubtitle: 'Trace a new patient’s path from an office listing to a booking page',
+    h1: 'Find Phoenix dental practices for your SEO shortlist',
+    lede: 'Search for dentists in Phoenix, open a practice website and check whether a new patient can book at the office they chose.',
+    context: [
+      'Suppose a practice has offices in Phoenix and Tempe. You start on the Phoenix page, tap “Request an appointment” and land on a form with Tempe selected. Can you change the office before entering any details?',
+      'Repeat the check from the Tempe page. If the same form opens from both pages, save the two links and note what each button does. Stop before entering patient information or sending a request.',
+    ],
+    gaps: {
+      heading: 'Check the journey to one Phoenix office',
+      cards: [
+        { title: 'Office details', body: 'Compare the public listing with the location page. Flag any differences in the office name, street address or phone number for the manager to confirm.' },
+        { title: 'New patient options', body: 'Look for a way to request a first visit. If a button opens a portal login, check whether a new visitor can continue without an account.' },
+        { title: 'Appointment location', body: 'Look for the selected office on the booking screen. Can someone tell where the appointment would take place?' },
+      ],
+    },
+    benefits: {
+      heading: 'Build a list of practices to review',
+      cards: [
+        { title: 'Start in Phoenix', body: 'Use the Dentists category and check the available addresses. Run a separate search for Tempe if you want to compare offices there.' },
+        { title: 'Compare website links', body: 'Two offices can share a domain. Look for their individual location pages before treating them as separate prospects.' },
+        { title: 'Save a finding', body: 'Save the practice and note the starting page, the button you tapped and where it took you.' },
+      ],
+    },
+    variant: {
+      heading: 'Offer the practice manager a two-office review',
+      body: 'Show both booking paths side by side. Ask which office should appear for each link and who manages the scheduler. Offer to document the correct destinations and check them again after the practice approves the changes.',
+    },
+    faqs: [
+      { question: 'Does a shared booking page mean something is wrong?', answer: 'A shared scheduler can work well when patients can choose their office. Check the location options before raising a concern.' },
+      { question: 'Can a public listing tell me how much traffic a dentist gets?', answer: 'No. Record what you can see on the listing and website. Ask the practice for its own reporting if it wants to measure search traffic or appointment requests.' },
+      { question: 'Where do the Phoenix listings come from?', answer: 'The search uses available business directory records. Coverage varies. Confirm current office details on the practice website before outreach.' },
+    ],
+    ctaHeading: 'Start a Phoenix dental SEO shortlist',
+  },
+  'roofing-contractors-in-seattle': {
+    lastModified: '2026-12-12',
+    metaTitle: 'Find Roofing Website Design Prospects in Seattle',
+    metaDescription: 'Search Seattle roofing contractors and review project galleries on a phone. Check photos, captions and estimate links before proposing a website design project.',
+    ogTitle: 'Seattle roofing prospects for web designers',
+    ogSubtitle: 'Review a roofing gallery from the homeowner’s point of view',
+    h1: 'Find Seattle roofers for your next web design project',
+    lede: 'Start with a Seattle roofing contractor’s project gallery. Can a homeowner find a house like theirs and ask about similar work?',
+    context: [
+      'Imagine a homeowner in Ballard comparing two roof colors for a brick house. A close-up shows the texture of the shingles. A photo from across the street shows how the color looks against brick.',
+      'Open a local roofer’s gallery on your phone. Pick one project and see whether you can connect the close-up to the finished house. If you lose track as you swipe, note exactly where that happens.',
+    ],
+    gaps: {
+      heading: 'Follow one job through the gallery',
+      cards: [
+        { title: 'Project grouping', body: 'Can you tell which photos belong together? Try opening one image and returning to the same project on a small screen.' },
+        { title: 'Useful captions', body: 'Look for a short description of the job and the material. Ask the roofer to confirm product and color names before adding them.' },
+        { title: 'Estimate requests', body: 'Follow the estimate link without submitting it. Check whether a visitor can reference the project they liked.' },
+      ],
+    },
+    benefits: {
+      heading: 'Choose a Seattle roofing website to study',
+      cards: [
+        { title: 'Look up contractors', body: 'Start with Roofing in Seattle. Check the contractor’s own site for the kinds of properties and work it handles.' },
+        { title: 'Find a gallery', body: 'Open a listed website and look for project pages. A page called “Our work” is worth checking, too.' },
+        { title: 'Keep a shortlist', body: 'Save contractors whose sites fit your design services. Record the gallery link and one change you can illustrate.' },
+      ],
+    },
+    variant: {
+      heading: 'Sketch one project page',
+      body: 'Ask the contractor for three photos cleared for publication and a short description of the job. Pair a street view with two details, then give the project a name a homeowner can mention when requesting an estimate.',
+    },
+    faqs: [
+      { question: 'Should I include Bellevue in a Seattle roofing search?', answer: 'Run a separate Bellevue search if you want to compare the two areas. Check for duplicate businesses and verify where each contractor works.' },
+      { question: 'Can I use a roofer’s gallery images in my pitch?', answer: 'Use a link to the gallery to discuss your observation. Ask for permission before reusing the photos, or sketch the layout with placeholders.' },
+      { question: 'What if the listing has no website link?', answer: 'Look up the business by name and city. A missing directory link alone cannot tell you whether the roofer has a website.' },
+    ],
+    ctaHeading: 'Find Seattle roofing websites to review',
+  },
+  'plumbers-in-dallas': {
+    lastModified: '2026-12-12',
+    metaTitle: 'Find Plumbing Website Design Prospects in Dallas',
+    metaDescription: 'Research Dallas plumbers for web design outreach. Check whether a service page explains which jobs the shop takes, where it works and how to request a visit.',
+    ogTitle: 'Dallas plumbing prospects for designers',
+    ogSubtitle: 'Check whether a customer can book the right kind of job',
+    h1: 'Find Dallas plumbing businesses for web design outreach',
+    lede: 'Search Dallas plumbers and check one service page at a time. Save the shops where you can show the owner a question a customer still has to ask.',
+    context: [
+      'Picture a homeowner in Oak Cliff who bought a faucet and wants someone to install it. A page headed “Kitchen remodeling” might show beautiful finished rooms. Does the shop also take a single installation?',
+      'Try the same question with a customer in Plano. A company might travel farther for a remodel than for one fixture. Check whether the website explains which areas each service covers.',
+    ],
+    gaps: {
+      heading: 'Read the service page like a customer',
+      cards: [
+        { title: 'Job size', body: 'Look for a way to distinguish a small replacement from a full remodel. Write down the menu label you tried first.' },
+        { title: 'Customer-supplied fixtures', body: 'Check whether the shop explains its policy. If the answer depends on the model, ask what information the office needs.' },
+        { title: 'Request details', body: 'Open the contact form and see whether there’s room to describe the job and give a ZIP code. Stop before submitting.' },
+      ],
+    },
+    benefits: {
+      heading: 'Build a Dallas plumbing shortlist',
+      cards: [
+        { title: 'Search the area', body: 'Start with the Dallas search. Use a separate search for Plano if you want to compare businesses in both places.' },
+        { title: 'Review a listed site', body: 'Open a plumber’s website on a phone. Save the exact service page link so the owner can follow your example.' },
+        { title: 'Keep a useful note', body: 'Save the business and record one specific question for the person who handles bookings.' },
+      ],
+    },
+    variant: {
+      heading: 'Offer a single service page revision',
+      body: 'Ask the owner which fixture jobs the shop accepts and where. Draft a heading in the words callers use and put the confirmed service area beside the request button. Show the owner how it reads on a phone.',
+    },
+    faqs: [
+      { question: 'Does an address in Dallas tell me where a plumber works?', answer: 'A listing gives a business location when available. Check the shop’s own service area and ask whether it changes with the type of job.' },
+      { question: 'What should I do if the same plumber appears in two searches?', answer: 'Compare the phone number, website and branch addresses. If the same team handles both areas, keep one outreach note with both locations.' },
+      { question: 'Does every Dallas plumber in the results need a new website?', answer: 'No. These are directory listings. Open the site and verify a specific issue before deciding whether to approach the business.' },
+    ],
+    ctaHeading: 'Start your Dallas plumber search',
+  },
   'roofing-contractors-in-nashville': {
     metaTitle: 'Nashville Roofing Prospects for Web Design Agencies',
     metaDescription: 'Find Nashville roofing businesses to research for web design or SEO outreach. Check listed websites and save a shortlist with a free account.',

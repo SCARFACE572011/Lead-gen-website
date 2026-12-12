@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { requirePlatformAdmin } from '@/lib/admin-auth'
-import { readReportRows, readSubscriptions, summarizeSubscriptions, recentActivity } from '../reporting'
+import { readReportRows, readSubscriptions, summarizeSubscriptions, recentActivity, retainedFirstDaySaves } from '../reporting'
 import { normalizeProductPlan } from '@/lib/planPolicy'
 
 function serviceClient() {
@@ -34,7 +34,7 @@ export async function GET() {
       ),
       db.from('leads').select('*', { count: 'exact', head: true }),
       readReportRows((start, end) =>
-        db.from('leads').select('user_id', { count: 'exact' })
+        db.from('leads').select('user_id, created_at', { count: 'exact' })
           .gte('created_at', since).order('user_id').order('id').range(start, end)
       ).catch(error => { console.error('[admin/stats] recent leads', error); return null }),
       readSubscriptions(db).catch(error => { console.error('[admin/stats] billing', error); return null }),
@@ -73,6 +73,7 @@ export async function GET() {
       zipData: [...zips].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([zip, searches]) => ({ zip, searches })),
       categoryData: [...categories].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, searches]) => ({ name, searches })),
       recentActivity: recentActivity(profiles, history, recentLeads, since),
+      firstDaySaves: retainedFirstDaySaves(profiles, recentLeads, since, now),
       signupTrend: trend(profiles),
       searchTrend: trend(history),
     })

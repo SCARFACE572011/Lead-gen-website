@@ -49,6 +49,8 @@ The overlap can go both ways. A business at the far end of a large ZIP may sit o
 
 ## How to compare two lists without losing the good notes
 
+Already have both website columns? [Compare your two website lists for free](/resources/compare-website-lists) and copy just the domains the second search added. Keep both original sheets for the address check.
+
 1. **Keep the original search on each row.** Label the batches “18901 only” and “18901, five miles” before combining them. Keep a copy of each original list.
 2. **Group likely matches.** Sort by website domain, then business name and street address. Put listings without a website in a separate group and compare their public phone numbers and addresses.
 3. **Look twice at shared websites.** Two branches can share a homepage and still handle their own project galleries. Keep both addresses in your notes. A [two-office dental site](/blog/dental-seo-audit-new-patients) is a good example. Find out who approves changes before you decide how many people to contact.

@@ -92,3 +92,37 @@ export function recentActivity(
   const saved = leads && new Set(leads.filter(row => joined.has(row.user_id)).map(row => row.user_id))
   return { signups: joined.size, searched: searched.size, saved: saved?.size ?? null }
 }
+
+// Only accounts with a complete 24-hour observation window enter the rate.
+// The leads table contains current saves, so a deleted save leaves no trace.
+export function retainedFirstDaySaves(
+  profiles: { id: string; created_at: string }[],
+  leads: { user_id: string; created_at: string }[] | null,
+  since: string,
+  now: Date,
+) {
+  const day = 24 * 60 * 60 * 1000
+  const cutoff = Date.parse(since)
+  const lastEligibleSignup = now.getTime() - day
+  const joined = new Map<string, number>()
+  for (const profile of profiles) {
+    const start = Date.parse(profile.created_at)
+    if (start >= cutoff && start <= lastEligibleSignup) joined.set(profile.id, start)
+  }
+
+  const eligible = joined.size
+  if (!leads) return { eligible, saved: null, percentage: null }
+  const accounts = new Set<string>()
+  for (const lead of leads) {
+    const start = joined.get(lead.user_id)
+    if (start === undefined) continue
+    const savedAt = Date.parse(lead.created_at)
+    if (!Number.isFinite(savedAt)) return { eligible, saved: null, percentage: null }
+    if (savedAt >= start && savedAt < start + day) accounts.add(lead.user_id)
+  }
+  return {
+    eligible,
+    saved: accounts.size,
+    percentage: eligible ? Math.round(accounts.size / eligible * 1000) / 10 : null,
+  }
+}

@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { fetchSavedLeadIds } from '@/lib/savedLeadClient'
 import type { SaveAction } from '@/components/leads/SaveLeadButton'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { searchLoginHref } from '@/lib/authRedirect'
+import { useSearchParams } from 'next/navigation'
 import {
   LayoutGrid,
   List,
@@ -215,7 +216,6 @@ function EmptyState({
 
 function SearchPageInner() {
   const routeParams = useSearchParams()
-  const pathname = usePathname()
   const requestedView = routeParams.get('view')
   const resultMode: ResultMode = requestedView === 'prospects' || requestedView === 'research' ? requestedView : 'all'
   // A different results view changes presentation only. Keep it out of the
@@ -226,7 +226,8 @@ function SearchPageInner() {
     return params.toString()
   }, [routeParams])
   const searchParams = useMemo(() => new URLSearchParams(urlSearch), [urlSearch])
-  const queuedLocation = Boolean(searchParams.get('zip')?.trim() || searchParams.get('location')?.trim() || searchParams.get('postalCode')?.trim())
+  const setupOnly = searchParams.get('setup') === '1'
+  const queuedLocation = !setupOnly && Boolean(searchParams.get('zip')?.trim() || searchParams.get('location')?.trim() || searchParams.get('postalCode')?.trim())
 
   const [searchLeads, setLeads] = useState<Lead[]>([])
   const [foundEmails, setFoundEmails] = useState(() => new Map<string, LeadEmail & Pick<Lead, 'website'>>())
@@ -276,6 +277,9 @@ function SearchPageInner() {
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
   const pendingSaves = useRef(new Set<string>())
   const savedRevision = useRef(0)
+  const [savedReady, setSavedReady] = useState(false)
+  const [firstSaveId, setFirstSaveId] = useState<string>()
+  const [guideDismissed, setGuideDismissed] = useState(false)
   const [syncFailed, setSyncFailed] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [selectionMode, setSelectionMode] = useState(resultMode)
@@ -314,7 +318,7 @@ function SearchPageInner() {
   const [locationLabel, setLocationLabel] = useState<string | null>(null)
   const [bulkSaveProgress, setBulkSaveProgress] = useState<{ completed: number; total: number; saved: number } | null>(null)
   const [exporting, setExporting] = useState(false)
-  const [actionNotice, setActionNotice] = useState<{ tone: 'success' | 'warning' | 'error'; message: string; leadId?: string } | null>(null)
+  const [actionNotice, setActionNotice] = useState<{ tone: 'success' | 'warning' | 'error'; message: string; leadId?: string; signIn?: boolean } | null>(null)
 
   if (selectionMode !== resultMode) {
     setSelectionMode(resultMode)
@@ -340,6 +344,7 @@ function SearchPageInner() {
       const ids = await fetchSavedLeadIds(user.id, signal)
       if (!signal?.aborted && revision === savedRevision.current && !pendingSaves.current.size) {
         setSavedLeadIds(ids)
+        setSavedReady(true)
         setSyncFailed(false)
       }
       return ids
@@ -762,7 +767,7 @@ function SearchPageInner() {
   useEffect(() => {
     if (lastUrlSearch.current === urlSearch || searchInFlight.current) return
     lastUrlSearch.current = urlSearch
-    if (!initialValues.zipCode && !initialValues.location) return
+    if (!queuedLocation) return
     // Back from the plain Find Leads route can restore a queue whose results
     // are already loaded. A different search clears this match.
     if (lastSearchRequestUrl.current === urlSearch) return
@@ -772,10 +777,16 @@ function SearchPageInner() {
       radiusMiles: initialValues.radiusMiles ?? 25,
       category: initialValues.category ?? '',
     }, undefined, urlSearch)
-  }, [handleSearch, initialValues, isLoading, isLoadingMore, urlSearch])
+  }, [handleSearch, initialValues, isLoading, isLoadingMore, queuedLocation, urlSearch])
 
   useEffect(() => {
-    if (lastSearchParams) resultsHeading.current?.focus({ preventScroll: true })
+    const heading = resultsHeading.current
+    if (!lastSearchParams || !heading) return
+    heading.focus({ preventScroll: true })
+    // Keep the first result and its save action in view on a small screen.
+    if (heading.getBoundingClientRect().top > window.innerHeight * 0.4) {
+      heading.scrollIntoView({ block: 'start' })
+    }
   }, [lastSearchParams])
 
   function editSearch() {
@@ -859,6 +870,7 @@ function SearchPageInner() {
         }
 
         toast.success('Removed from saved leads', { description: lead.businessName })
+        setFirstSaveId(current => current === lead.id ? undefined : current)
         setSavedLeadIds((previous) => {
           const next = new Set(previous)
           next.delete(lead.id)
@@ -869,6 +881,9 @@ function SearchPageInner() {
 
       const result = await saveReturnedLeads([{ ...lead, savedAt: new Date().toISOString() }])
       if (result.savedIds.includes(lead.id)) {
+        if (savedReady && !savedLeadIds.size && result.insertedCount > 0) {
+          setFirstSaveId(current => current ?? lead.id)
+        }
         setSavedLeadIds((previous) => new Set([...previous, lead.id]))
         toast.success(result.insertedCount ? 'Lead saved' : 'Already saved', {
           description: lead.businessName,
@@ -882,18 +897,19 @@ function SearchPageInner() {
           : 'Save not confirmed. Check your saved leads and try again.')
       }
     } catch (error) {
-      const message = error instanceof LeadBulkActionError && error.status === 401
+      const signIn = error instanceof LeadBulkActionError && error.status === 401
+      const message = signIn
         ? 'Sign in again to save leads.'
         : error instanceof TypeError ? 'Check your connection and try again.'
           : error instanceof Error ? error.message : 'Could not update this lead. Try again.'
-      setActionNotice({ tone: 'error', message, leadId: lead.id })
+      setActionNotice({ tone: 'error', message, leadId: lead.id, signIn })
       toast.error(message, { description: lead.businessName })
     } finally {
       savedRevision.current++
       pendingSaves.current.delete(lead.id)
       setSavingIds(new Set(pendingSaves.current))
     }
-  }, [savedLeadIds])
+  }, [savedLeadIds, savedReady])
 
   const handleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -1188,6 +1204,35 @@ function SearchPageInner() {
     </div>
   )
   const showResults = allLeads.length > 0 || (hasSearched && !searchProblem && !isLoading)
+  const signInLink = actionNotice?.signIn && (
+    <a href={searchLoginHref(searchedZipCount > 1 ? undefined : lastSearchParams ?? undefined, resultMode === 'prospects')}
+      className="focus-signal font-semibold underline underline-offset-4">Sign in</a>
+  )
+  const showGuide = savedReady && !syncFailed && !guideDismissed && !isLoading && !searchProblem &&
+    !showAlternatives && dataSource !== 'demo' && leads.length > 0
+  const promptSave = showGuide && savedLeadIds.size === 0
+  const confirmedFirstSave = showGuide && firstSaveId && savedLeadIds.has(firstSaveId) &&
+    leads.some(lead => lead.id === firstSaveId)
+  const saveGuide = (promptSave || confirmedFirstSave) && (
+    <div className="flex items-start gap-2 border-b border-sand bg-paper-2 pl-4 pr-1 text-sm leading-snug text-ink-soft">
+      <p className="grow py-3" role="status">
+        {confirmedFirstSave ? (
+          <><strong className="text-forest">Lead saved.</strong>{' '}
+            <Link href="/saved" prefetch={false} className="focus-signal rounded-sm font-semibold text-forest underline underline-offset-4">Open Saved leads</Link> to note what you’d like to improve.</>
+        ) : (
+          <><strong className="text-forest">Start your shortlist.</strong>{' '}
+            {resultMode === 'prospects' ? 'Save a business with an issue you can fix.'
+              : 'Select Save lead on a business you want to revisit.'}{' '}
+            Saving won’t contact anyone.</>
+        )}
+      </p>
+      <button type="button" aria-label="Dismiss shortlist tip" onClick={() => setGuideDismissed(true)}
+        className="focus-signal grid size-11 shrink-0 place-items-center rounded-lg text-stone hover:text-ink">
+        <X aria-hidden="true" className="size-4" />
+      </button>
+    </div>
+  )
+
   const listResults = resultMode !== 'all' || viewMode === 'list'
   const emptyResultView = resultMode === 'research' ? 'None of the loaded listings need a website lookup.'
     : loadingWebsiteCache || healthCheckProgress ? 'Looking for verified website issues.'
@@ -1203,6 +1248,9 @@ function SearchPageInner() {
         </Link>
       </div>
 
+      {setupOnly && !hasSearched && (
+        <p role="status" className="text-sm text-ink-soft">Review your filters, then select Find leads to search again.</p>
+      )}
       <SearchFilters
         key={currentFormOverride ? JSON.stringify(currentFormOverride) : urlSearch}
         onSearch={(params, checkWebsites) => {
@@ -1219,7 +1267,8 @@ function SearchPageInner() {
         onSearchModeChange={setSearchMode}
         maxBulkZips={maxBulkZips}
         bulkEnabled={userPlan !== 'free'}
-        initialWebsiteProspects={resultMode === 'prospects' || (!queuedLocation && !hasSearched)}
+        initialWebsiteProspects={resultMode === 'prospects'}
+        showExample={savedReady && !syncFailed && savedLeadIds.size === 0 && !hasSearched}
       />
 
       {pilot && !currentFormOverride && (Number(searchParams.get('minRating')) > 0 || Number(searchParams.get('minReviews')) > 0) && (
@@ -1246,7 +1295,7 @@ function SearchPageInner() {
               {searchProblem.code === 'allowance_exhausted' ? (
                 <a href="/settings" className={secondaryAction}>View allowance</a>
               ) : searchProblem.code === 'signup_required' ? (
-                <a href={`/login?next=${encodeURIComponent(pathname ?? '/search')}`} className={secondaryAction}>Sign in</a>
+                <a href={searchLoginHref(lastAttempt?.mode === 'single' ? lastAttempt.params : undefined, resultMode === 'prospects')} className={secondaryAction}>Sign in</a>
               ) : ['invalid_location', 'outside_coverage'].includes(searchProblem.code ?? '') ? (
                 <button type="button" onClick={editSearch} className={secondaryAction}>Change location</button>
               ) : searchProblem.code === 'unsupported_filters' ? (
@@ -1295,7 +1344,7 @@ function SearchPageInner() {
         {showResults && (
           <div className="relative">
             <div className="min-w-0">
-              <h2 ref={resultsHeading} tabIndex={-1} className="focus-signal rounded-sm font-display text-2xl font-bold leading-tight tracking-[-0.035em] text-ink sm:text-[1.85rem] lg:pr-28">{resultsTitle}</h2>
+              <h2 ref={resultsHeading} tabIndex={-1} className="focus-signal scroll-mt-5 rounded-sm font-display text-2xl font-bold leading-tight tracking-[-0.035em] text-ink sm:text-[1.85rem] lg:pr-28">{resultsTitle}</h2>
               <p className="mt-1 pr-28 text-sm text-stone lg:pr-0" role="status">
                 {resultCount.toLocaleString()} matching {resultCount === 1 ? 'business' : 'businesses'}
                 {dataSource === 'demo' && ' · Sample data'}
@@ -1446,7 +1495,7 @@ function SearchPageInner() {
               )}
             >
               <span>
-                {actionNotice.message}{' '}
+                {actionNotice.message}{' '}{signInLink}
                 {actionNotice.tone === 'warning' && userPlan === 'free' && (
                   <a href="/pricing" className="font-semibold underline underline-offset-2">View paid plans</a>
                 )}
@@ -1491,7 +1540,7 @@ function SearchPageInner() {
               errorLeadId={actionNotice?.leadId}
               selectedIds={selectedIds}
               selectionEnabled={selectionEnabled || selectedCount > 0}
-              actionError={actionNotice?.tone !== 'success' ? actionNotice?.message : undefined}
+              actionError={actionNotice && actionNotice.tone !== 'success' ? <>{actionNotice.message} {signInLink}</> : undefined}
               emptyMessage={<>
                 <p role="status">{emptyResultView}</p>
                 {!loadingWebsiteCache && !healthCheckProgress && (
@@ -1502,6 +1551,8 @@ function SearchPageInner() {
                 )}
               </>}
               tabs={resultTabs}
+              saveGuide={saveGuide}
+              highlightSave={promptSave}
               footer={sourceFooter}
               onSave={handleSave}
               onSelect={handleSelect}

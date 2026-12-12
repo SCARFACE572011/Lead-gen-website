@@ -17,6 +17,7 @@ interface SearchFiltersProps {
   maxBulkZips: number
   bulkEnabled: boolean
   initialWebsiteProspects?: boolean
+  showExample?: boolean
 }
 
 const RADIUS_OPTIONS = [
@@ -311,7 +312,8 @@ export function SearchFilters({
   onSearchModeChange,
   maxBulkZips,
   bulkEnabled,
-  initialWebsiteProspects = true,
+  initialWebsiteProspects = false,
+  showExample = false,
 }: SearchFiltersProps) {
   const [locationInput, setLocationInput] = useState(
     initialValues?.location ?? initialValues?.zipCode ?? ''
@@ -326,7 +328,7 @@ export function SearchFilters({
   const [exactZip, setExactZip] = useState(initialValues?.exactZip ?? pilot)
   const [radiusKm, setRadiusKm] = useState(initialValues?.radiusKm ?? (pilot ? 2 : 10))
   const [category, setCategory] = useState(initialValues?.category ?? '')
-  const [websiteProspects, setWebsiteProspects] = useState(initialWebsiteProspects)
+  const [websiteProspects, setWebsiteProspects] = useState(initialWebsiteProspects && !initialValues?.websiteUnlisted && !initialValues?.noWebsite)
   const [keyword, setKeyword] = useState(initialValues?.keyword ?? '')
   const [keywordError, setKeywordError] = useState('')
   const [minRating, setMinRating] = useState(pilot ? 0 : initialValues?.minRating ?? 0)
@@ -366,8 +368,7 @@ export function SearchFilters({
   const zipStyle = isUSZip || (country === 'US' && /^[\d-]*$/.test(trimmedLocation))
   const locationExample = LOCATION_EXAMPLES[country] ?? (!country ? 'SW1A 1AA or London' : '')
   const radiusKmOptions = pilot ? PILOT_RADIUS_KM_OPTIONS : RADIUS_KM_OPTIONS
-  // Keep a previously selected filter removable when switching views.
-  const offerUnlisted = !websiteProspects || websiteFilter === 'unlisted' || websiteFilter === 'none'
+  const offerUnlisted = !websiteProspects
   const presets = (pilot ? PILOT_PRESETS : PRESETS).filter(
     ({ id }) => offerUnlisted || (id !== 'unlisted' && id !== 'no_website')
   )
@@ -556,7 +557,14 @@ export function SearchFilters({
               <label htmlFor="search-goal" className={labelClass}>Search for</label>
               <div className="relative">
                 <select id="search-goal" value={searchMode === 'single' && websiteProspects ? 'websites' : 'all'}
-                  disabled={searchMode === 'bulk'} onChange={(event) => setWebsiteProspects(event.target.value === 'websites')}
+                  disabled={searchMode === 'bulk'} onChange={(event) => {
+                    const checks = event.target.value === 'websites'
+                    if (checks && (websiteFilter === 'unlisted' || websiteFilter === 'none')) {
+                      setWebsiteFilter('any')
+                      setActivePreset(null)
+                    }
+                    setWebsiteProspects(checks)
+                  }}
                   className={cn(selectClass, 'h-11 px-2 pr-5 text-xs font-semibold disabled:opacity-70 sm:px-2.5 sm:pr-6 sm:text-sm')}>
                   <option value="websites">Website checks</option>
                   <option value="all">All leads</option>
@@ -590,6 +598,22 @@ export function SearchFilters({
               More filters{advancedFilterCount > 0 && ` (${advancedFilterCount})`}
             </button>
           </div>
+          {showExample && pilot && searchMode === 'single' && !trimmedLocation && !category && !advancedFilterCount && (
+            <div className="border-t border-sand text-sm text-ink-soft">
+              Need a starting point?{' '}
+              <button type="button" className="focus-signal min-h-11 rounded-sm font-semibold text-forest underline underline-offset-4"
+                onClick={() => {
+                  setCountry('US')
+                  setLocationInput('18901')
+                  setLocationError('')
+                  setExactZip(true)
+                  setCategory('Roofing')
+                  document.getElementById('locationInput')?.focus()
+                }}>
+                Fill in Roofing, ZIP 18901
+              </button>
+            </div>
+          )}
           {advancedOpen && (
             <div id="advanced-lead-filters" className="grid gap-4 border-t border-sand pt-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-4">

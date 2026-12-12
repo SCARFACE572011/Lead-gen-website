@@ -223,7 +223,7 @@ export default async function LeadsLocationPage({
           </div>
 
           {page.gaps.cards && (
-            <div className={`mt-12 grid gap-5 sm:grid-cols-2 ${tailoredPage ? 'lg:grid-cols-3' : ''}`}>
+            <div className={`mt-12 grid gap-5 sm:grid-cols-2 ${page.gaps.cards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
               {page.gaps.cards.map((card, i) => (
                 <div
                   key={card.title}

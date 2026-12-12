@@ -307,10 +307,10 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-xl">
               <h1 className="text-balance font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">
-                Find your first business to contact
+                Save your first lead
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-ink-soft sm:text-base">
-                Search an area to see ranked leads and a reason to research or contact each business.
+                Choose an area and a business type. Save one business you’d like to research, then add a note in Saved leads.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:justify-end">

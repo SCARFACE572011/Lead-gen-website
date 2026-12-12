@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next'
 import { getAllPosts } from '@/lib/blog'
 import { SITE_URL } from '@/components/seo/site'
-import { LEADS_INDEX_PATH, getAllLocationPaths } from '@/lib/seoPages'
+import { LEADS_INDEX_PATH, getAllLocationPages } from '@/lib/seoPages'
 import { COMPARE_INDEX_PATH, getAllComparisonPaths } from '@/lib/comparePages'
 import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
@@ -23,9 +23,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const allPosts = getAllPosts()
 
-  const locationPages: MetadataRoute.Sitemap = getAllLocationPaths().map((path) => ({
-    url: `${baseUrl}${path}`,
-    lastModified: LOCATION_GUIDES_UPDATED,
+  const locationPages: MetadataRoute.Sitemap = getAllLocationPages().map((page) => ({
+    url: `${baseUrl}${page.path}`,
+    lastModified: page.lastModified ?? LOCATION_GUIDES_UPDATED,
     changeFrequency: 'monthly',
     priority: 0.7,
   }))
@@ -50,7 +50,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const blogUpdated = posts.find((post) => post.lastModified)?.lastModified
 
   return [
-    { url: baseUrl, lastModified: '2026-12-08', changeFrequency: 'weekly', priority: 1.0 },
+    { url: baseUrl, lastModified: '2026-12-12', changeFrequency: 'weekly', priority: 1.0 },
     { url: `${baseUrl}/pricing`, lastModified: '2026-12-08', changeFrequency: 'monthly', priority: 0.9 },
     { url: `${baseUrl}/about`, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${baseUrl}/lead-scoring-methodology`, lastModified: isOverturePilot() ? '2026-12-02' : '2026-08-13', changeFrequency: 'monthly', priority: 0.8 },
@@ -58,6 +58,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${baseUrl}/free-audit`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${baseUrl}/first-territory`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${baseUrl}/sample-territory`, lastModified: '2026-12-08', changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${baseUrl}/resources/compare-website-lists`, lastModified: '2026-12-12', changeFrequency: 'monthly', priority: 0.7 },
     { url: `${baseUrl}/resources/web-design-outreach-kit`, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${baseUrl}/blog`, lastModified: blogUpdated, changeFrequency: 'weekly', priority: 0.8 },
     ...posts,

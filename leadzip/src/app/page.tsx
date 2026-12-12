@@ -61,7 +61,7 @@ export default function Home() {
   ]
   const faqs = pilot ? [
     { q: 'What information is in a listing?', a: 'Listings include business names and available addresses, public phone numbers and websites. Coverage and available details vary by location.' },
-    { q: 'How do I find marketing opportunities?', a: 'In Find Leads, start with Outreach priority to see the reason for each rank. Open Website prospects to check listed sites and build a shortlist. Each confirmed website issue includes a check date.' },
+    { q: 'How do I find marketing opportunities?', a: 'In Find leads, choose All leads to see ranked businesses. Choose Website checks to look for specific issues on listed sites. Each confirmed website issue includes a check date.' },
     { q: 'What does Market Gaps show?', a: 'Market Gaps compares six business categories by directory listings and how often a website is listed. The website percentages can come from a sample. Open a category in Find Leads to see individual businesses.' },
     ...FAQS.slice(2),
   ] : FAQS
@@ -128,6 +128,11 @@ export default function Home() {
                 <div>
                   <h3 className="font-display text-lg font-bold leading-snug">{step.title}</h3>
                   <p className="mt-1.5 text-[15px] leading-relaxed text-ink-soft">{step.body}</p>
+                  {pilot && index === 0 && (
+                    <Link href="/blog/zip-code-vs-radius-business-leads" className="focus-signal inline-flex min-h-11 items-center text-sm font-semibold text-forest underline underline-offset-4">
+                      Should you search by ZIP code or radius?
+                    </Link>
+                  )}
                 </div>
               </li>
             ))}

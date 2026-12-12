@@ -88,7 +88,9 @@ export async function POST(request: NextRequest) {
     const result = await searchLeadsOverture({ ...params, resolved })
     if (result.coverage === 'outside' || (result.degraded && !result.leads.length)) return previewUnavailable()
 
-    const canRetry = params.websiteUnlisted === true && result.leads.length === 0
+    // An empty preview still counts toward the burst limit. Only a match
+    // consumes the one-time guest preview and sets the browser cookie.
+    const canRetry = result.leads.length === 0
     if (!await settleGuestSearch(network, token, !canRetry)) return previewUnavailable()
     reserved = false
     const response = NextResponse.json({

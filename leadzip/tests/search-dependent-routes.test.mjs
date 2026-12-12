@@ -158,7 +158,7 @@ test('an empty filtered preview leaves the guest allowance available for another
   assert.equal((await retry.json()).leads[0].businessName, 'Example Bistro')
 })
 
-test('invalid and interrupted guest searches can be retried, but a completed empty search counts', async () => {
+test('invalid, interrupted and empty guest searches leave the preview available until a match', async () => {
   const state = installProvider(outage)
   state.signedOut = true
   assert.equal((await guestPreview.POST(previewPost({ location: '00000' }))).status, 422)
@@ -166,10 +166,37 @@ test('invalid and interrupted guest searches can be retried, but a completed emp
   assert.equal((await guestPreview.POST(previewPost({ location: '90026' }))).status, 503)
   assert.equal(state.previewReservation, undefined)
   state.find = () => empty
-  const done = await guestPreview.POST(previewPost({ location: '90026' }))
+  const noMatches = await guestPreview.POST(previewPost({ location: '90026' }))
+  assert.equal(noMatches.status, 200)
+  assert.deepEqual(await noMatches.json(), { locationLabel: '90026', leads: [], canRetry: true })
+  assert.equal(noMatches.cookies.has('leadzipp_preview_used'), false)
+  assert.equal(state.previewReservation, undefined)
+
+  state.find = () => ({ leads: [{ businessName: 'Sample Coffee' }], total: 1, coverage: 'covered' })
+  const done = await guestPreview.POST(previewPost({ location: '18901' }, noMatches.cookies))
   assert.equal(done.status, 200)
-  assert.deepEqual((await done.json()).leads, [])
+  assert.equal(done.cookies.has('leadzipp_preview_used'), true)
+  assert.equal(state.previewReservation, 'complete')
   assert.equal((await guestPreview.POST(previewPost({ location: '18901' }))).status, 401)
+})
+
+test('retrying an empty category preview still checks the guest burst limit before searching', async () => {
+  let calls = 0
+  const state = installProvider(() => { calls++; return empty })
+  state.signedOut = true
+  const request = { location: '90026', category: 'Plumbers' }
+  const first = await guestPreview.POST(previewPost(request))
+  assert.equal((await first.json()).canRetry, true)
+  state.checkLimit = (limiter) => {
+    assert.equal(limiter, 'search-anon-burst')
+    return { success: false, retryAfter: 45 }
+  }
+  const retry = await guestPreview.POST(previewPost({ location: '90026' }, first.cookies))
+  assert.equal(retry.status, 429)
+  assert.equal(retry.headers['Retry-After'], '45')
+  assert.equal(retry.cookies.has('leadzipp_preview_used'), false)
+  assert.equal(state.previewReservation, undefined)
+  assert.equal(calls, 1)
 })
 
 test('signed-in visitors bypass the guest search allowance', async () => {

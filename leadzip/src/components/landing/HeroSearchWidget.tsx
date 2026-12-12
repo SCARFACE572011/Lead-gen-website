@@ -10,7 +10,6 @@ import backdrop from '@/components/marketing/SeasonalBackdrop.module.css'
 type SearchPreview = {
   locationLabel: string
   leads: { businessName: string; category: string; websiteListed: boolean }[]
-  canRetry?: true
 }
 
 type SearchOutcome =
@@ -39,9 +38,10 @@ export function HeroSearchWidget({
   const [category, setCategory] = useState('')
   const [websiteUnlisted, setWebsiteUnlisted] = useState(webDesignLanding && initialWebsiteUnlisted)
   const [locationError, setLocationError] = useState('')
-  const [searchError, setSearchError] = useState<{ message: string; destination: string } | null>(null)
+  const [searchError, setSearchError] = useState<{ message: string; destination?: string } | null>(null)
   const [pending, setPending] = useState(false)
   const [outcome, setOutcome] = useState<SearchOutcome | null>(null)
+  const needsEdit = searchError !== null && !searchError.destination
   const entryPage = webDesignLanding ? 'web_design_leads' : 'home'
 
   useEffect(() => {
@@ -50,7 +50,7 @@ export function HeroSearchWidget({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (pendingSearch.current) return
+    if (pendingSearch.current || needsEdit) return
     const query = location.trim()
     if (query.length < 2) {
       setLocationError('Enter a ZIP code, postal code, or city.')
@@ -81,11 +81,13 @@ export function HeroSearchWidget({
       if (response.ok) {
         const preview: SearchPreview = data
         track('territory_preview_completed', { entry_page: entryPage, found: preview.leads.length > 0 })
-        if (preview.canRetry) {
-          setSearchError({
-            message: 'No listings without a website link matched. Try another business type or area.',
-            destination,
-          })
+        if (preview.leads.length === 0) {
+          const suggestion = websiteUnlisted
+            ? 'Uncheck “Website unlisted” or try another area.'
+            : category
+              ? 'Choose “Any business” or try another area.'
+              : 'Try a nearby ZIP code, postal code or city.'
+          setSearchError({ message: `No matches here. ${suggestion} Your free preview is still available.` })
         } else {
           setOutcome({ kind: 'preview', destination, preview })
         }
@@ -123,7 +125,7 @@ export function HeroSearchWidget({
             {preview ? `Search preview for ${preview.locationLabel}` : 'Continue with a free account'}
           </h2>
         </div>
-        {preview && preview.leads.length > 0 && (
+        {preview && (
           <>
             <ul className="divide-y divide-sand px-4 sm:px-5">
               {preview.leads.map((lead, index) => (
@@ -142,11 +144,6 @@ export function HeroSearchWidget({
               Website status reflects the directory listing.
             </p>
           </>
-        )}
-        {preview && preview.leads.length === 0 && (
-          <p className="px-4 py-4 text-sm text-ink-soft sm:px-5">
-            {websiteUnlisted ? 'No listings without a website link matched this search.' : 'No listings matched this search.'}
-          </p>
         )}
         <div className="border-t border-sand bg-paper-2 px-4 py-4 sm:px-5">
           <p className="mb-3 text-sm text-ink-soft">
@@ -235,8 +232,8 @@ export function HeroSearchWidget({
 
           <button
             type="submit"
-            disabled={pending}
-            className={`group flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-signal py-3.5 text-base text-white hover:bg-signal-600 disabled:cursor-wait motion-safe:transition-all motion-safe:active:scale-[0.98] ${hasLabels ? 'px-5 font-bold' : 'px-6 font-semibold'}`}
+            disabled={pending || needsEdit}
+            className={`group flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-signal py-3.5 text-base text-white hover:bg-signal-600 disabled:opacity-70 motion-safe:transition-all motion-safe:active:scale-[0.98] ${pending ? 'cursor-wait' : ''} ${hasLabels ? 'px-5 font-bold' : 'px-6 font-semibold'}`}
           >
             {pending ? 'Searching…' : 'Search my area'}
             <ArrowRight className="size-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
@@ -251,10 +248,12 @@ export function HeroSearchWidget({
       {searchError && (
         <div className="mt-2 rounded-lg bg-paper px-3 py-2 text-sm text-ink">
           <p role="alert">{searchError.message}</p>
-          <div className="flex flex-wrap gap-x-4">
-            <a href={accountLink('signup', searchError.destination)} className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4">Create free account</a>
-            {webDesignLanding && <a href={accountLink('login', searchError.destination)} className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4">Log in</a>}
-          </div>
+          {searchError.destination && (
+            <div className="flex flex-wrap gap-x-4">
+              <a href={accountLink('signup', searchError.destination)} className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4">Create free account</a>
+              {webDesignLanding && <a href={accountLink('login', searchError.destination)} className="inline-flex min-h-11 items-center font-semibold text-signal underline underline-offset-4">Log in</a>}
+            </div>
+          )}
         </div>
       )}
       <p className={`mt-3 text-sm text-white/80 ${hasLabels ? '' : 'text-center sm:pl-2 sm:text-left'}`}>

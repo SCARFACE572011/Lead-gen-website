@@ -33,6 +33,7 @@ interface AdminStats {
   categoryData: { name: string; searches: number }[]
   asOf: string
   recentActivity: { signups: number; searched: number; saved: number | null }
+  firstDaySaves: { eligible: number; saved: number | null; percentage: number | null }
   signupTrend: TrendPoint[]
   searchTrend: TrendPoint[]
 }
@@ -346,7 +347,7 @@ export default function AdminPage() {
     )
   }
 
-  const { totalUsers, planCounts, activeSubs, recentActivity } = stats
+  const { totalUsers, planCounts, activeSubs, recentActivity, firstDaySaves } = stats
   const estimatedMrr = stats.mrr == null ? '—' : formatPlanPrice(Math.round(stats.mrr * 100))
 
   const planBreakdown = [
@@ -413,7 +414,21 @@ export default function AdminPage() {
                     </div>
                   ))}
                 </dl>
-                <p className="mt-3 text-xs text-white/80">Each account counts once per action. Cleared searches and deleted leads are excluded.</p>
+                <div className="mt-4 border-t border-white/20 pt-3">
+                  <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm font-semibold">
+                    Saved a lead in the first 24 hours
+                    <span className="text-lime">
+                      {firstDaySaves?.eligible === 0
+                        ? 'No eligible accounts yet'
+                        : firstDaySaves?.saved == null || firstDaySaves.percentage == null
+                          ? 'Unavailable'
+                          : <span className="font-mono">{firstDaySaves.saved} of {firstDaySaves.eligible} ({firstDaySaves.percentage}%)</span>}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-white/80">
+                    This rate includes only signups at least 24 hours old. Each account counts once per action. Deleted leads and cleared searches are excluded.
+                  </p>
+                </div>
               </section>
             )}
 

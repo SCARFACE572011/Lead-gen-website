@@ -18,6 +18,8 @@ const DELAY_MS = 8_000
 const PROMO_EXCLUDED_ROUTES = [
   '/',
   '/sample-territory',
+  '/resources/compare-website-lists',
+  '/blog',
   '/dashboard',
   '/search',
   '/market-gaps',

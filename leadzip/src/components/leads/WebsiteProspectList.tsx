@@ -16,9 +16,11 @@ interface WebsiteProspectListProps {
   savedIds: ReadonlySet<string>
   selectedIds: ReadonlySet<string>
   selectionEnabled: boolean
-  actionError?: string
+  actionError?: ReactNode
   emptyMessage: ReactNode
   tabs: ReactNode
+  saveGuide?: ReactNode
+  highlightSave?: boolean
   footer?: ReactNode
   renderTools: (lead: Lead) => ReactNode
   onSave: SaveAction
@@ -64,7 +66,7 @@ function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave,
   opportunity?: RankedOpportunity
   saved: boolean
   saving: boolean
-  actionError?: string
+  actionError?: ReactNode
   onSave: WebsiteProspectListProps['onSave']
   renderTools: WebsiteProspectListProps['renderTools']
   mobile?: boolean
@@ -143,7 +145,7 @@ function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave,
 }
 
 export function WebsiteProspectList({
-  leads, opportunities, savedIds, savingIds, errorLeadId, selectedIds, selectionEnabled, actionError, emptyMessage, tabs, footer, renderTools, onSave, onSelect,
+  leads, opportunities, savedIds, savingIds, errorLeadId, selectedIds, selectionEnabled, actionError, emptyMessage, tabs, saveGuide, highlightSave, footer, renderTools, onSave, onSelect,
 }: WebsiteProspectListProps) {
   const [activeLeadId, setActiveLeadId] = useState<string>()
   const [dialogLeadId, setDialogLeadId] = useState<string>()
@@ -171,9 +173,10 @@ export function WebsiteProspectList({
     <div className={cn('grid min-w-0 items-start gap-4', activeLead && 'lg:grid-cols-[minmax(0,1.75fr)_minmax(16rem,1fr)]')}>
       <div className="min-w-0 overflow-hidden rounded-2xl border border-sand bg-card">
         {tabs}
+        {saveGuide}
         {leads.length > 0 ? (
           <ul className="divide-y divide-sand" aria-label="Matching businesses">
-            {leads.map((lead) => {
+            {leads.map((lead, index) => {
               const opportunity = opportunities.get(lead.id)
               const priority = opportunity?.priority ?? 'directory'
               const active = activeLead?.id === lead.id
@@ -205,7 +208,7 @@ export function WebsiteProspectList({
                       </span>
                     </button>
                     <div className="absolute bottom-3.5 right-3.5 sm:bottom-4 sm:right-4">
-                      <SaveLeadButton lead={lead} saved={saved} busy={savingIds.has(lead.id)} onSave={onSave} />
+                      <SaveLeadButton lead={lead} saved={saved} busy={savingIds.has(lead.id)} onSave={onSave} primary={highlightSave && index === 0 && !saved} />
                     </div>
                   </div>
                 </li>

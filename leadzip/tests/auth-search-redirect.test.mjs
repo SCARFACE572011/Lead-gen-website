@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-module.mjs'
 
-const { safeAuthRedirect, safeSearchAuthRedirect } = await loadTypeScriptModule(modulePath('src/lib/authRedirect.ts'))
+const { safeAuthRedirect, safeSearchAuthRedirect, searchLoginHref } = await loadTypeScriptModule(modulePath('src/lib/authRedirect.ts'))
 
 test('signed-in signup continuation preserves the exact search and its parameters', () => {
   const zip = '/search?zip=90026&category=Roofing&websiteUnlisted=true'
@@ -28,4 +28,22 @@ test('signed-in signup continuation accepts only the same-origin search page', (
 
   // General sign-in flows can still continue to their original internal page.
   assert.equal(safeAuthRedirect('/invite/example-token'), '/invite/example-token')
+})
+
+test('session expiry restores only safe search fields for review without automatically searching', () => {
+  for (const params of [
+    { zipCode: '18901', exactZip: true, category: 'Roofing', websiteUnlisted: true, radiusMiles: 25 },
+    { location: 'London, UK', countryCode: 'GB', radiusKm: 2, category: 'Hair & Beauty Salons', hasPhone: true },
+  ]) {
+    const login = new URL(searchLoginHref({ ...params, searchToken: 'private-value' }), 'https://leadzipp.com')
+    const destination = safeSearchAuthRedirect(login.searchParams.get('redirectTo'))
+    assert.ok(destination)
+    const query = new URL(destination, 'https://leadzipp.com').searchParams
+    assert.equal(query.get('setup'), '1')
+    assert.equal(query.get('category'), params.category)
+    assert.equal(query.get('zip') ?? query.get('location'), params.zipCode ?? params.location)
+    assert.equal(query.get(params.zipCode ? 'websiteUnlisted' : 'hasPhone'), 'true')
+    assert.equal(query.get(params.zipCode ? 'exactZip' : 'radiusKm'), params.zipCode ? 'true' : '2')
+    assert.ok(!login.href.includes('private-value'))
+  }
 })

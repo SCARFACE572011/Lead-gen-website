@@ -27,6 +27,7 @@ const PRODUCT_LINKS = [
   { label: 'Lead lists by city', href: '/leads' },
   { label: 'Compare tools', href: '/compare' },
   { label: 'Free website audit', href: '/free-audit' },
+  { label: 'Compare website lists', href: '/resources/compare-website-lists' },
   { label: 'Free outreach kit', href: '/resources/web-design-outreach-kit' },
   { label: 'API', href: '/api-docs' },
   { label: 'Search', href: '/search' },

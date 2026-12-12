@@ -1,7 +1,8 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Copy, Link2, LockKeyhole } from 'lucide-react'
+import Link from 'next/link'
+import { Copy, Link2, LockKeyhole, MapPin } from 'lucide-react'
 import { compareWebsiteLists } from '@/lib/compareWebsiteLists'
 import { cn } from '@/lib/utils'
 
@@ -109,6 +110,10 @@ export function WebsiteListChecker({ toolUrl }: { toolUrl: string }) {
               <Link2 className="size-4" aria-hidden="true" /> Copy a link to the empty tool
             </button>
             <span role="status">{shareStatus}</span>
+            <Link href="/web-design-leads#search-my-area" prefetch={false}
+              className="inline-flex min-h-11 items-center gap-2 rounded-sm font-bold text-lime underline underline-offset-4 hover:text-white sm:ml-auto">
+              <MapPin className="size-4 shrink-0" aria-hidden="true" /> Find more businesses in my area
+            </Link>
           </div>
         </div>
       )}

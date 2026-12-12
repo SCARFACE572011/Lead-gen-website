@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { MapPin, ArrowRight } from 'lucide-react'
 import { track } from '@/lib/analytics'
+import { rememberPreview } from '@/lib/previewHandoff'
 import { OVERTURE_ATTRIBUTION_URL } from '@/lib/providers/overturePilotCoverage'
 import { LEAD_CATEGORIES } from '@/types/lead'
 import backdrop from '@/components/marketing/SeasonalBackdrop.module.css'
@@ -89,6 +90,7 @@ export function HeroSearchWidget({
               : 'Try a nearby ZIP code, postal code or city.'
           setSearchError({ message: `No matches here. ${suggestion} Your free preview is still available.` })
         } else {
+          await rememberPreview(params.toString(), preview.leads)
           setOutcome({ kind: 'preview', destination, preview })
         }
       } else if (data.code === 'authenticated') {

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { fetchSavedLeadIds } from '@/lib/savedLeadClient'
 import type { SaveAction } from '@/components/leads/SaveLeadButton'
+import { previewFirst, takePreviewIds } from '@/lib/previewHandoff'
 import { searchLoginHref } from '@/lib/authRedirect'
 import { useSearchParams } from 'next/navigation'
 import {
@@ -51,9 +52,10 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 
 type ViewMode = 'list' | 'card' | 'table' | 'map'
 type ResultMode = 'all' | 'prospects' | 'research'
-type SortOption = 'outreach' | 'score_desc' | 'score_asc' | 'rating_desc' | 'name_asc'
+type SortOption = 'preview' | 'outreach' | 'score_desc' | 'score_asc' | 'rating_desc' | 'name_asc'
 
 const SORT_LABELS: Record<SortOption, string> = {
+  preview: 'Preview first',
   outreach: 'Outreach priority',
   score_desc: 'Best match',
   score_asc: 'Lowest opportunity score',
@@ -273,6 +275,7 @@ function SearchPageInner() {
   const resultsHeading = useRef<HTMLHeadingElement>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('list')
   const [sortOption, setSortOption] = useState<SortOption>('outreach')
+  const [previewIds, setPreviewIds] = useState<string[]>([])
   const [savedLeadIds, setSavedLeadIds] = useState<Set<string>>(new Set())
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
   const pendingSaves = useRef(new Set<string>())
@@ -545,6 +548,11 @@ function SearchPageInner() {
       setNoResultZips([])
       setFailedBulkZips([])
       setLastSearchParams(params)
+      const preview = pilot && queuedUrl && !alternatives && !result.degraded && !result.stale && result.source !== 'demo'
+        ? await takePreviewIds(queuedUrl, filtered)
+        : []
+      setPreviewIds(preview)
+      setSortOption(previous => preview.length ? 'preview' : previous === 'preview' ? 'outreach' : previous)
       setLeads(pilot ? filtered : computeCompetitorDensity(filtered))
       setTotalFound(pilot ? result.total : filtered.length)
       setAlternativeTotal(alternatives?.total)
@@ -715,6 +723,8 @@ function SearchPageInner() {
 
       const enrichedBulk = pilot ? filtered : computeCompetitorDensity(filtered)
       await restoreWebsiteChecks(enrichedBulk)
+      setPreviewIds([])
+      setSortOption(previous => previous === 'preview' ? 'outreach' : previous)
       setLeads(enrichedBulk)
       setTotalFound(enrichedBulk.length)
       if (failed.length > 0 && enrichedBulk.length === 0) {
@@ -1113,6 +1123,7 @@ function SearchPageInner() {
   }, [resultMode, isLoading, isLoadingMore, loadingWebsiteCache, healthCheckProgress])
 
   const sortedLeads = useMemo(() => {
+    if (sortOption === 'preview') return previewFirst(rankedLeads, previewIds)
     if (sortOption === 'outreach') return rankedLeads
     return [...allLeads].sort((a, b) => {
       switch (sortOption) {
@@ -1122,7 +1133,7 @@ function SearchPageInner() {
         default: return b.leadScore - a.leadScore
       }
     })
-  }, [allLeads, rankedLeads, sortOption])
+  }, [allLeads, rankedLeads, sortOption, previewIds])
 
   const selectedCount = leads.filter((lead) => selectedIds.has(lead.id)).length
   const maxBulkZips = PLAN_POLICY[userPlan].bulkZipLimit
@@ -1221,7 +1232,9 @@ function SearchPageInner() {
             <Link href="/saved" prefetch={false} className="focus-signal rounded-sm font-semibold text-forest underline underline-offset-4">Open Saved leads</Link> to note what you’d like to improve.</>
         ) : (
           <><strong className="text-forest">Start your shortlist.</strong>{' '}
-            {resultMode === 'prospects' ? 'Save a business with an issue you can fix.'
+            {resultMode === 'all' && sortOption === 'preview'
+              ? 'Your preview is at the top. Save a business to revisit it later.'
+              : resultMode === 'prospects' ? 'Save a business with an issue you can fix.'
               : 'Select Save lead on a business you want to revisit.'}{' '}
             Saving won’t contact anyone.</>
         )}
@@ -1412,7 +1425,8 @@ function SearchPageInner() {
                   <div className="relative">
                     <select aria-label="Sort loaded results" value={sortOption} onChange={(event) => setSortOption(event.target.value as SortOption)}
                       className="min-h-10 appearance-none rounded-full border border-sand bg-card py-2 pl-3 pr-8 text-xs font-medium text-ink-soft shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal">
-                      {(Object.entries(SORT_LABELS) as [SortOption, string][]).filter(([key]) => !pilot || key === 'outreach' || key === 'name_asc')
+                      {(Object.entries(SORT_LABELS) as [SortOption, string][]).filter(([key]) =>
+                          key === 'preview' ? previewIds.length > 0 : !pilot || key === 'outreach' || key === 'name_asc')
                         .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                     </select>
                     <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone" aria-hidden="true" />

@@ -144,12 +144,35 @@ function isMissingColumn(error: DatabaseError): boolean {
   return error.code === '42703' || error.code === 'PGRST204'
 }
 
-function needsCompositeKeyMigration(error: DatabaseError): boolean {
-  return (
-    error.code === '23505' ||
-    error.code === '42501' ||
-    (error.message ?? '').toLowerCase().includes('row-level security')
-  )
+function requiresProviderIdMigration(error: DatabaseError): boolean {
+  // schema.sql used UUIDs. Current directory IDs have a provider prefix.
+  return error.code === '22P02' && /uuid/i.test(error.message ?? '')
+}
+
+async function findOwnedLeads(supabase: AuthedUser['supabase'], userId: string, ids: string[]) {
+  const websites = new Map<string, string | null>()
+  // PostgREST sends an IN clause in the URL. A normal 200-row Overture save
+  // would otherwise exceed 9KB before even adding the account filter.
+  let offset = 0
+  while (offset < ids.length) {
+    const batch: string[] = []
+    let length = 0
+    while (offset < ids.length) {
+      const id = ids[offset]
+      const size = new URLSearchParams({ id }).toString().length + 6
+      if (batch.length > 0 && length + size > 5000) break
+      batch.push(id)
+      length += size
+      offset++
+    }
+    const { data, error } = await supabase.from('leads')
+      .select('id, website')
+      .eq('user_id', userId)
+      .in('id', batch)
+    if (error || !data) return { error: error ?? { code: 'missing_rows' }, websites: null }
+    for (const row of data) websites.set(String(row.id), row.website)
+  }
+  return { error: null, websites }
 }
 
 function isDatabaseSavedLimit(error: DatabaseError): boolean {
@@ -165,29 +188,19 @@ async function insertRows(
   supabase: AuthedUser['supabase'],
   leads: Lead[],
   userId: string
-): Promise<{
-  error: DatabaseError | null
-  migrationRequired: boolean
-  limitReached: boolean
-}> {
-  const enriched = leads.map((lead) => enrichedRow(lead, userId))
-  let { error } = await supabase.from('leads').insert(enriched)
+): Promise<DatabaseError | null> {
+  let result = await supabase.from('leads')
+    .insert(leads.map((lead) => enrichedRow(lead, userId)))
+    .select('id')
 
-  if (!error) return { error: null, migrationRequired: false, limitReached: false }
-
-  if (isMissingColumn(error)) {
-    const fallback = await supabase
-      .from('leads')
+  if (result.error && isMissingColumn(result.error)) {
+    result = await supabase.from('leads')
       .insert(leads.map((lead) => coreRow(lead, userId)))
-    error = fallback.error
-    if (!error) return { error: null, migrationRequired: false, limitReached: false }
+      .select('id')
   }
-
-  return {
-    error,
-    migrationRequired: needsCompositeKeyMigration(error),
-    limitReached: isDatabaseSavedLimit(error),
-  }
+  if (result.error) return result.error
+  const confirmed = new Set(result.data?.map((row) => row.id))
+  return leads.every((lead) => confirmed.has(lead.id)) ? null : { code: 'unconfirmed_insert' }
 }
 
 function pushIssues(target: LeadPayloadIssue[], additions: LeadPayloadIssue[]) {
@@ -215,9 +228,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const rawLeads = Array.isArray(body.leads)
+    const rawLeads = Array.isArray(body?.leads)
       ? body.leads
-      : body.lead !== undefined
+      : body?.lead !== undefined
         ? [body.lead]
         : []
     if (rawLeads.length === 0) {
@@ -268,8 +281,8 @@ export async function POST(request: NextRequest) {
       .from('leads')
       .select('id', { count: 'exact', head: true })
       .eq('user_id', userId)
-    if (countError) {
-      console.error('[leads/save] saved lead count failed:', countError.message)
+    if (countError || savedCount === null) {
+      console.error('[leads/save] saved lead count failed:', countError?.code ?? 'missing_count')
       return NextResponse.json(
         { success: false, error: 'Could not verify your saved-lead limit. Please retry.' },
         { status: 503 }
@@ -277,29 +290,33 @@ export async function POST(request: NextRequest) {
     }
 
     const candidateIds = normalized.leads.map((lead) => lead.id)
-    const { data: existingRows, error: existingError } = await supabase
-      .from('leads')
-      .select('id, website')
-      .eq('user_id', userId)
-      .in('id', candidateIds)
+    const { websites: existingWebsites, error: existingError } =
+      await findOwnedLeads(supabase, userId, candidateIds)
     if (existingError) {
-      console.error('[leads/save] existing lead lookup failed:', existingError.message)
+      const migrationRequired = requiresProviderIdMigration(existingError)
+      console.error('[leads/save] existing lead lookup failed:', existingError.code,
+        migrationRequired ? 'Check 20261208_lead_provider_ids.sql' : '')
       return NextResponse.json(
-        { success: false, error: 'Could not verify existing leads. Please retry.' },
+        {
+          success: false,
+          migrationRequired,
+          error: migrationRequired
+            ? 'Saving directory leads is unavailable. Please contact support.'
+            : 'Could not verify existing leads. Please retry.',
+        },
         { status: 503 }
       )
     }
 
-    const existingIds = new Set((existingRows ?? []).map((row) => String(row.id)))
     let availableNew = entitlement.maxSavedLeads === null
       ? Number.POSITIVE_INFINITY
-      : Math.max(0, entitlement.maxSavedLeads - (savedCount ?? 0))
+      : Math.max(0, entitlement.maxSavedLeads - savedCount)
     const acceptedNew: Lead[] = []
     const alreadySavedLeads: Lead[] = []
     const capacityRejected: LeadPayloadIssue[] = []
 
     normalized.leads.forEach((lead, index) => {
-      if (existingIds.has(lead.id)) {
+      if (existingWebsites.has(lead.id)) {
         alreadySavedLeads.push(lead)
       } else if (availableNew > 0) {
         acceptedNew.push(lead)
@@ -322,16 +339,32 @@ export async function POST(request: NextRequest) {
     let migrationRequired = false
 
     for (let offset = 0; offset < acceptedNew.length; offset += DB_BATCH_SIZE) {
-      const batch = acceptedNew.slice(offset, offset + DB_BATCH_SIZE)
-      const result = await insertRows(supabase, batch, userId)
-      if (!result.error) {
+      let batch = acceptedNew.slice(offset, offset + DB_BATCH_SIZE)
+      let error = await insertRows(supabase, batch, userId)
+      if (error?.code === '23505') {
+        // An overlapping save can win between lookup and INSERT. Confirm
+        // ownership before reporting success, then retry only the missing rows.
+        const concurrent = await findOwnedLeads(supabase, userId, batch.map((lead) => lead.id))
+        if (concurrent.websites?.size) {
+          for (const [id, website] of concurrent.websites) {
+            existingWebsites.set(id, website)
+            savedIds.push(id)
+          }
+          batch = batch.filter((lead) => !existingWebsites.has(lead.id))
+          if (!batch.length) continue
+          error = await insertRows(supabase, batch, userId)
+        }
+      }
+      if (!error) {
         savedIds.push(...batch.map((lead) => lead.id))
         continue
       }
 
-      console.error('[leads/save] batch upsert failed:', result.error.message)
-      migrationRequired ||= result.migrationRequired
-      if (result.limitReached) {
+      console.error('[leads/save] batch insert failed:', error.code)
+      const schemaIssue = requiresProviderIdMigration(error) ||
+        (error.code === '23505' && /leads_pkey/.test(error.message ?? ''))
+      migrationRequired ||= schemaIssue
+      if (isDatabaseSavedLimit(error)) {
         databaseLimitIds.push(...batch.map((lead) => lead.id))
         pushIssues(
           issues,
@@ -351,28 +384,27 @@ export async function POST(request: NextRequest) {
           index: offset + index,
           id: lead.id,
           reason: 'database' as const,
-          message: result.migrationRequired
-            ? 'Lead storage needs its multi-user key migration.'
+          message: schemaIssue
+            ? 'Saving this directory lead is unavailable. Please contact support.'
             : 'Database save failed for this lead.',
         }))
       )
     }
 
     const successful = new Set(savedIds)
-    const existingWebsites = new Map((existingRows ?? []).map((row) => [String(row.id), row.website]))
     await attachSavedWebsiteEvidence(admin, userId, normalized.leads.flatMap((lead) => {
       if (!successful.has(lead.id) || !lead.opportunityEvidence) return []
       return [{ id: lead.id, website: existingWebsites.get(lead.id) ?? lead.website }]
     }))
-    const alreadySavedIds = savedIds.filter((id) => existingIds.has(id))
-    const insertedIds = savedIds.filter((id) => !existingIds.has(id))
+    const alreadySavedIds = savedIds.filter((id) => existingWebsites.has(id))
+    const insertedIds = savedIds.filter((id) => !existingWebsites.has(id))
     const capacityRejectedCount = capacityRejected.length + databaseLimitIds.length
     const rejectedCount =
       normalized.invalidCount +
       normalized.requestLimitedCount +
       capacityRejectedCount +
       failedIds.length
-    const newSavedCount = (savedCount ?? 0) + insertedIds.length
+    const newSavedCount = savedCount + savedIds.length - alreadySavedLeads.length
     const remaining = entitlement.maxSavedLeads === null
       ? null
       : Math.max(0, entitlement.maxSavedLeads - newSavedCount)
@@ -415,7 +447,7 @@ export async function POST(request: NextRequest) {
         {
           ...responseBody,
           error: migrationRequired
-            ? 'Lead storage needs a one-time database migration.'
+            ? 'Saving directory leads is unavailable. Please contact support.'
             : limitReached
               ? `Your ${entitlement.plan} saved-lead limit has been reached.`
               : 'No leads could be saved.',

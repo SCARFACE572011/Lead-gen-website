@@ -2,9 +2,9 @@
 
 import { TrendingUp, Bookmark, Download, Search } from 'lucide-react'
 
-interface Stats {
+export interface Stats {
   totalLeads: number
-  savedLeads: number
+  savedLeads: number | null
   exportedLeads: number
   searchesThisMonth: number
 }
@@ -44,7 +44,7 @@ export function StatsCards({ stats }: StatsCardsProps) {
             </span>
             <div className="mt-4">
               <span className="font-mono text-3xl font-bold tracking-tight text-ink">
-                {formatNumber(value)}
+                {value == null ? <span className="text-sm">Unavailable</span> : formatNumber(value)}
               </span>
               <p className="mt-1.5 text-sm font-medium text-stone">{card.label}</p>
             </div>

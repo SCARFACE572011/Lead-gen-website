@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { requirePlatformAdmin } from '@/lib/admin-auth'
+import { describeLiveSearchUsage } from '@/lib/liveSearchUsage'
+import { isStripeLinked, savedCounts } from '../reporting'
 import type { UserRow } from '@/app/(dashboard)/admin/types'
 
 function serviceClient() {
@@ -59,12 +61,13 @@ export async function GET(request: NextRequest) {
 
   query = query
     .order(sortCol, { ascending: order === 'asc' })
+    .order('id')
     .range((page - 1) * limit, page * limit - 1)
 
   const { data, count, error } = await query
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error || count == null || !data) {
+    return NextResponse.json({ error: 'Account data unavailable' }, { status: 503 })
   }
 
   const rows = data ?? []
@@ -73,26 +76,32 @@ export async function GET(request: NextRequest) {
   // Fetch usage + subscriptions for just this page of users, then merge.
   const usageMap = new Map<string, UserRow['usage']>()
   const subMap = new Map<string, UserRow['subscription']>()
+  let counts: Map<string, number> | null = null
   if (ids.length) {
-    const [usageRes, subRes] = await Promise.all([
+    const [usageRes, subRes, saved] = await Promise.all([
       db
         .from('usage_limits')
-        .select('user_id, searches_this_month, saved_leads_count, exports_count, last_reset_at')
+        .select('user_id, searches_this_month, exports_count, last_reset_at')
         .in('user_id', ids),
       db
         .from('subscriptions')
         .select('user_id, stripe_customer_id, stripe_subscription_id, plan, status, current_period_start, current_period_end')
         .in('user_id', ids),
+      savedCounts(db, ids).catch(error => { console.error('[admin/users] saved leads', error); return null }),
     ])
-    for (const r of usageRes.data ?? []) {
+    if (usageRes.error || subRes.error || !usageRes.data || !subRes.data) {
+      return NextResponse.json({ error: 'User details unavailable' }, { status: 503 })
+    }
+    counts = saved
+    for (const r of usageRes.data) {
       usageMap.set(r.user_id, {
         searches_this_month: r.searches_this_month ?? 0,
-        saved_leads_count: r.saved_leads_count ?? 0,
         exports_count: r.exports_count ?? 0,
         last_reset_at: r.last_reset_at,
       })
     }
-    for (const r of subRes.data ?? []) {
+    for (const r of subRes.data) {
+      if (!isStripeLinked(r.stripe_subscription_id)) continue
       subMap.set(r.user_id, {
         stripe_customer_id: r.stripe_customer_id ?? null,
         stripe_subscription_id: r.stripe_subscription_id ?? null,
@@ -104,19 +113,28 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const users: UserRow[] = rows.map((u) => ({
-    id: u.id,
-    email: u.email,
-    full_name: u.full_name ?? null,
-    company_name: u.company_name ?? null,
-    role: u.role,
-    plan: u.plan,
-    status: u.status ?? 'active',
-    created_at: u.created_at,
-    updated_at: u.updated_at,
-    usage: usageMap.get(u.id) ?? null,
-    subscription: subMap.get(u.id) ?? null,
-  }))
+  const now = new Date()
+  const users: UserRow[] = rows.map((u) => {
+    const usage = usageMap.get(u.id)
+    const subscription = subMap.get(u.id) ?? null
+    const { used } = describeLiveSearchUsage(
+      { plan: u.plan, role: u.role, quotaSubjectUserId: u.id }, usage ?? null, subscription, now,
+    )
+    return {
+      id: u.id,
+      email: u.email,
+      full_name: u.full_name ?? null,
+      company_name: u.company_name ?? null,
+      role: u.role,
+      plan: u.plan,
+      status: u.status ?? 'active',
+      created_at: u.created_at,
+      updated_at: u.updated_at,
+      savedLeads: counts ? (counts.get(u.id) ?? 0) : null,
+      usage: usage ? { ...usage, searches_this_month: used } : null,
+      subscription,
+    }
+  })
 
   const total = count ?? 0
   return NextResponse.json({

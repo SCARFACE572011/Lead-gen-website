@@ -2,6 +2,9 @@
 
 import { useState, useCallback, useEffect, useEffectEvent, useMemo, useRef, Suspense } from 'react'
 import Link from 'next/link'
+import { toast } from 'sonner'
+import { fetchSavedLeadIds } from '@/lib/savedLeadClient'
+import type { SaveAction } from '@/components/leads/SaveLeadButton'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
   LayoutGrid,
@@ -57,7 +60,6 @@ const SORT_LABELS: Record<SortOption, string> = {
   name_asc: 'Name: A to Z',
 }
 
-const SAVED_IDS_KEY = 'leadzip_saved'
 const HISTORY_KEY = 'leadzip_search_history'
 const PILOT_PAGE_SIZE = 50
 const WEBSITE_CHECK_BATCH_SIZE = 5
@@ -271,7 +273,10 @@ function SearchPageInner() {
   const [viewMode, setViewMode] = useState<ViewMode>('list')
   const [sortOption, setSortOption] = useState<SortOption>('outreach')
   const [savedLeadIds, setSavedLeadIds] = useState<Set<string>>(new Set())
-  const savedIdsStorageKey = useRef<string | null>(null)
+  const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
+  const pendingSaves = useRef(new Set<string>())
+  const savedRevision = useRef(0)
+  const [syncFailed, setSyncFailed] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [selectionMode, setSelectionMode] = useState(resultMode)
   const [selectionEnabled, setSelectionEnabled] = useState(false)
@@ -309,7 +314,7 @@ function SearchPageInner() {
   const [locationLabel, setLocationLabel] = useState<string | null>(null)
   const [bulkSaveProgress, setBulkSaveProgress] = useState<{ completed: number; total: number; saved: number } | null>(null)
   const [exporting, setExporting] = useState(false)
-  const [actionNotice, setActionNotice] = useState<{ tone: 'success' | 'warning' | 'error'; message: string } | null>(null)
+  const [actionNotice, setActionNotice] = useState<{ tone: 'success' | 'warning' | 'error'; message: string; leadId?: string } | null>(null)
 
   if (selectionMode !== resultMode) {
     setSelectionMode(resultMode)
@@ -324,40 +329,36 @@ function SearchPageInner() {
     }
   }, [resultMode])
 
-  // The browser cache is only a convenience for badges, scoped to this account.
-  useEffect(() => {
-    let active = true
-    async function loadSavedIds() {
-      try {
-        let key = SAVED_IDS_KEY
-        if (isSupabaseConfigured()) {
-          const { data: { user } } = await createClient().auth.getUser()
-          if (!user) return
-          key = `${SAVED_IDS_KEY}:${user.id}`
-        }
-        if (!active) return
-        const ids: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-        savedIdsStorageKey.current = key
-        if (Array.isArray(ids)) {
-          setSavedLeadIds((previous) => new Set([...ids.filter((id) => typeof id === 'string'), ...previous]))
-        }
-      } catch {
-        // The server still owns all saves even when persistent storage is unavailable.
+  // An old browser badge should never turn a save into a delete. Ignore
+  // reads that race a write or a more recent refresh from another tab.
+  const refreshSaved = useCallback(async (signal?: AbortSignal) => {
+    if (!isSupabaseConfigured()) return new Set<string>()
+    const revision = ++savedRevision.current
+    try {
+      const { data: { user } } = await createClient().auth.getUser()
+      if (!user) throw new Error('Sign in again to see your saved leads.')
+      const ids = await fetchSavedLeadIds(user.id, signal)
+      if (!signal?.aborted && revision === savedRevision.current && !pendingSaves.current.size) {
+        setSavedLeadIds(ids)
+        setSyncFailed(false)
       }
+      return ids
+    } catch {
+      if (!signal?.aborted && revision === savedRevision.current) setSyncFailed(true)
+      return null
     }
-    void loadSavedIds()
-    return () => { active = false }
   }, [])
 
   useEffect(() => {
-    const key = savedIdsStorageKey.current
-    if (!key) return
-    try {
-      localStorage.setItem(key, JSON.stringify([...savedLeadIds]))
-    } catch {
-      // Storage may be blocked or out of space.
+    const controller = new AbortController()
+    const refresh = () => { void refreshSaved(controller.signal) }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      controller.abort()
+      window.removeEventListener('focus', refresh)
     }
-  }, [savedLeadIds])
+  }, [refreshSaved])
 
   useEffect(() => {
     fetch('/api/usage', { cache: 'no-store' })
@@ -486,6 +487,12 @@ function SearchPageInner() {
     }
 
     try {
+      setActionNotice(null)
+      const excluded = params.excludeSaved ? await refreshSaved() : new Set<string>()
+      if (!excluded) {
+        setSearchProblem({ message: 'Could not check your saved leads. Retry or turn off “Hide leads already saved”.' })
+        return
+      }
       const res = await fetch('/api/leads/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -515,7 +522,7 @@ function SearchPageInner() {
 
       const alternatives = result.leads.length === 0 ? result.alternatives : undefined
       const incoming = alternatives?.leads ?? result.leads
-      const filtered = params.excludeSaved ? incoming.filter((lead) => !savedLeadIds.has(lead.id)) : incoming
+      const filtered = params.excludeSaved ? incoming.filter((lead) => !excluded.has(lead.id)) : incoming
       await restoreWebsiteChecks(filtered)
       if (result.searchToken) searchToken.current = result.searchToken
       setNextOffset(alternatives ? undefined : result.nextOffset)
@@ -585,7 +592,7 @@ function SearchPageInner() {
       if (appending) setIsLoadingMore(false)
       else setIsLoading(false)
     }
-  }, [restoreWebsiteChecks, savedLeadIds])
+  }, [restoreWebsiteChecks, refreshSaved])
 
   const handleBulkSearch = useCallback(async (
     baseParams: Omit<SearchParams, 'zipCode'>,
@@ -606,6 +613,12 @@ function SearchPageInner() {
     setBulkProgress({ done: 0, total: zips.length })
 
     try {
+      setActionNotice(null)
+      const excluded = baseParams.excludeSaved ? await refreshSaved() : new Set<string>()
+      if (!excluded) {
+        setSearchProblem({ message: 'Could not check your saved leads. Retry or turn off “Hide leads already saved”.' })
+        return
+      }
       const results = await Promise.all(
         zips.map(async (zip) => {
           try {
@@ -692,7 +705,7 @@ function SearchPageInner() {
       const merged = [...seen.values()].sort((a, b) => b.leadScore - a.leadScore)
 
       const filtered = baseParams.excludeSaved
-        ? merged.filter((l) => !savedLeadIds.has(l.id))
+        ? merged.filter((l) => !excluded.has(l.id))
         : merged
 
       const enrichedBulk = pilot ? filtered : computeCompetitorDensity(filtered)
@@ -743,7 +756,7 @@ function SearchPageInner() {
       setIsLoading(false)
       setBulkProgress(null)
     }
-  }, [restoreWebsiteChecks, savedLeadIds])
+  }, [restoreWebsiteChecks, refreshSaved])
 
   const lastUrlSearch = useRef<string | null>(null)
   useEffect(() => {
@@ -825,8 +838,12 @@ function SearchPageInner() {
     })
   }, [])
 
-  const handleSave = useCallback(async (lead: Lead) => {
-    const removing = savedLeadIds.has(lead.id)
+  const handleSave = useCallback<SaveAction>(async (lead, action) => {
+    const removing = action === 'remove'
+    if (pendingSaves.current.has(lead.id) || removing !== savedLeadIds.has(lead.id)) return
+    pendingSaves.current.add(lead.id)
+    savedRevision.current++
+    setSavingIds(new Set(pendingSaves.current))
     setActionNotice(null)
 
     try {
@@ -836,11 +853,12 @@ function SearchPageInner() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ leadId: lead.id }),
         })
-        if (!response.ok) {
-          const payload = await response.json().catch(() => ({})) as { error?: string }
-          throw new Error(payload.error || 'Could not remove this saved lead.')
+        const payload = await response.json().catch(() => null)
+        if (!response.ok || !payload?.success || payload.id !== lead.id) {
+          throw new Error(payload?.error || 'Could not remove this saved lead.')
         }
 
+        toast.success('Removed from saved leads', { description: lead.businessName })
         setSavedLeadIds((previous) => {
           const next = new Set(previous)
           next.delete(lead.id)
@@ -852,21 +870,28 @@ function SearchPageInner() {
       const result = await saveReturnedLeads([{ ...lead, savedAt: new Date().toISOString() }])
       if (result.savedIds.includes(lead.id)) {
         setSavedLeadIds((previous) => new Set([...previous, lead.id]))
+        toast.success(result.insertedCount ? 'Lead saved' : 'Already saved', {
+          description: lead.businessName,
+        })
         if (result.insertedCount > 0 && hasFreshWebsiteCheck(lead) && getWebsiteCheck(lead)?.findings.length) {
           recordFirstVerifiedLeadSave()
         }
-      }
-      if (result.limitReached) {
-        setActionNotice({
-          tone: 'warning',
-          message: 'Your saved-lead limit is full. Upgrade your plan to keep saving new leads.',
-        })
+      } else {
+        throw new Error(result.limitReached
+          ? 'Your saved leads list is full. Remove a lead or change plans to save another.'
+          : 'Save not confirmed. Check your saved leads and try again.')
       }
     } catch (error) {
-      setActionNotice({
-        tone: 'error',
-        message: error instanceof Error ? error.message : 'Could not save this lead.',
-      })
+      const message = error instanceof LeadBulkActionError && error.status === 401
+        ? 'Sign in again to save leads.'
+        : error instanceof TypeError ? 'Check your connection and try again.'
+          : error instanceof Error ? error.message : 'Could not update this lead. Try again.'
+      setActionNotice({ tone: 'error', message, leadId: lead.id })
+      toast.error(message, { description: lead.businessName })
+    } finally {
+      savedRevision.current++
+      pendingSaves.current.delete(lead.id)
+      setSavingIds(new Set(pendingSaves.current))
     }
   }, [savedLeadIds])
 
@@ -903,17 +928,24 @@ function SearchPageInner() {
       return
     }
 
+    if (pendingSaves.current.size) return
+    for (const lead of candidates) pendingSaves.current.add(lead.id)
+    savedRevision.current++
+    setSavingIds(new Set(pendingSaves.current))
     setActionNotice(null)
     try {
       const result = await saveReturnedLeads(candidates, setBulkSaveProgress)
       setSavedLeadIds((previous) => new Set([...previous, ...result.savedIds]))
-      if (scope === 'selected') setSelectedIds(new Set())
+      const confirmed = new Set(result.savedIds)
+      if (scope === 'selected') setSelectedIds((previous) => new Set([...previous].filter(id => !confirmed.has(id))))
+      const missing = candidates.length - confirmed.size
 
       const detail = result.alreadySavedCount > 0 ? ` ${result.alreadySavedCount} were already in your list.` : ''
       setActionNotice({
-        tone: result.limitReached || result.failedCount > 0 ? 'warning' : 'success',
+        tone: missing ? 'warning' : 'success',
         message: result.limitReached
           ? `Saved ${result.insertedCount} leads before reaching your plan limit.${detail}`
+          : missing ? `Saved ${result.insertedCount} leads. ${missing} could not be saved. Please retry.${detail}`
           : `Saved ${result.insertedCount} ${result.insertedCount === 1 ? 'lead' : 'leads'}.${detail}`,
       })
     } catch (error) {
@@ -922,9 +954,13 @@ function SearchPageInner() {
         : error instanceof Error ? error.message : 'Could not save these leads.'
       setActionNotice({ tone: 'error', message })
     } finally {
+      savedRevision.current++
+      for (const lead of candidates) pendingSaves.current.delete(lead.id)
+      setSavingIds(new Set(pendingSaves.current))
       setBulkSaveProgress(null)
+      void refreshSaved()
     }
-  }, [leads, savedLeadIds, selectedIds, userPlan])
+  }, [leads, savedLeadIds, selectedIds, userPlan, refreshSaved])
 
   const handleExportCsv = useCallback(async (scope: 'selected' | 'all') => {
     const exportLeads = scope === 'selected'
@@ -1290,7 +1326,7 @@ function SearchPageInner() {
                 {leads.length > 0 && !isLoading && leadEntitlements.canBulkSave && (
                   <button
                     onClick={() => void handleBulkSave('all')}
-                    disabled={bulkSaveProgress !== null || unsavedVisibleCount === 0}
+                    disabled={savingIds.size > 0 || bulkSaveProgress !== null || unsavedVisibleCount === 0}
                     className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-2 text-xs font-semibold text-white shadow-card transition-colors hover:bg-ink-soft disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {bulkSaveProgress ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" /> : <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -1392,6 +1428,12 @@ function SearchPageInner() {
           </div>
         )}
 
+          {syncFailed && (
+            <p role="alert" className="text-sm text-amber-900">
+              Saved lead status may be out of date.{' '}
+              <button type="button" className="focus-signal font-semibold underline" onClick={() => void refreshSaved()}>Retry sync</button>
+            </p>
+          )}
           {actionNotice && (
             <div
               role="status"
@@ -1445,10 +1487,20 @@ function SearchPageInner() {
               leads={resultMode === 'all' ? sortedLeads : leads}
               opportunities={outreachByLeadId}
               savedIds={savedLeadIds}
+              savingIds={savingIds}
+              errorLeadId={actionNotice?.leadId}
               selectedIds={selectedIds}
               selectionEnabled={selectionEnabled || selectedCount > 0}
               actionError={actionNotice?.tone !== 'success' ? actionNotice?.message : undefined}
-              emptyMessage={emptyResultView}
+              emptyMessage={<>
+                <p role="status">{emptyResultView}</p>
+                {!loadingWebsiteCache && !healthCheckProgress && (
+                  <button type="button" className="focus-signal mt-2 min-h-11 rounded-lg bg-forest px-4 font-semibold text-white"
+                    onClick={() => changeResultMode('all')}>
+                    Review {allLeads.length.toLocaleString()} loaded {allLeads.length === 1 ? 'business' : 'businesses'}
+                  </button>
+                )}
+              </>}
               tabs={resultTabs}
               footer={sourceFooter}
               onSave={handleSave}
@@ -1459,7 +1511,7 @@ function SearchPageInner() {
                 onSave={handleSave}
                 onEmailFound={handleEmailFound}
                 onWebsiteCheck={handleWebsiteCheck}
-                isSaved={savedLeadIds.has(lead.id)}
+                isSaved={savedLeadIds.has(lead.id)} saving={savingIds.has(lead.id)}
                 isSelected={selectedIds.has(lead.id)}
                 onSelect={handleSelect}
                 distanceUnit={lastSearchParams?.radiusKm != null ? 'km' : 'mi'}
@@ -1505,7 +1557,7 @@ function SearchPageInner() {
                   onSave={handleSave}
                   onEmailFound={handleEmailFound}
                   onWebsiteCheck={handleWebsiteCheck}
-                  isSaved={savedLeadIds.has(lead.id)}
+                  isSaved={savedLeadIds.has(lead.id)} saving={savingIds.has(lead.id)}
                   isSelected={selectedIds.has(lead.id)}
                   onSelect={handleSelect}
                   distanceUnit={lastSearchParams?.radiusKm != null ? 'km' : 'mi'}
@@ -1523,6 +1575,7 @@ function SearchPageInner() {
               onEmailFound={handleEmailFound}
               onWebsiteCheck={handleWebsiteCheck}
               savedIds={[...savedLeadIds]}
+              savingIds={savingIds}
               selectedIds={selectedIds}
               onSelect={handleSelect}
               onSelectAll={handleSelectAllVisible}
@@ -1598,7 +1651,7 @@ function SearchPageInner() {
               <button
                 className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ink-soft disabled:opacity-50"
                 onClick={() => void handleBulkSave('selected')}
-                disabled={bulkSaveProgress !== null}
+                disabled={savingIds.size > 0 || bulkSaveProgress !== null}
               >
                 {bulkSaveProgress ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Bookmark className="h-3.5 w-3.5 shrink-0" />}
                 Save selected

@@ -5,8 +5,6 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  Bookmark,
-  BookmarkCheck,
   Globe,
   Loader2,
   Mail,
@@ -24,12 +22,15 @@ import { hasCurrentWebsiteCheck, requestWebsiteCheck, type WebsiteCheckResult } 
 import { WebsiteCheckSummary } from './WebsiteCheckSummary'
 import { LeadOutreachReason, type RankedOutreachOpportunity } from './LeadOutreachReason'
 
+import { SaveLeadButton, type SaveAction } from './SaveLeadButton'
+
 type SortKey = 'leadScore' | 'rating' | 'reviewCount' | 'businessName'
 type SortDir = 'asc' | 'desc'
 
 interface LeadTableProps {
   leads: Lead[]
-  onSave: (lead: Lead) => void
+  onSave: SaveAction
+  savingIds: ReadonlySet<string>
   onEmailFound: LeadEmailFound
   onWebsiteCheck?: (lead: Lead, result: WebsiteCheckResult) => void
   opportunityOrder?: boolean
@@ -65,6 +66,7 @@ export function LeadTable({
   opportunityOrder = false,
   outreachByLeadId,
   savedIds,
+  savingIds,
   selectedIds = new Set<string>(),
   onSelect,
   onSelectAll,
@@ -472,22 +474,7 @@ export function LeadTable({
                 )}
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-2">
-                    <button
-                      onClick={() => onSave(checkedLead)}
-                      aria-label={isSaved ? 'Remove from saved' : 'Save lead'}
-                      className={cn(
-                        'rounded-lg p-1.5 transition-colors',
-                        isSaved
-                          ? 'bg-signal-50 text-signal-600 hover:bg-signal-50'
-                          : 'text-stone hover:bg-paper-2 hover:text-ink'
-                      )}
-                    >
-                      {isSaved ? (
-                        <BookmarkCheck className="h-4 w-4 shrink-0" />
-                      ) : (
-                        <Bookmark className="h-4 w-4 shrink-0" />
-                      )}
-                    </button>
+                    <SaveLeadButton lead={checkedLead} saved={isSaved} busy={savingIds.has(lead.id)} onSave={onSave} />
                   </div>
                 </td>
               </tr>

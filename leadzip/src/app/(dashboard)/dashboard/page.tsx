@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ArrowRight, Search, ShieldCheck } from 'lucide-react'
-import { StatsCards } from '@/components/dashboard/StatsCards'
+import { StatsCards, type Stats } from '@/components/dashboard/StatsCards'
 import { LeadChart } from '@/components/dashboard/LeadChart'
 import { DashboardRecentSearches } from '@/components/dashboard/DashboardRecentSearches'
 import { ProspectingOverview, type DashboardFollowUp } from '@/components/dashboard/ProspectingOverview'
@@ -120,7 +120,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
 
   // Mock data is ONLY acceptable when Supabase is not configured (local/dev
   // without a backend). A real logged-in user must never see fabricated numbers.
-  let stats = MOCK_STATS
+  let stats: Stats = MOCK_STATS
   let searches: SearchHistory[] = MOCK_SEARCHES
   let showFirstSearchGuide = false
   let showFindLeadsUpdate = false
@@ -130,7 +130,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   if (isSupabaseConfigured) {
     // Real instance: start from a clean zero/empty state and only overwrite
     // with the user's real rows below.
-    stats = { totalLeads: 0, savedLeads: 0, exportedLeads: 0, searchesThisMonth: 0 }
+    stats = { totalLeads: 0, savedLeads: null, exportedLeads: 0, searchesThisMonth: 0 }
     searches = []
     try {
       const { createClient } = await import('@/lib/supabase/server')
@@ -188,8 +188,8 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       if (userId) {
         // usage_limits uses .maybeSingle(): a brand-new user has
         // no row yet, and .single() errors on zero rows (which previously left
-        // the mock 847/23/5/12 numbers in place). Every metric defaults to 0.
-        const [usageRes, searchRes, totalsRes, followUpsRes] = await Promise.all([
+        // the mock 847/23/5/12 numbers in place). Saved leads are counted from retained rows.
+        const [usageRes, searchRes, totalsRes, followUpsRes, savedRes] = await Promise.all([
           supabase
             .from('usage_limits')
             .select('*')
@@ -213,6 +213,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
             .order('follow_up_due_on')
             .order('id')
             .limit(6),
+          supabase.from('leads')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId),
         ])
 
         if (!followUpsRes.error) {
@@ -237,7 +240,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
 
         stats = {
           totalLeads,
-          savedLeads: usageRes.data?.saved_leads_count ?? 0,
+          savedLeads: savedRes.error ? null : savedRes.count,
           exportedLeads: usageRes.data?.exports_count ?? 0,
           searchesThisMonth: usageRes.data?.searches_this_month ?? 0,
         }

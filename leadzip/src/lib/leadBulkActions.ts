@@ -99,7 +99,7 @@ function stringArray(value: unknown): string[] {
 
 async function responseJson(response: Response): Promise<SaveApiResponse> {
   try {
-    return (await response.json()) as SaveApiResponse
+    return (await response.json()) ?? {}
   } catch {
     return { error: response.statusText || 'Lead action failed. Please try again.' }
   }
@@ -127,6 +127,28 @@ export async function saveReturnedLeads(
   inputLeads: Lead[],
   onProgress?: (progress: BulkSaveProgress) => void
 ): Promise<BulkSaveResult> {
+  const bulk = inputLeads.length > 1
+  if (inputLeads.length) track('lead_save_attempted', { bulk })
+  try {
+    const result = await saveBatches(inputLeads, onProgress)
+    if (inputLeads.length) {
+      const outcome = result.limitReached ? 'limit'
+        : result.failedCount || result.rejectedCount ? 'partial'
+          : result.insertedCount ? 'saved' : 'existing'
+      track('lead_save_outcome', { bulk, outcome })
+    }
+    return result
+  } catch (error) {
+    const status = error instanceof LeadBulkActionError ? error.status : 0
+    const outcome = status === 401 || status === 403 ? 'auth'
+      : status === 429 ? 'rate_limit'
+        : status >= 200 && status < 300 ? 'unconfirmed' : 'error'
+    track('lead_save_outcome', { bulk, outcome })
+    throw error
+  }
+}
+
+async function saveBatches(inputLeads: Lead[], onProgress?: (progress: BulkSaveProgress) => void) {
   const deduped = uniqueLeads(inputLeads)
   const leads = deduped.leads
   const aggregate: BulkSaveResult = {
@@ -167,6 +189,19 @@ export async function saveReturnedLeads(
     // Auth, plan, rate, migration, and infrastructure failures stop the action.
     if (!response.ok && !(response.status === 409 && payload.limitReached)) {
       throw new LeadBulkActionError(response.status, payload)
+    }
+
+    // A successful HTTP response alone can be a login page or a truncated
+    // response. Only emit conversions for IDs confirmed by this request.
+    const saved = new Set(stringArray(payload.savedIds))
+    const inserted = new Set(stringArray(payload.insertedIds))
+    const requested = new Set(batch.map(lead => lead.id))
+    if ((response.ok && (!payload.success || !saved.size)) ||
+        saved.size !== payload.savedCount || inserted.size !== payload.insertedCount ||
+        [...saved].some(id => !requested.has(id)) || [...inserted].some(id => !saved.has(id))) {
+      throw new LeadBulkActionError(response.status, {
+        error: 'Save not confirmed. Check your saved leads and try again.',
+      })
     }
 
     aggregate.plan = payload.plan ?? aggregate.plan

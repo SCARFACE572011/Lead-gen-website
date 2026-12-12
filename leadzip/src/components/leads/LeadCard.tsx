@@ -2,8 +2,6 @@
 
 import { useState } from 'react'
 import {
-  Bookmark,
-  BookmarkCheck,
   Phone,
   Globe,
   MapPin,
@@ -33,9 +31,12 @@ import { hasCurrentWebsiteCheck, requestWebsiteCheck, type WebsiteCheckResult, w
 import { WebsiteCheckSummary } from './WebsiteCheckSummary'
 import { LeadOutreachReason, type RankedOutreachOpportunity } from './LeadOutreachReason'
 
+import { SaveLeadButton, type SaveAction } from './SaveLeadButton'
+
 interface LeadCardProps {
   lead: Lead
-  onSave: (lead: Lead) => void
+  onSave: SaveAction
+  saving: boolean
   onEmailFound: LeadEmailFound
   onWebsiteCheck?: (lead: Lead, result: WebsiteCheckResult) => void
   isSaved?: boolean
@@ -90,6 +91,7 @@ export function LeadCard({
   onEmailFound,
   onWebsiteCheck,
   isSaved = false,
+  saving,
   isSelected = false,
   onSelect,
   distanceUnit = 'mi',
@@ -243,12 +245,7 @@ export function LeadCard({
   }
 
   // Health results created in this card are included when saving the lead.
-  function handleSaveClick() {
-    onSave({
-      ...checkedLead,
-      notes: noteDraft,
-    })
-  }
+  const saveButton = <SaveLeadButton lead={{ ...checkedLead, notes: noteDraft }} saved={isSaved} busy={saving} onSave={onSave} />
 
   function healthColor(score: number) {
     if (score <= 30) return { label: 'text-red-700', bar: 'bg-red-500' }
@@ -388,16 +385,7 @@ export function LeadCard({
         {socialLinks}
 
         <div className="mt-3 flex items-center gap-2">
-          <button
-            onClick={handleSaveClick}
-            className={cn(
-              'flex-1 flex items-center justify-center gap-1.5 rounded-full px-3 py-2.5 text-xs font-semibold min-h-[44px] transition-all duration-150',
-              isSaved ? 'bg-signal-50 text-signal-600' : 'bg-ink text-paper hover:bg-ink/90'
-            )}
-          >
-            {isSaved ? <BookmarkCheck className="h-4 w-4 shrink-0" /> : <Bookmark className="h-4 w-4 shrink-0" />}
-            {isSaved ? 'Saved' : 'Save Lead'}
-          </button>
+          {saveButton}
           {lead.phone && (
             <a
               href={`tel:${lead.phone.replace(/\D/g, '')}`}
@@ -591,23 +579,7 @@ export function LeadCard({
       {/* Primary actions stay predictable; enrichment tools are tucked under
           More so a card reads like a lead, not a toolbar. */}
       <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-sand pt-3">
-        <button
-          onClick={handleSaveClick}
-          aria-label={isSaved ? 'Remove from saved' : 'Save lead'}
-          className={cn(
-            'flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition-all duration-150',
-            isSaved
-              ? 'bg-signal-50 text-signal-600 hover:bg-signal-50'
-              : 'bg-paper-2 text-ink-soft hover:bg-sand'
-          )}
-        >
-          {isSaved ? (
-            <BookmarkCheck className="h-3.5 w-3.5 shrink-0" />
-          ) : (
-            <Bookmark className="h-3.5 w-3.5 shrink-0" />
-          )}
-          {isSaved ? 'Saved' : 'Save'}
-        </button>
+        {saveButton}
 
         {(hasWebsite || foundEmail) && (
           <>

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { requirePlatformAdmin } from '@/lib/admin-auth'
+import { readReportRows, readSubscriptions, summarizeSubscriptions, recentActivity } from '../reporting'
+import { normalizeProductPlan } from '@/lib/planPolicy'
 
 function serviceClient() {
   return createSupabaseClient(
@@ -18,116 +20,64 @@ export async function GET() {
 
   const db = serviceClient()
 
-  const thirtyDaysAgo = new Date()
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29)
-  thirtyDaysAgo.setHours(0, 0, 0, 0)
+  const now = new Date()
+  const since = new Date(now.getTime() - 7 * 86400000).toISOString()
+  try {
+    const [profiles, history, saved, recentLeads, subscriptions] = await Promise.all([
+      readReportRows((start, end) =>
+        db.from('users_profile').select('id, plan, created_at', { count: 'exact' })
+          .order('id').range(start, end)
+      ),
+      readReportRows((start, end) =>
+        db.from('search_history').select('user_id, created_at, zip_code, category, result_count', { count: 'exact' })
+          .order('id').range(start, end)
+      ),
+      db.from('leads').select('*', { count: 'exact', head: true }),
+      readReportRows((start, end) =>
+        db.from('leads').select('user_id', { count: 'exact' })
+          .gte('created_at', since).order('user_id').order('id').range(start, end)
+      ).catch(error => { console.error('[admin/stats] recent leads', error); return null }),
+      readSubscriptions(db).catch(error => { console.error('[admin/stats] billing', error); return null }),
+    ])
+    const billing = subscriptions && summarizeSubscriptions(subscriptions, profiles.length)
+    const planCounts = { free: 0, pro: 0, agency: 0 }
+    for (const profile of profiles) planCounts[normalizeProductPlan(profile.plan)]++
 
-  const [
-    usersRes,
-    planRes,
-    searchCountRes,
-    savedCountRes,
-    zipRawRes,
-    categoryRawRes,
-    recentUsersRes,
-    signupRawRes,
-    searchTrendRawRes,
-  ] = await Promise.all([
-    db.from('users_profile').select('*', { count: 'exact', head: true }),
-    db.from('users_profile').select('plan'),
-    db.from('search_history').select('*', { count: 'exact', head: true }),
-    db.from('leads').select('*', { count: 'exact', head: true }),
-    db.from('search_history').select('zip_code').not('zip_code', 'is', null).neq('zip_code', ''),
-    db.from('search_history').select('category').not('category', 'is', null).neq('category', ''),
-    db
-      .from('users_profile')
-      .select('id, email, plan, created_at')
-      .order('created_at', { ascending: false })
-      .limit(20),
-    db.from('users_profile').select('created_at').gte('created_at', thirtyDaysAgo.toISOString()),
-    db.from('search_history').select('created_at').gte('created_at', thirtyDaysAgo.toISOString()),
-  ])
-
-  // Plan breakdown
-  const planCounts: Record<string, number> = { free: 0, pro: 0, agency: 0 }
-  for (const row of (planRes.data ?? [])) {
-    const p = (row.plan ?? 'free').toLowerCase()
-    planCounts[p] = (planCounts[p] ?? 0) + 1
-  }
-  const totalUsers = usersRes.count ?? 0
-  const activeSubs = (planCounts.pro ?? 0) + (planCounts.agency ?? 0)
-  const mrr = (planCounts.pro ?? 0) * 25 + (planCounts.agency ?? 0) * 50
-
-  // ZIP chart
-  const zipCounts: Record<string, number> = {}
-  for (const r of (zipRawRes.data ?? [])) zipCounts[r.zip_code] = (zipCounts[r.zip_code] ?? 0) + 1
-  const zipData = Object.entries(zipCounts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10)
-    .map(([zip, searches]) => ({ zip, searches }))
-
-  // Category chart
-  const catCounts: Record<string, number> = {}
-  for (const r of (categoryRawRes.data ?? [])) catCounts[r.category] = (catCounts[r.category] ?? 0) + 1
-  const categoryData = Object.entries(catCounts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([name, searches]) => ({ name, searches }))
-
-  // Recent users — usage fetched separately (no fragile FK embed, which fails
-  // PGRST200 without the users_profile↔usage_limits foreign key).
-  const recentRows = recentUsersRes.data ?? []
-  const recentUsage = new Map<string, { searches_this_month?: number; saved_leads_count?: number }>()
-  if (recentRows.length) {
-    const { data: ru } = await db
-      .from('usage_limits')
-      .select('user_id, searches_this_month, saved_leads_count')
-      .in('user_id', recentRows.map((u) => u.id))
-    for (const r of ru ?? []) recentUsage.set(r.user_id, r)
-  }
-  const recentUsers = recentRows.map((u) => {
-    const usage = recentUsage.get(u.id)
-    return {
-      email: u.email,
-      plan: u.plan ?? 'free',
-      searches: usage?.searches_this_month ?? 0,
-      savedLeads: usage?.saved_leads_count ?? 0,
-      joined: u.created_at,
+    const zips = new Map<string, number>()
+    const categories = new Map<string, number>()
+    for (const row of history) {
+      if (row.zip_code) zips.set(row.zip_code, (zips.get(row.zip_code) ?? 0) + 1)
+      if (row.category) categories.set(row.category, (categories.get(row.category) ?? 0) + 1)
     }
-  })
 
-  // Build 30-day trend arrays
-  const signupBuckets: Record<string, number> = {}
-  const searchBuckets: Record<string, number> = {}
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date()
-    d.setDate(d.getDate() - i)
-    const key = d.toISOString().slice(0, 10)
-    signupBuckets[key] = 0
-    searchBuckets[key] = 0
-  }
-  for (const row of (signupRawRes.data ?? [])) {
-    const key = row.created_at.slice(0, 10)
-    if (key in signupBuckets) signupBuckets[key]++
-  }
-  for (const row of (searchTrendRawRes.data ?? [])) {
-    const key = row.created_at.slice(0, 10)
-    if (key in searchBuckets) searchBuckets[key]++
-  }
-  const signupTrend = Object.entries(signupBuckets).map(([date, count]) => ({ date, count }))
-  const searchTrend = Object.entries(searchBuckets).map(([date, count]) => ({ date, count }))
+    function trend(rows: { created_at: string }[]) {
+      const buckets = new Map<string, number>()
+      for (let i = 29; i >= 0; i--) {
+        buckets.set(new Date(now.getTime() - i * 86400000).toISOString().slice(0, 10), 0)
+      }
+      for (const row of rows) {
+        const date = row.created_at.slice(0, 10)
+        if (buckets.has(date)) buckets.set(date, buckets.get(date)! + 1)
+      }
+      return [...buckets].map(([date, count]) => ({ date, count }))
+    }
 
-  return NextResponse.json({
-    totalUsers,
-    totalSearches: searchCountRes.count ?? 0,
-    savedLeads: savedCountRes.count ?? 0,
-    activeSubs,
-    planCounts,
-    mrr,
-    zipData,
-    categoryData,
-    recentUsers,
-    signupTrend,
-    searchTrend,
-  })
+    return NextResponse.json({
+      asOf: now.toISOString(),
+      totalUsers: profiles.length,
+      totalSearches: history.length,
+      savedLeads: saved.error ? null : saved.count,
+      activeSubs: billing?.totalSubscribers ?? null,
+      mrr: billing?.mrr ?? null,
+      planCounts,
+      zipData: [...zips].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([zip, searches]) => ({ zip, searches })),
+      categoryData: [...categories].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, searches]) => ({ name, searches })),
+      recentActivity: recentActivity(profiles, history, recentLeads, since),
+      signupTrend: trend(profiles),
+      searchTrend: trend(history),
+    })
+  } catch (error) {
+    console.error('[admin/stats]', error)
+    return NextResponse.json({ error: 'Overview data unavailable' }, { status: 503 })
+  }
 }

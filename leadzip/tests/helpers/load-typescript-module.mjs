@@ -10,7 +10,10 @@ async function typescriptModuleUrl(path, aliases = {}) {
     // too (e.g. businessLookup -> auditReport -> healthScore). The includes()
     // guard above keeps unused branches from being transpiled and prevents a
     // module that never mentions its own specifier from recursing forever.
-    const dependencyUrl = await typescriptModuleUrl(dependencyPath, aliases)
+    // A file URL lets Node load native TypeScript with its own package imports.
+    const dependencyUrl = dependencyPath instanceof URL
+      ? dependencyPath.href
+      : await typescriptModuleUrl(dependencyPath, aliases)
     source = source
       .split(`'${specifier}'`).join(`'${dependencyUrl}'`)
       .split(`"${specifier}"`).join(`"${dependencyUrl}"`)

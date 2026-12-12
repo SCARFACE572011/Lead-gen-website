@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-module.mjs'
 
-const { fetchSavedLeadsPage, fetchSavedLeadsByIds, readDemoSavedLeads } =
+const { fetchSavedLeadIds, fetchSavedLeadsPage, fetchSavedLeadsByIds, readDemoSavedLeads } =
   await loadTypeScriptModule(modulePath('src/lib/savedLeadClient.ts'))
 
 function savedPage(accountId, leads, nextOffset = leads.length) {
@@ -45,4 +45,31 @@ test('rebuilds a history selection using present owned records in the original o
 
 test('explicit demo mode tolerates unavailable browser storage', () => {
   assert.deepEqual(readDemoSavedLeads(), [])
+})
+
+test('search badges load every IDs-only page with the same account and cancellation signal', async (t) => {
+  const signal = new AbortController().signal
+  let accountId = 'a'
+  t.mock.method(globalThis, 'fetch', (url, options) => {
+    assert.equal(options.signal, signal)
+    assert.equal(options.cache, 'no-store')
+    const query = new URL(url, 'https://local.test').searchParams
+    assert.equal(query.get('idsOnly'), 'true')
+    const offset = Number(query.get('offset'))
+    return Response.json({
+      accountId: offset ? accountId : 'a',
+      ids: [offset ? 'second' : 'first'],
+      pagination: { nextOffset: offset + 1, total: 2, hasMore: offset === 0 },
+    })
+  })
+  assert.deepEqual(await fetchSavedLeadIds('a', signal), new Set(['first', 'second']))
+  accountId = 'b'
+  await assert.rejects(() => fetchSavedLeadIds('a', signal), /Your account changed/)
+})
+
+test('an incomplete ID response is not an empty saved list', async (t) => {
+  t.mock.method(globalThis, 'fetch', () => Response.json({
+    accountId: 'a', ids: [], pagination: { total: 1, hasMore: true, nextOffset: 0 },
+  }))
+  await assert.rejects(() => fetchSavedLeadIds('a'), /Could not load/)
 })

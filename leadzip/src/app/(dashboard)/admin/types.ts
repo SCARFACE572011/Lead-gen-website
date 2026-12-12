@@ -8,9 +8,9 @@ export interface UserRow {
   status: 'active' | 'deactivated'
   created_at: string
   updated_at: string
+  savedLeads: number | null
   usage: {
-    searches_this_month: number
-    saved_leads_count: number
+    searches_this_month: number | null
     exports_count: number
     last_reset_at: string
   } | null

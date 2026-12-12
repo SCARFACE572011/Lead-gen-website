@@ -8,12 +8,6 @@ import { cn } from '@/lib/utils'
 import { PLAN_POLICY } from '@/lib/planPolicy'
 import type { UserRow, AdminAction } from './types'
 
-const PLAN_LIMITS = {
-  free:   { searches: PLAN_POLICY.free.liveSearchesPerMonth, savedLeads: 25, exports: 3 },
-  pro:    { searches: 200,  savedLeads: 500,  exports: 30  },
-  agency: { searches: 1000, savedLeads: 5000, exports: 100 },
-}
-
 interface Props {
   user: UserRow | null
   open: boolean
@@ -62,9 +56,10 @@ export function UserDetailSheet({ user, open, currentUserId, onClose, onAction }
   if (!user) return null
 
   const isSelf = user.id === currentUserId
-  const limits = PLAN_LIMITS[user.plan] ?? PLAN_LIMITS.free
+  const limits = PLAN_POLICY[user.plan] ?? PLAN_POLICY.free
   const usage = user.usage
   const sub = user.subscription
+  const searchLimit = sub?.status === 'trialing' ? limits.trialLiveSearches : limits.liveSearchesPerMonth
 
   function periodLabel() {
     if (!sub?.current_period_start || !sub?.current_period_end) return 'N/A'
@@ -108,10 +103,14 @@ export function UserDetailSheet({ user, open, currentUserId, onClose, onAction }
           </Section>
 
           {/* Usage */}
-          <Section title="Usage This Month">
-            <UsageStat label="Searches" used={usage?.searches_this_month ?? 0} limit={limits.searches} />
-            <UsageStat label="Saved Leads" used={usage?.saved_leads_count ?? 0} limit={limits.savedLeads} />
-            <UsageStat label="Exports" used={usage?.exports_count ?? 0} limit={limits.exports} />
+          <Section title="Account usage">
+            {usage?.searches_this_month == null || user.role === 'admin'
+              ? <Row label="Live searches" value={usage?.searches_this_month?.toLocaleString() ?? 'Unavailable'} />
+              : <UsageStat label="Live searches" used={usage.searches_this_month} limit={searchLimit} />}
+            {user.savedLeads == null || user.role === 'admin'
+              ? <Row label="Saved leads" value={user.savedLeads?.toLocaleString() ?? 'Unavailable'} />
+              : <UsageStat label="Saved leads" used={user.savedLeads} limit={limits.savedLeads} />}
+            <Row label="Exports" value={usage?.exports_count?.toLocaleString() ?? 'Unavailable'} />
           </Section>
 
           {/* Subscription */}

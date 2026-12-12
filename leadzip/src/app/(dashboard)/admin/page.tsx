@@ -13,6 +13,7 @@ import {
 } from 'recharts'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { formatPlanPrice } from '@/lib/planPricing'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import { UserDetailSheet } from './UserDetailSheet'
@@ -24,13 +25,14 @@ interface TrendPoint { date: string; count: number }
 interface AdminStats {
   totalUsers: number
   totalSearches: number
-  savedLeads: number
-  activeSubs: number
+  savedLeads: number | null
+  activeSubs: number | null
   planCounts: Record<string, number>
-  mrr: number
+  mrr: number | null
   zipData: { zip: string; searches: number }[]
   categoryData: { name: string; searches: number }[]
-  recentUsers: { email: string; plan: string; searches: number; savedLeads: number; joined: string }[]
+  asOf: string
+  recentActivity: { signups: number; searched: number; saved: number | null }
   signupTrend: TrendPoint[]
   searchTrend: TrendPoint[]
 }
@@ -42,7 +44,7 @@ function fmtDate(d: string) {
   return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 function fmtShortDate(d: string) {
-  return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
 
 const PLAN_COLOR: Record<string, string> = {
@@ -142,7 +144,8 @@ export default function AdminPage() {
   // Users tab
   const [users, setUsers]           = useState<UsersResponse | null>(null)
   const [usersLoading, setUsersLoading] = useState(false)
-  const [usersLoadedOnce, setUsersLoadedOnce] = useState(false)
+  const [usersError, setUsersError] = useState(false)
+  const usersRequest = useRef(0)
   const [searchInput, setSearchInput] = useState('')
   const [usersQuery, setUsersQuery] = useState({
     page: 1, limit: 25, search: '', plan: '', status: '', sort: 'created_at', order: 'desc',
@@ -154,7 +157,7 @@ export default function AdminPage() {
   // Billing tab
   const [billing, setBilling]       = useState<BillingResponse | null>(null)
   const [billingLoading, setBillingLoading] = useState(false)
-  const [billingLoadedOnce, setBillingLoadedOnce] = useState(false)
+  const [billingError, setBillingError] = useState(false)
   const [copiedId, setCopiedId]     = useState<string | null>(null)
 
   // ── auth check + initial stats load ──────────────────────────────────────
@@ -169,12 +172,13 @@ export default function AdminPage() {
         // The server checks both the platform role and the private owner
         // allowlist. A paid plan or customer workspace role is never enough.
         const res = await fetch('/api/admin/stats')
-        if (!res.ok) { setIsAdmin(false); return }
+        if (res.status === 401 || res.status === 403) { setIsAdmin(false); return }
+        if (!res.ok) throw new Error('Overview unavailable')
 
         setStats(await res.json())
         setIsAdmin(true)
       } catch {
-        setIsAdmin(false)
+        setIsAdmin(null)
       } finally {
         setLoading(false)
       }
@@ -184,7 +188,9 @@ export default function AdminPage() {
 
   // ── fetch users (lazy + re-fetch on query change) ─────────────────────────
   const fetchUsers = useCallback(async (query: typeof usersQuery) => {
+    const request = ++usersRequest.current
     setUsersLoading(true)
+    setUsersError(false)
     try {
       const p = new URLSearchParams({
         page:   String(query.page),
@@ -196,9 +202,13 @@ export default function AdminPage() {
         order:  query.order,
       })
       const res = await fetch(`/api/admin/users?${p}`)
-      if (res.ok) { setUsers(await res.json()); setUsersLoadedOnce(true) }
+      if (!res.ok) throw new Error('Accounts unavailable')
+      const data = await res.json()
+      if (request === usersRequest.current) setUsers(data)
+    } catch {
+      if (request === usersRequest.current) { setUsers(null); setUsersError(true) }
     } finally {
-      setUsersLoading(false)
+      if (request === usersRequest.current) setUsersLoading(false)
     }
   }, [])
 
@@ -231,9 +241,17 @@ export default function AdminPage() {
   // ── fetch billing (lazy) ──────────────────────────────────────────────────
   const fetchBilling = useCallback(async () => {
     setBillingLoading(true)
+    setBillingError(false)
     try {
       const res = await fetch('/api/admin/billing')
-      if (res.ok) { setBilling(await res.json()); setBillingLoadedOnce(true) }
+      if (!res.ok) throw new Error('Billing unavailable')
+      const data: BillingResponse = await res.json()
+      setBilling(data)
+      setStats(prev => prev && ({ ...prev, mrr: data.summary.mrr, activeSubs: data.summary.totalSubscribers }))
+    } catch {
+      setBilling(null)
+      setBillingError(true)
+      setStats(prev => prev && ({ ...prev, mrr: null, activeSubs: null }))
     } finally {
       setBillingLoading(false)
     }
@@ -242,7 +260,7 @@ export default function AdminPage() {
   function handleTabChange(tab: string) {
     setActiveTab(tab)
     if (tab === 'users') fetchUsers(usersQueryRef.current)
-    if (tab === 'billing' && !billingLoadedOnce) fetchBilling()
+    if (tab === 'billing' && !billingLoading) fetchBilling()
   }
 
   // ── user action handler ───────────────────────────────────────────────────
@@ -305,7 +323,16 @@ export default function AdminPage() {
     )
   }
 
-  if (!isAdmin) {
+  if (isAdmin === null) {
+    return (
+      <div role="alert" className="p-8 text-center text-ink">
+        <p>We couldn’t load the owner report.</p>
+        <button className="mt-3 font-semibold underline" onClick={() => window.location.reload()}>Try again</button>
+      </div>
+    )
+  }
+
+  if (!isAdmin || !stats) {
     return (
       <div className="min-h-screen bg-paper flex items-center justify-center">
         <div className="bg-card border border-red-200 rounded-2xl p-10 max-w-sm text-center shadow-sm">
@@ -319,9 +346,8 @@ export default function AdminPage() {
     )
   }
 
-  const totalUsers = stats?.totalUsers ?? 0
-  const planCounts = stats?.planCounts ?? { free: 0, pro: 0, agency: 0 }
-  const activeSubs = stats?.activeSubs ?? 0
+  const { totalUsers, planCounts, activeSubs, recentActivity } = stats
+  const estimatedMrr = stats.mrr == null ? '—' : formatPlanPrice(Math.round(stats.mrr * 100))
 
   const planBreakdown = [
     { plan: 'Free',   users: planCounts.free   ?? 0, color: 'bg-stone',     hex: '#79705F' },
@@ -331,12 +357,12 @@ export default function AdminPage() {
 
   return (
     <div className="min-h-screen bg-paper">
-      <div className="max-w-[1400px] mx-auto px-6 py-8">
+      <div className="max-w-[1400px] mx-auto px-3 sm:px-6 py-8">
 
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
           <div>
-            <div className="flex items-center gap-3 mb-1">
+            <div className="flex flex-wrap items-center gap-3 mb-1">
               <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink">Owner Portal</h1>
               <span className="inline-flex items-center gap-1.5 bg-red-50 text-red-700 border border-red-200 text-xs font-semibold px-2.5 py-1 rounded-full">
                 <ShieldAlert className="w-3 h-3" />
@@ -346,17 +372,17 @@ export default function AdminPage() {
             <p className="text-sm text-stone">Complete platform management for LeadZipp</p>
           </div>
           <div className="text-xs text-stone bg-card border border-sand px-3 py-2 rounded-lg hidden sm:block">
-            <span className="font-medium text-ink-soft">Last updated:</span> {new Date().toLocaleString()}
+            <span className="font-medium text-ink-soft">Overview updated</span> {new Date(stats.asOf).toLocaleString()}
           </div>
         </div>
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={handleTabChange}>
-          <TabsList className="mb-6 bg-card border border-sand p-1 h-auto rounded-full">
-            <TabsTrigger value="overview"   className="px-5 py-2 text-sm font-medium rounded-full data-[state=active]:bg-signal data-[state=active]:text-white data-[state=active]:shadow-sm">Overview</TabsTrigger>
-            <TabsTrigger value="users"      className="px-5 py-2 text-sm font-medium rounded-full data-[state=active]:bg-signal data-[state=active]:text-white data-[state=active]:shadow-sm">Users</TabsTrigger>
-            <TabsTrigger value="billing"    className="px-5 py-2 text-sm font-medium rounded-full data-[state=active]:bg-signal data-[state=active]:text-white data-[state=active]:shadow-sm">Billing</TabsTrigger>
-            <TabsTrigger value="analytics"  className="px-5 py-2 text-sm font-medium rounded-full data-[state=active]:bg-signal data-[state=active]:text-white data-[state=active]:shadow-sm">Analytics</TabsTrigger>
+          <TabsList className="mb-6 w-full sm:w-fit bg-card border border-sand p-1 group-data-horizontal/tabs:h-auto rounded-full">
+            <TabsTrigger value="overview"   className="px-1 sm:px-5 py-2 text-xs sm:text-sm font-medium rounded-full data-active:bg-forest data-active:text-white data-active:shadow-sm">Overview</TabsTrigger>
+            <TabsTrigger value="users"      className="px-1 sm:px-5 py-2 text-xs sm:text-sm font-medium rounded-full data-active:bg-forest data-active:text-white data-active:shadow-sm">Users</TabsTrigger>
+            <TabsTrigger value="billing"    className="px-1 sm:px-5 py-2 text-xs sm:text-sm font-medium rounded-full data-active:bg-forest data-active:text-white data-active:shadow-sm">Billing</TabsTrigger>
+            <TabsTrigger value="analytics"  className="px-1 sm:px-5 py-2 text-xs sm:text-sm font-medium rounded-full data-active:bg-forest data-active:text-white data-active:shadow-sm">Analytics</TabsTrigger>
           </TabsList>
 
           {/* ── OVERVIEW ── */}
@@ -364,10 +390,32 @@ export default function AdminPage() {
             {/* Stat cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
               <StatCard title="Total Users"          value={totalUsers}              subtitle="Registered accounts"    icon={<Users      className="w-5 h-5 text-lime" />} />
-              <StatCard title="Active Subscribers"   value={activeSubs}              subtitle="Pro + Agency plans"     icon={<UserCheck   className="w-5 h-5 text-lime" />} />
-              <StatCard title="Est. Monthly Revenue" value={`$${(stats?.mrr ?? 0).toLocaleString()}`} subtitle="MRR from paid plans" icon={<DollarSign  className="w-5 h-5 text-lime" />} />
-              <StatCard title="Total Searches"       value={stats?.totalSearches ?? 0} subtitle="All-time"            icon={<Search     className="w-5 h-5 text-lime" />} />
+              <StatCard title="Active subscribers" value={activeSubs ?? '—'} subtitle="Stripe-linked Pro and Agency"     icon={<UserCheck   className="w-5 h-5 text-lime" />} />
+              <StatCard title="Estimated MRR" value={estimatedMrr} subtitle="At current list prices" icon={<DollarSign  className="w-5 h-5 text-lime" />} />
+              <StatCard title="Recorded searches"       value={stats.totalSearches} subtitle="In current search history"            icon={<Search     className="w-5 h-5 text-lime" />} />
             </div>
+
+            {activeSubs == null && (
+              <p role="alert" className="mb-4 text-sm text-red-700">Subscription data is unavailable. Open Billing to retry.</p>
+            )}
+            {recentActivity && (
+              <section className="mb-6 px-5 py-4 rounded-2xl bg-forest text-white">
+                <h2 className="text-sm font-semibold">Accounts created in the last 7 days</h2>
+                <dl className="mt-3 grid grid-cols-3 gap-3 text-xs sm:text-sm">
+                  {[
+                    ['Signups', recentActivity.signups],
+                    ['Got search results', recentActivity.searched],
+                    ['Have a saved lead', recentActivity.saved ?? 'Unavailable'],
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex flex-col-reverse justify-end gap-1">
+                      <dt>{label}</dt>
+                      <dd className={cn('font-mono text-lime', typeof value === 'number' ? 'text-xl' : 'text-xs break-words')}>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-3 text-xs text-white/80">Each account counts once per action. Cleared searches and deleted leads are excluded.</p>
+              </section>
+            )}
 
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
               {/* Search analytics chart */}
@@ -378,8 +426,8 @@ export default function AdminPage() {
               {/* Subscription breakdown */}
               <div className="bg-card border border-sand rounded-2xl overflow-hidden">
                 <div className="px-5 py-4 border-b border-sand">
-                  <h2 className="font-display text-base font-bold text-ink">Subscription Breakdown</h2>
-                  <p className="text-xs text-stone mt-0.5">Plan distribution</p>
+                  <h2 className="font-display text-base font-bold text-ink">Account plans</h2>
+                  <p className="text-xs text-stone mt-0.5">Includes trials and manually assigned plans.</p>
                 </div>
                 <div className="p-5 space-y-4">
                   {planBreakdown.map((s) => {
@@ -404,22 +452,22 @@ export default function AdminPage() {
                   })}
                   <div className="border-t border-sand pt-4 space-y-2">
                     <div className="flex justify-between text-xs text-stone">
-                      <span>Monthly Revenue</span>
-                      <span className="font-mono font-semibold text-ink">${(stats?.mrr ?? 0).toLocaleString()}</span>
+                      <span>Estimated MRR</span>
+                      <span className="font-mono font-semibold text-ink">{estimatedMrr}</span>
                     </div>
                     <div className="flex justify-between text-xs text-stone">
-                      <span>Paid Subscribers</span>
-                      <span className="font-mono font-semibold text-ink">{activeSubs}</span>
+                      <span>Active subscribers</span>
+                      <span className="font-mono font-semibold text-ink">{activeSubs ?? '—'}</span>
                     </div>
                     <div className="flex justify-between text-xs text-stone">
-                      <span>Conversion Rate</span>
+                      <span>Subscriber share</span>
                       <span className="font-mono font-semibold text-emerald-600">
-                        {totalUsers > 0 ? ((activeSubs / totalUsers) * 100).toFixed(1) : '0.0'}%
+                        {activeSubs == null || !totalUsers ? '—' : `${((activeSubs / totalUsers) * 100).toFixed(1)}%`}
                       </span>
                     </div>
                     <div className="flex justify-between text-xs text-stone">
-                      <span>Saved Leads</span>
-                      <span className="font-mono font-semibold text-ink">{(stats?.savedLeads ?? 0).toLocaleString()}</span>
+                      <span>Saved leads</span>
+                      <span className="font-mono font-semibold text-ink">{stats.savedLeads?.toLocaleString() ?? 'Unavailable'}</span>
                     </div>
                   </div>
                 </div>
@@ -436,6 +484,7 @@ export default function AdminPage() {
                 <input
                   value={searchInput}
                   onChange={e => handleSearchInput(e.target.value)}
+                  aria-label="Search by email or name"
                   placeholder="Search by email or name…"
                   className="w-full pl-9 pr-4 py-2.5 text-sm border border-sand rounded-xl bg-card text-ink placeholder:text-stone outline-none focus:border-signal focus:ring-2 focus:ring-signal/15"
                 />
@@ -462,6 +511,7 @@ export default function AdminPage() {
                 </SelectContent>
               </Select>
               <button
+                aria-label="Refresh users"
                 onClick={() => fetchUsers(usersQuery)}
                 className="h-[42px] px-4 rounded-full border border-sand bg-card text-ink-soft hover:bg-paper-2 transition-colors flex items-center gap-2 text-sm font-medium shrink-0"
               >
@@ -472,7 +522,9 @@ export default function AdminPage() {
 
             {/* Table */}
             <div className="bg-card border border-sand rounded-2xl overflow-hidden">
-              {usersLoading ? (
+              {usersError ? (
+                <p role="alert" className="p-5 text-sm text-red-700">Couldn’t load accounts. Refresh to try again.</p>
+              ) : usersLoading ? (
                 <div className="flex items-center justify-center py-16">
                   <Loader2 className="w-5 h-5 animate-spin text-signal" />
                 </div>
@@ -493,7 +545,7 @@ export default function AdminPage() {
                         </th>
                         <th className="px-4 py-3 text-left readout text-stone">Status</th>
                         <th className="px-4 py-3 text-left readout text-stone">Searches/mo</th>
-                        <th className="px-4 py-3 text-left readout text-stone">Saved Leads</th>
+                        <th className="px-4 py-3 text-left readout text-stone">Saved leads</th>
                         <th className="px-4 py-3 text-left readout text-stone">
                           <button onClick={() => handleSort('created_at')} className="flex items-center gap-0.5 hover:text-ink">
                             Joined <SortIcon col="created_at" sort={usersQuery.sort} order={usersQuery.order} />
@@ -506,7 +558,7 @@ export default function AdminPage() {
                       {(users?.users ?? []).length === 0 ? (
                         <tr>
                           <td colSpan={7} className="px-4 py-10 text-center text-sm text-stone">
-                            {usersLoadedOnce ? 'No users match your filters' : 'Loading…'}
+                            {users ? 'No users match your filters' : 'Loading…'}
                           </td>
                         </tr>
                       ) : (
@@ -530,8 +582,8 @@ export default function AdminPage() {
                             </td>
                             <td className="px-4 py-3.5"><PlanBadge plan={user.plan} /></td>
                             <td className="px-4 py-3.5"><StatusBadge status={user.status} /></td>
-                            <td className="px-4 py-3.5 font-mono text-sm text-ink-soft">{user.usage?.searches_this_month ?? 0}</td>
-                            <td className="px-4 py-3.5 font-mono text-sm text-ink-soft">{user.usage?.saved_leads_count ?? 0}</td>
+                            <td className="px-4 py-3.5 font-mono text-sm text-ink-soft">{user.usage?.searches_this_month ?? '—'}</td>
+                            <td className="px-4 py-3.5 font-mono text-sm text-ink-soft">{user.savedLeads ?? 'Unavailable'}</td>
                             <td className="px-4 py-3.5">
                               <div className="flex items-center gap-1.5 text-xs text-stone">
                                 <Calendar className="w-3 h-3" />
@@ -562,6 +614,7 @@ export default function AdminPage() {
                   </span>
                   <div className="flex items-center gap-2">
                     <button
+                      aria-label="Previous page"
                       onClick={() => updateUsersQuery(q => ({ ...q, page: q.page - 1 }))}
                       disabled={(users?.page ?? 1) <= 1}
                       className="w-8 h-8 rounded-lg border border-sand bg-card flex items-center justify-center text-ink-soft hover:bg-paper-2 disabled:opacity-40 transition-colors"
@@ -572,6 +625,7 @@ export default function AdminPage() {
                       {users?.page} / {users?.totalPages}
                     </span>
                     <button
+                      aria-label="Next page"
                       onClick={() => updateUsersQuery(q => ({ ...q, page: q.page + 1 }))}
                       disabled={(users?.page ?? 1) >= (users?.totalPages ?? 1)}
                       className="w-8 h-8 rounded-lg border border-sand bg-card flex items-center justify-center text-ink-soft hover:bg-paper-2 disabled:opacity-40 transition-colors"
@@ -582,7 +636,7 @@ export default function AdminPage() {
                 </div>
               )}
 
-              {!((users?.totalPages ?? 0) > 1) && usersLoadedOnce && (
+              {!((users?.totalPages ?? 0) > 1) && users && (
                 <div className="px-4 py-2 border-t border-sand bg-paper-2">
                   <span className="text-xs text-stone">{users?.total ?? 0} users</span>
                 </div>
@@ -601,96 +655,100 @@ export default function AdminPage() {
 
           {/* ── BILLING ── */}
           <TabsContent value="billing">
-            {/* Summary cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-              <StatCard title="Monthly Revenue"   value={`$${(billing?.summary.mrr ?? 0).toLocaleString()}`}      subtitle="Est. MRR"           icon={<DollarSign  className="w-5 h-5 text-lime" />} />
-              <StatCard title="Total Subscribers" value={billing?.summary.totalSubscribers ?? 0}                  subtitle="Pro + Agency active" icon={<CreditCard  className="w-5 h-5 text-lime" />} />
-              <StatCard title="New This Month"    value={billing?.summary.newThisMonth ?? 0}                      subtitle="New paid subscribers" icon={<TrendingUp  className="w-5 h-5 text-lime" />} />
-              <StatCard title="Churned This Month" value={billing?.summary.churnedThisMonth ?? 0}                 subtitle="Cancellations"       icon={<Bookmark   className="w-5 h-5 text-lime" />} />
-            </div>
-
-            {/* Subscriptions table */}
-            <div className="bg-card border border-sand rounded-2xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-sand flex items-center justify-between">
-                <div>
-                  <h2 className="font-display text-base font-bold text-ink">All Subscriptions</h2>
-                  <p className="text-xs text-stone mt-0.5">
-                    Conversion rate: <span className="font-mono font-semibold text-emerald-600">{billing?.summary.conversionRate ?? 0}%</span>
-                    {' '}· Pro: {billing?.summary.proCount ?? 0} · Agency: {billing?.summary.agencyCount ?? 0}
-                  </p>
+            {billingError ? (
+              <p role="alert" className="mb-6 text-sm text-red-700">
+                Couldn’t load Stripe subscription records. <button className="font-semibold underline" onClick={fetchBilling}>Try again</button>
+              </p>
+            ) : billingLoading || !billing ? (
+              <p role="status" className="py-8 text-center text-sm text-stone">Loading subscriptions…</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-3">
+                  <StatCard title="Estimated MRR" value={formatPlanPrice(Math.round(billing.summary.mrr * 100))} subtitle="At current list prices" icon={<DollarSign className="w-5 h-5 text-lime" />} />
+                  <StatCard title="Active subscribers" value={billing.summary.totalSubscribers} subtitle="Stripe-linked Pro and Agency" icon={<CreditCard className="w-5 h-5 text-lime" />} />
+                  <StatCard title="New active records" value={billing.summary.newThisMonth} subtitle="Created this month" icon={<TrendingUp className="w-5 h-5 text-lime" />} />
+                  <StatCard title="Cancelled records" value={billing.summary.churnedThisMonth} subtitle="Updated this month" icon={<Bookmark className="w-5 h-5 text-lime" />} />
                 </div>
-                <button
-                  onClick={fetchBilling}
-                  className="h-9 px-3 rounded-full border border-sand bg-card text-ink-soft hover:bg-paper-2 transition-colors flex items-center gap-1.5 text-sm"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Refresh
-                </button>
-              </div>
+                <p className="mb-6 text-sm text-ink-soft">Estimates use synced subscription records and exclude trials. Annual plans are spread over 12 months. Check Stripe for payments, discounts and refunds.</p>
 
-              {billingLoading ? (
-                <div className="flex items-center justify-center py-16">
-                  <Loader2 className="w-5 h-5 animate-spin text-signal" />
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-sand bg-paper-2">
-                        <th className="px-4 py-3 text-left readout text-stone">User</th>
-                        <th className="px-4 py-3 text-left readout text-stone">Plan</th>
-                        <th className="px-4 py-3 text-left readout text-stone">Stripe Status</th>
-                        <th className="px-4 py-3 text-left readout text-stone">Billing Period</th>
-                        <th className="px-4 py-3 text-left readout text-stone">Customer ID</th>
-                        <th className="px-4 py-3 text-left readout text-stone">Since</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(billing?.subscriptions ?? []).length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="px-4 py-10 text-center text-sm text-stone">
-                            {billingLoadedOnce ? 'No subscriptions yet' : 'Loading…'}
-                          </td>
+                {/* Subscriptions table */}
+                <div className="bg-card border border-sand rounded-2xl overflow-hidden">
+                  <div className="px-5 py-4 border-b border-sand flex flex-wrap gap-2 items-center justify-between">
+                    <div>
+                      <h2 className="font-display text-base font-bold text-ink">Stripe subscriptions</h2>
+                      <p className="text-xs text-stone mt-0.5">
+                        Subscriber share <span className="font-mono font-semibold text-emerald-600">{billing.summary.conversionRate}%</span>
+                        {' '}· Pro: {billing.summary.proCount} · Agency: {billing.summary.agencyCount}
+                      </p>
+                    </div>
+                    <button
+                      onClick={fetchBilling}
+                      className="h-9 px-3 rounded-full border border-sand bg-card text-ink-soft hover:bg-paper-2 transition-colors flex items-center gap-1.5 text-sm"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Refresh
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="border-b border-sand bg-paper-2">
+                          <th className="px-4 py-3 text-left readout text-stone">User</th>
+                          <th className="px-4 py-3 text-left readout text-stone">Plan</th>
+                          <th className="px-4 py-3 text-left readout text-stone">Stripe Status</th>
+                          <th className="px-4 py-3 text-left readout text-stone">Billing Period</th>
+                          <th className="px-4 py-3 text-left readout text-stone">Customer ID</th>
+                          <th className="px-4 py-3 text-left readout text-stone">Record created</th>
                         </tr>
-                      ) : (
-                        (billing?.subscriptions ?? []).map((s) => {
-                          const period = s.currentPeriodStart && s.currentPeriodEnd
-                            ? `${fmtShortDate(s.currentPeriodStart)} – ${fmtShortDate(s.currentPeriodEnd)}`
-                            : '—'
-                          return (
-                            <tr key={s.id} className="border-b border-sand/60 hover:bg-paper-2/60 transition-colors">
-                              <td className="px-4 py-3.5">
-                                <div className="text-sm font-medium text-ink truncate max-w-[180px]">{s.email}</div>
-                                {s.fullName && <div className="text-xs text-stone">{s.fullName}</div>}
-                              </td>
-                              <td className="px-4 py-3.5"><PlanBadge plan={s.plan} /></td>
-                              <td className="px-4 py-3.5"><StripeBadge status={s.status} /></td>
-                              <td className="px-4 py-3.5 text-xs text-ink-soft">{period}</td>
-                              <td className="px-4 py-3.5">
-                                {s.stripeCustomerId ? (
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="font-mono text-xs text-stone truncate max-w-[100px]">{s.stripeCustomerId}</span>
-                                    <button onClick={() => copyId(s.stripeCustomerId!)} className="text-stone hover:text-ink transition-colors" title="Copy">
-                                      {copiedId === s.stripeCustomerId
-                                        ? <CheckCircle className="w-3 h-3 text-emerald-500" />
-                                        : <Copy className="w-3 h-3" />}
-                                    </button>
-                                    <a href={`https://dashboard.stripe.com/customers/${s.stripeCustomerId}`} target="_blank" rel="noopener noreferrer" className="text-stone hover:text-signal transition-colors">
-                                      <ExternalLink className="w-3 h-3" />
-                                    </a>
-                                  </div>
-                                ) : <span className="text-xs text-stone/60">—</span>}
-                              </td>
-                              <td className="px-4 py-3.5 text-xs text-stone">{fmtDate(s.createdAt)}</td>
-                            </tr>
-                          )
-                        })
-                      )}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {billing.subscriptions.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="px-4 py-10 text-center text-sm text-stone">
+                              No Stripe-linked subscriptions on record
+                            </td>
+                          </tr>
+                        ) : (
+                          billing.subscriptions.map((s) => {
+                            const period = s.currentPeriodStart && s.currentPeriodEnd
+                              ? `${fmtShortDate(s.currentPeriodStart)} – ${fmtShortDate(s.currentPeriodEnd)}`
+                              : '—'
+                            return (
+                              <tr key={s.id} className="border-b border-sand/60 hover:bg-paper-2/60 transition-colors">
+                                <td className="px-4 py-3.5">
+                                  <div className="text-sm font-medium text-ink truncate max-w-[180px]">{s.email}</div>
+                                  {s.fullName && <div className="text-xs text-stone">{s.fullName}</div>}
+                                </td>
+                                <td className="px-4 py-3.5"><PlanBadge plan={s.plan} /></td>
+                                <td className="px-4 py-3.5"><StripeBadge status={s.status} /></td>
+                                <td className="px-4 py-3.5 text-xs text-ink-soft">{period}</td>
+                                <td className="px-4 py-3.5">
+                                  {s.stripeCustomerId ? (
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-mono text-xs text-stone truncate max-w-[100px]">{s.stripeCustomerId}</span>
+                                      <button onClick={() => copyId(s.stripeCustomerId!)} className="text-stone hover:text-ink transition-colors" title="Copy">
+                                        {copiedId === s.stripeCustomerId
+                                          ? <CheckCircle className="w-3 h-3 text-emerald-500" />
+                                          : <Copy className="w-3 h-3" />}
+                                      </button>
+                                      <a href={`https://dashboard.stripe.com/customers/${s.stripeCustomerId}`} target="_blank" rel="noopener noreferrer" className="text-stone hover:text-signal transition-colors">
+                                        <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                    </div>
+                                  ) : <span className="text-xs text-stone/60">—</span>}
+                                </td>
+                                <td className="px-4 py-3.5 text-xs text-stone">{fmtDate(s.createdAt)}</td>
+                              </tr>
+                            )
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              )}
-            </div>
+              </>
+            )}
           </TabsContent>
 
           {/* ── ANALYTICS ── */}
@@ -810,7 +868,7 @@ function SearchAnalyticsChart({
   const [activeChart, setActiveChart] = useState<'zip' | 'category'>('zip')
   return (
     <div>
-      <div className="px-5 py-4 border-b border-sand flex items-center justify-between">
+      <div className="px-5 py-4 border-b border-sand flex flex-wrap gap-2 items-center justify-between">
         <h2 className="font-display text-base font-bold text-ink">Search Analytics</h2>
         <div className="flex gap-1 bg-paper-2 p-1 rounded-full">
           <button

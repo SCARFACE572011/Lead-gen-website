@@ -29,6 +29,35 @@ export function fetchSavedLeadsPage(offset = 0): Promise<SavedLeadsPage> {
   return fetchSavedLeads(new URLSearchParams({ offset: String(offset), pageSize: String(SAVED_PAGE_SIZE) }))
 }
 
+/** Refresh search badges from the signed-in account without downloading contact details. */
+export async function fetchSavedLeadIds(accountId: string, signal?: AbortSignal): Promise<Set<string>> {
+  const ids = new Set<string>()
+  let offset = 0
+  while (true) {
+    const query = new URLSearchParams({ idsOnly: 'true', offset: String(offset), pageSize: '1000' })
+    const response = await fetch(`/api/leads/saved?${query}`, { cache: 'no-store', signal })
+    const page = await response.json() as Partial<Pick<SavedLeadsPage, 'accountId' | 'pagination'>> & {
+      ids?: string[]
+      error?: string
+    }
+    if (!response.ok || !page.accountId || !Array.isArray(page.ids) || !page.pagination) {
+      throw new Error(page.error || 'Could not load your saved leads.')
+    }
+    if (page.accountId !== accountId) throw new Error('Your account changed. Refresh and try again.')
+    for (const id of page.ids) {
+      if (!id || typeof id !== 'string') throw new Error('Could not load your saved leads.')
+      ids.add(id)
+    }
+    const { hasMore, nextOffset, total } = page.pagination
+    if (!Number.isSafeInteger(total) || nextOffset !== offset + page.ids.length ||
+      hasMore !== (nextOffset < total) || (hasMore && nextOffset <= offset)) {
+      throw new Error('Could not load your saved leads.')
+    }
+    if (!hasMore) return ids
+    offset = nextOffset
+  }
+}
+
 export async function fetchSavedLeadsByIds(accountId: string, ids: string[]): Promise<Lead[]> {
   const leads = new Map<string, Lead>()
   for (let offset = 0; offset < ids.length; offset += SAVED_ID_BATCH_SIZE) {

@@ -38,6 +38,8 @@ export type AnalyticsEvent =
   | 'first_nonempty_lead_search'
   | 'first_lead_saved'
   | 'first_verified_lead_saved'
+  | 'lead_save_attempted'
+  | 'lead_save_outcome'
   | 'lead_saved'
   | 'follow_up_completed'
   | 'checkout_started'
@@ -107,6 +109,11 @@ export interface AnalyticsEventProps {
   /** First saved prospect with a fresh website finding after the measured search. */
   first_verified_lead_saved: { within_five_minutes: boolean }
   /** Confirmed prospecting actions for measuring repeat use. */
+  lead_save_attempted: { bulk: boolean }
+  lead_save_outcome: {
+    bulk: boolean
+    outcome: 'saved' | 'existing' | 'partial' | 'limit' | 'auth' | 'rate_limit' | 'unconfirmed' | 'error'
+  }
   lead_saved: Record<string, never>
   follow_up_completed: Record<string, never>
   /**

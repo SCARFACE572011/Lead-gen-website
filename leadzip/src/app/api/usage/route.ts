@@ -57,9 +57,9 @@ export async function GET() {
       workspaceShared: access.quotaSubjectUserId !== auth.user.id,
       searches: { used, limit, known },
       savedLeads: {
-        used: savedLeadsError ? null : savedLeads ?? 0,
+        used: savedLeadsError ? null : savedLeads,
         limit: isPlatformAdmin ? null : policy.savedLeads,
-        known: !savedLeadsError,
+        known: !savedLeadsError && savedLeads != null,
       },
       subscription: subscription ?? null,
       canManageBilling: !!subscription?.stripe_customer_id,

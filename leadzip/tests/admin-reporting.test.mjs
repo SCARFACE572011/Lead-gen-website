@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-module.mjs'
 
-const { readOnboardingCohort, readReportRows, readSubscriptions, recentActivity, retainedFirstDaySaves, savedCounts, summarizeSubscriptions } =
+const { readOnboardingCohort, readPilotCounts, readReportRows, readSubscriptions, recentActivity, retainedFirstDaySaves, savedCounts, summarizeSubscriptions } =
   await loadTypeScriptModule(modulePath('src/app/api/admin/reporting.ts'), {
     '@/lib/planPricing': modulePath('src/lib/planPricing.ts'),
   })
@@ -201,4 +201,98 @@ test('onboarding backfills only missing dates and IDs, preserving the rolling re
   failed = true
   assert.deepEqual(await read(), { ...onboardingTarget, joined: 3, eligible: 3, saved: null })
   assert.equal(recent.length, 1)
+})
+
+// Simulate PostgREST returning an exact total before the requested range.
+function pilotReader(profiles, leads, profileOverrides = {}) {
+  const calls = []
+  return {
+    calls,
+    from(table) {
+      const query = { table, order: [], range: [] }
+      calls.push(query)
+      return {
+        select(fields, options) { Object.assign(query, { fields, options }); return this },
+        in(key, values) { query.ids = [key, values]; return this },
+        gte(key, value) { query.from = [key, value]; return this },
+        lte(key, value) { query.through = [key, value]; return this },
+        lt(key, value) { query.before = [key, value]; return this },
+        order(key) { query.order.push(key); return this },
+        async range(start, end) {
+          query.range = [start, end]
+          if (table === 'users_profile') {
+            return { data: profiles.slice(start, end + 1), count: profiles.length, ...profileOverrides }
+          }
+          return leads(start)
+        },
+      }
+    },
+  }
+}
+
+test('pilot returns only the three owner counts, caps profiles and paginates the mature accounts’ leads', async () => {
+  const asOf = new Date('2026-12-16T12:00:00Z')
+  const profiles = Array.from({ length: 21 }, (_, i) => ({
+    id: String(i + 1).padStart(2, '0'),
+    created_at: i < 18 ? onboardingTarget.since : i === 18 ? '2026-12-15T00:00:00Z' : '2026-12-16T00:00:00Z',
+  }))
+  const leads = [
+    { user_id: '01', created_at: onboardingTarget.since },
+    { user_id: '01', created_at: '2026-12-13T15:30:00Z' },
+    { user_id: '02', created_at: '2026-12-14T00:00:00Z' },
+    { user_id: '19', created_at: '2026-12-15T23:59:59.999Z' },
+  ]
+  const db = pilotReader(profiles, start => ({ data: leads.slice(start, start + 2), count: leads.length }))
+  const counts = await readPilotCounts(db, asOf)
+  assert.deepEqual(counts, { joined: 20, eligible: 19, saved: 2 })
+  const owner = await readOnboardingCohort(null, [
+    { id: 'earlier', created_at: '2026-12-12T23:59:59.999Z' }, ...profiles.slice().reverse(),
+  ], leads, '2026-12-10', asOf)
+  assert.deepEqual(owner, { ...onboardingTarget, ...counts })
+  assert.deepEqual(db.calls[0], {
+    table: 'users_profile', fields: 'id, created_at', options: { count: 'exact' },
+    from: ['created_at', onboardingTarget.since], through: ['created_at', asOf.toISOString()],
+    order: ['created_at', 'id'], range: [0, 19],
+  })
+  assert.equal(db.calls.length, 3)
+  for (const [i, query] of db.calls.slice(1).entries()) {
+    assert.deepEqual(query, {
+      table: 'leads', fields: 'user_id, created_at', options: { count: 'exact' },
+      ids: ['user_id', profiles.slice(0, 19).map(profile => profile.id)],
+      from: ['created_at', onboardingTarget.since], before: ['created_at', '2026-12-16T00:00:00.000Z'],
+      order: ['user_id', 'id'], range: [2 * i, 999 + 2 * i],
+    })
+  }
+})
+
+test('pilot skips lead reads until an account reaches exactly 24 hours', async () => {
+  const profiles = [{ id: 'A', created_at: onboardingTarget.since }]
+  const db = pilotReader(profiles, () => ({ data: [], count: 0 }))
+  assert.deepEqual(await readPilotCounts(db, new Date('2026-12-13T23:59:59.999Z')),
+    { joined: 1, eligible: 0, saved: 0 })
+  assert.equal(db.calls.length, 1)
+  assert.deepEqual(await readPilotCounts(db, new Date('2026-12-14')),
+    { joined: 1, eligible: 1, saved: 0 })
+  assert.equal(db.calls.length, 3)
+  const empty = pilotReader([])
+  assert.deepEqual(await readPilotCounts(empty, now), { joined: 0, eligible: 0, saved: 0 })
+  assert.equal(empty.calls.length, 1)
+})
+
+test('pilot rejects failed or incomplete profile reads and distinguishes unknown lead counts from zero', async () => {
+  const asOf = new Date('2026-12-14')
+  const profile = { id: 'A', created_at: onboardingTarget.since }
+  for (const override of [
+    { error: true }, { count: null }, { count: 2 }, { data: null },
+    { data: [profile, profile], count: 2 }, { data: [{ ...profile, created_at: 'invalid' }] },
+  ]) {
+    const db = pilotReader([profile], null, override)
+    await assert.rejects(readPilotCounts(db, asOf), /onboarding profiles/)
+    assert.equal(db.calls.length, 1)
+  }
+  for (const result of [{ error: true }, { data: [], count: null }, { data: [], count: 1 },
+    { data: [{ user_id: 'A', created_at: null }], count: 1 }]) {
+    const db = pilotReader([profile], () => result)
+    assert.deepEqual(await readPilotCounts(db, asOf), { joined: 1, eligible: 1, saved: null })
+  }
 })

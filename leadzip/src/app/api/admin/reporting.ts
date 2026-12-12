@@ -93,17 +93,20 @@ export function recentActivity(
   return { signups: joined.size, searched: searched.size, saved: saved?.size ?? null }
 }
 
+const DAY_MS = 86_400_000
+const ONBOARDING_TARGET = { since: '2026-12-13T00:00:00.000Z', size: 20, goal: 6 }
+type Signup = { id: string; created_at: string }
+
 // Only accounts with a complete 24-hour observation window enter the rate.
 // The leads table contains current saves, so a deleted save leaves no trace.
 export function retainedFirstDaySaves(
-  profiles: { id: string; created_at: string }[],
+  profiles: Signup[],
   leads: { user_id: string; created_at: string }[] | null,
   since: string,
   now: Date,
 ) {
-  const day = 24 * 60 * 60 * 1000
   const cutoff = Date.parse(since)
-  const lastEligibleSignup = now.getTime() - day
+  const lastEligibleSignup = now.getTime() - DAY_MS
   const joined = new Map<string, number>()
   for (const profile of profiles) {
     const start = Date.parse(profile.created_at)
@@ -118,7 +121,7 @@ export function retainedFirstDaySaves(
     if (start === undefined) continue
     const savedAt = Date.parse(lead.created_at)
     if (!Number.isFinite(savedAt)) return { eligible, saved: null, percentage: null }
-    if (savedAt >= start && savedAt < start + day) accounts.add(lead.user_id)
+    if (savedAt >= start && savedAt < start + DAY_MS) accounts.add(lead.user_id)
   }
   return {
     eligible,
@@ -127,22 +130,65 @@ export function retainedFirstDaySaves(
   }
 }
 
+// Members are in signup order. Read only the time span covering their first
+// days, then apply each individual account's window in retainedFirstDaySaves.
+async function readCohortLeads(db: SupabaseClient, members: Signup[], before: number) {
+  if (!members.length) return []
+  const first = members[0].created_at
+  const lastDayEnd = Date.parse(members[members.length - 1].created_at) + DAY_MS
+  const until = new Date(Math.min(lastDayEnd, before)).toISOString()
+  const ids = members.map(profile => profile.id)
+  return readReportRows((start, end) =>
+    db.from('leads').select('user_id, created_at', { count: 'exact' })
+      .in('user_id', ids).gte('created_at', first).lt('created_at', until)
+      .order('user_id').order('id').range(start, end)
+  ).catch(() => null)
+}
+
+// This reader never loads the admin overview, account details or lead content.
+export async function readPilotCounts(
+  db: SupabaseClient,
+  now: Date,
+): Promise<{ joined: number; eligible: number; saved: number | null }> {
+  const { since, size } = ONBOARDING_TARGET
+  const { data, count, error } = await db.from('users_profile')
+    .select('id, created_at', { count: 'exact' })
+    .gte('created_at', since).lte('created_at', now.toISOString())
+    .order('created_at').order('id').range(0, size - 1)
+  // PostgREST's count covers all matches, even when we request only 20.
+  if (error || !data || count == null || data.length !== Math.min(count, size)) {
+    throw new Error('Incomplete onboarding profiles')
+  }
+  const ids = new Set<string>()
+  const mature = data.filter(profile => {
+    const joined = Date.parse(profile.created_at)
+    if (!profile.id || ids.has(profile.id) || !(joined >= Date.parse(since) && joined <= now.getTime())) {
+      throw new Error('Invalid onboarding profiles')
+    }
+    ids.add(profile.id)
+    return joined <= now.getTime() - DAY_MS
+  })
+  const leads = await readCohortLeads(db, mature, now.getTime())
+  const { eligible, saved } = retainedFirstDaySaves(mature, leads, since, now)
+  return { joined: data.length, eligible, saved }
+}
+
 // Keep the first 20 current profiles fixed as the rolling seven-day report
 // moves on. Deleted accounts leave the sample, just as deleted leads leave it.
 export async function readOnboardingCohort(
   db: SupabaseClient,
-  profiles: { id: string; created_at: string }[],
+  profiles: Signup[],
   recentLeads: { user_id: string; created_at: string }[] | null,
   recentSince: string,
   now: Date,
 ) {
-  const target = { since: '2026-12-13T00:00:00.000Z', size: 20, goal: 6 }
+  const target = ONBOARDING_TARGET
   const cutoff = Date.parse(target.since)
   const candidates = profiles.filter(profile => {
     const joined = Date.parse(profile.created_at)
     return joined >= cutoff && joined <= now.getTime()
   }).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id))
-  const members = new Map<string, { id: string; created_at: string }>()
+  const members = new Map<string, Signup>()
   for (const profile of candidates) {
     if (!members.has(profile.id)) members.set(profile.id, profile)
     if (members.size === target.size) break
@@ -152,15 +198,7 @@ export async function readOnboardingCohort(
   const earlier = cohort.filter(profile => Date.parse(profile.created_at) < recentStart)
   let leads = recentLeads
   if (recentLeads && earlier.length) {
-    const first = earlier[0].created_at
-    const lastDayEnd = Date.parse(earlier[earlier.length - 1].created_at) + 86400000
-    const until = new Date(Math.min(lastDayEnd, recentStart)).toISOString()
-    const ids = earlier.map(profile => profile.id)
-    const olderLeads = await readReportRows((start, end) =>
-      db.from('leads').select('user_id, created_at', { count: 'exact' })
-        .in('user_id', ids).gte('created_at', first).lt('created_at', until)
-        .order('user_id').order('id').range(start, end)
-    ).catch(() => null)
+    const olderLeads = await readCohortLeads(db, earlier, recentStart)
     leads = olderLeads && recentLeads.concat(olderLeads)
   }
   const { eligible, saved } = retainedFirstDaySaves(cohort, leads, target.since, now)

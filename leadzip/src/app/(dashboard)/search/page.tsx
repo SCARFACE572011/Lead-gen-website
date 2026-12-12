@@ -4,7 +4,8 @@ import { useState, useCallback, useEffect, useEffectEvent, useMemo, useRef, Susp
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { fetchSavedLeadIds } from '@/lib/savedLeadClient'
-import type { SaveAction } from '@/components/leads/SaveLeadButton'
+import { SaveLeadButton, type SaveAction } from '@/components/leads/SaveLeadButton'
+import { savedLeadHref } from '@/lib/savedLeadLink'
 import { previewFirst, takePreviewIds } from '@/lib/previewHandoff'
 import { searchLoginHref } from '@/lib/authRedirect'
 import { useSearchParams } from 'next/navigation'
@@ -321,7 +322,7 @@ function SearchPageInner() {
   const [locationLabel, setLocationLabel] = useState<string | null>(null)
   const [bulkSaveProgress, setBulkSaveProgress] = useState<{ completed: number; total: number; saved: number } | null>(null)
   const [exporting, setExporting] = useState(false)
-  const [actionNotice, setActionNotice] = useState<{ tone: 'success' | 'warning' | 'error'; message: string; leadId?: string; signIn?: boolean } | null>(null)
+  const [actionNotice, setActionNotice] = useState<{ tone: 'success' | 'warning' | 'error'; message: string; leadId?: string; signIn?: boolean; limit?: 'saved' | 'export' } | null>(null)
 
   if (selectionMode !== resultMode) {
     setSelectionMode(resultMode)
@@ -895,16 +896,27 @@ function SearchPageInner() {
           setFirstSaveId(current => current ?? lead.id)
         }
         setSavedLeadIds((previous) => new Set([...previous, lead.id]))
+        setSelectedIds(previous => {
+          if (!previous.has(lead.id)) return previous
+          const next = new Set(previous)
+          next.delete(lead.id)
+          return next
+        })
         toast.success(result.insertedCount ? 'Lead saved' : 'Already saved', {
+          id: 'saved-lead',
           description: lead.businessName,
         })
         if (result.insertedCount > 0 && hasFreshWebsiteCheck(lead) && getWebsiteCheck(lead)?.findings.length) {
           recordFirstVerifiedLeadSave()
         }
+      } else if (result.limitReached) {
+        const message = result.plan === 'free'
+          ? `Your ${PLAN_POLICY.free.savedLeads} saved spots are full. Remove a lead to make room or keep up to ${PLAN_POLICY.pro.savedLeads.toLocaleString('en-US')} with Pro.`
+          : 'Your saved leads list is full. Remove a lead to make room.'
+        setActionNotice({ tone: 'warning', message, leadId: lead.id, limit: 'saved' })
+        toast.error(message, { description: lead.businessName })
       } else {
-        throw new Error(result.limitReached
-          ? 'Your saved leads list is full. Remove a lead or change plans to save another.'
-          : 'Save not confirmed. Check your saved leads and try again.')
+        throw new Error('Save not confirmed. Check your saved leads and try again.')
       }
     } catch (error) {
       const signIn = error instanceof LeadBulkActionError && error.status === 401
@@ -988,10 +1000,25 @@ function SearchPageInner() {
     }
   }, [leads, savedLeadIds, selectedIds, userPlan, refreshSaved])
 
+  const sortedLeads = useMemo(() => {
+    if (sortOption === 'preview') return previewFirst(rankedLeads, previewIds)
+    if (sortOption === 'outreach') return rankedLeads
+    return [...allLeads].sort((a, b) => {
+      switch (sortOption) {
+        case 'score_asc': return a.leadScore - b.leadScore
+        case 'rating_desc': return (b.rating ?? 0) - (a.rating ?? 0)
+        case 'name_asc': return a.businessName.localeCompare(b.businessName)
+        default: return b.leadScore - a.leadScore
+      }
+    })
+  }, [allLeads, rankedLeads, sortOption, previewIds])
+
+  // The Free CSV limit applies to the first rows the user sees, including preview order.
+  const displayedLeads = resultMode === 'all' ? sortedLeads : leads
+  const selectedLeads = useMemo(() => displayedLeads.filter(lead => selectedIds.has(lead.id)), [displayedLeads, selectedIds])
+
   const handleExportCsv = useCallback(async (scope: 'selected' | 'all') => {
-    const exportLeads = scope === 'selected'
-      ? leads.filter((lead) => selectedIds.has(lead.id))
-      : leads
+    const exportLeads = scope === 'selected' ? selectedLeads : displayedLeads
     if (exportLeads.length === 0) return
 
     setExporting(true)
@@ -1001,8 +1028,9 @@ function SearchPageInner() {
       if (scope === 'selected') setSelectedIds(new Set())
       setActionNotice({
         tone: result.planCapped ? 'warning' : 'success',
+        limit: result.planCapped ? 'export' : undefined,
         message: result.planCapped
-          ? `Exported the first ${result.exportedCount} leads allowed on Free. Upgrade to export the full result set.`
+          ? `Exported the first ${result.exportedCount} leads on Free. Pro includes full CSV exports.`
           : `Exported ${result.exportedCount} ${result.exportedCount === 1 ? 'lead' : 'leads'} to CSV.`,
       })
     } catch (error) {
@@ -1010,7 +1038,7 @@ function SearchPageInner() {
     } finally {
       setExporting(false)
     }
-  }, [leads, selectedIds])
+  }, [displayedLeads, selectedLeads])
 
   const handleExportHubSpot = useCallback(() => {
     const selected = leads.filter((l) => selectedIds.has(l.id))
@@ -1122,20 +1150,7 @@ function SearchPageInner() {
     return () => window.clearTimeout(timer)
   }, [resultMode, isLoading, isLoadingMore, loadingWebsiteCache, healthCheckProgress])
 
-  const sortedLeads = useMemo(() => {
-    if (sortOption === 'preview') return previewFirst(rankedLeads, previewIds)
-    if (sortOption === 'outreach') return rankedLeads
-    return [...allLeads].sort((a, b) => {
-      switch (sortOption) {
-        case 'score_asc': return a.leadScore - b.leadScore
-        case 'rating_desc': return (b.rating ?? 0) - (a.rating ?? 0)
-        case 'name_asc': return a.businessName.localeCompare(b.businessName)
-        default: return b.leadScore - a.leadScore
-      }
-    })
-  }, [allLeads, rankedLeads, sortOption, previewIds])
-
-  const selectedCount = leads.filter((lead) => selectedIds.has(lead.id)).length
+  const selectedCount = selectedLeads.length
   const maxBulkZips = PLAN_POLICY[userPlan].bulkZipLimit
   const leadEntitlements = getLeadEntitlements(userPlan)
   const allVisibleSelected = leads.length > 0 && leads.every((lead) => selectedIds.has(lead.id))
@@ -1219,24 +1234,32 @@ function SearchPageInner() {
     <a href={searchLoginHref(searchedZipCount > 1 ? undefined : lastSearchParams ?? undefined, resultMode === 'prospects')}
       className="focus-signal font-semibold underline underline-offset-4">Sign in</a>
   )
+  const noticeLinks = (
+    <>
+      {signInLink}
+      {actionNotice?.limit === 'saved' && (
+        <Link href="/saved" className="focus-signal font-semibold underline underline-offset-2">Manage saved leads</Link>
+      )}
+      {actionNotice?.limit && userPlan === 'free' && (
+        <Link href="/pricing" className="focus-signal ml-2 font-semibold underline underline-offset-2">Compare plans</Link>
+      )}
+    </>
+  )
   const showGuide = savedReady && !syncFailed && !guideDismissed && !isLoading && !searchProblem &&
     !showAlternatives && dataSource !== 'demo' && leads.length > 0
   const promptSave = showGuide && savedLeadIds.size === 0
-  const confirmedFirstSave = showGuide && firstSaveId && savedLeadIds.has(firstSaveId) &&
-    leads.some(lead => lead.id === firstSaveId)
+  const confirmedFirstSave = showGuide && firstSaveId && savedLeadIds.has(firstSaveId)
+    ? leads.find(lead => lead.id === firstSaveId) : undefined
   const saveGuide = (promptSave || confirmedFirstSave) && (
     <div className="flex items-start gap-2 border-b border-sand bg-paper-2 pl-4 pr-1 text-sm leading-snug text-ink-soft">
-      <p className="grow py-3" role="status">
+      <p className="min-w-0 grow break-words py-3" role="status">
         {confirmedFirstSave ? (
-          <><strong className="text-forest">Lead saved.</strong>{' '}
-            <Link href="/saved" prefetch={false} className="focus-signal rounded-sm font-semibold text-forest underline underline-offset-4">Open Saved leads</Link> to note what you’d like to improve.</>
+          <><strong className="text-forest">Saved {confirmedFirstSave.businessName}.</strong>{' '}
+            <Link href={savedLeadHref(confirmedFirstSave.id)} prefetch={false} onClick={() => toast.dismiss('saved-lead')} className="focus-signal rounded-sm font-semibold text-forest underline underline-offset-4">Add a note</Link> so you remember why you picked it.</>
         ) : (
-          <><strong className="text-forest">Start your shortlist.</strong>{' '}
-            {resultMode === 'all' && sortOption === 'preview'
-              ? 'Your preview is at the top. Save a business to revisit it later.'
-              : resultMode === 'prospects' ? 'Save a business with an issue you can fix.'
-              : 'Select Save lead on a business you want to revisit.'}{' '}
-            Saving won’t contact anyone.</>
+          <><strong className="text-forest">{resultMode === 'all' && sortOption === 'preview'
+            ? 'Your preview is first.' : 'Pick one business.'}</strong>{' '}
+            Open a listing to see what to check. Choose <strong>Save lead</strong> to keep it for later. No one is contacted.</>
         )}
       </p>
       <button type="button" aria-label="Dismiss shortlist tip" onClick={() => setGuideDismissed(true)}
@@ -1253,7 +1276,7 @@ function SearchPageInner() {
         : 'No verified website issues in the checks so far.'
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-4 sm:space-y-6">
+    <div className={cn('mx-auto max-w-[1440px] space-y-4 sm:space-y-6', selectedCount > 0 && 'pb-44 sm:pb-28')}>
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <h1 className="font-display text-[2rem] font-bold leading-none tracking-[-0.045em] text-ink sm:text-[2.75rem]">Find leads</h1>
         <Link href={marketHref} className="focus-signal inline-flex min-h-10 items-center gap-1.5 rounded-sm text-xs font-semibold text-forest underline-offset-4 hover:underline">
@@ -1509,10 +1532,7 @@ function SearchPageInner() {
               )}
             >
               <span>
-                {actionNotice.message}{' '}{signInLink}
-                {actionNotice.tone === 'warning' && userPlan === 'free' && (
-                  <a href="/pricing" className="font-semibold underline underline-offset-2">View paid plans</a>
-                )}
+                {actionNotice.message}{' '}{noticeLinks}
               </span>
               <button onClick={() => setActionNotice(null)} aria-label="Dismiss message" className="shrink-0 rounded-lg p-1 hover:bg-black/5">
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -1544,17 +1564,18 @@ function SearchPageInner() {
             </div>
           )}
 
+          {!listResults && confirmedFirstSave && saveGuide}
           {allLeads.length > 0 && (listResults ? (
             <WebsiteProspectList
               key={resultMode}
-              leads={resultMode === 'all' ? sortedLeads : leads}
+              leads={displayedLeads}
               opportunities={outreachByLeadId}
               savedIds={savedLeadIds}
               savingIds={savingIds}
               errorLeadId={actionNotice?.leadId}
               selectedIds={selectedIds}
               selectionEnabled={selectionEnabled || selectedCount > 0}
-              actionError={actionNotice && actionNotice.tone !== 'success' ? <>{actionNotice.message} {signInLink}</> : undefined}
+              actionError={actionNotice && actionNotice.tone !== 'success' ? <>{actionNotice.message} {noticeLinks}</> : undefined}
               emptyMessage={<>
                 <p role="status">{emptyResultView}</p>
                 {!loadingWebsiteCache && !healthCheckProgress && (
@@ -1704,15 +1725,18 @@ function SearchPageInner() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-x-3 bottom-3 z-50 sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:-translate-x-1/2"
+          className="fixed inset-x-3 bottom-[calc(0.75rem+var(--consent-banner-h,0px))] z-[56] sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 lg:bottom-6"
         >
-          <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-sand bg-card px-3 py-3 shadow-xl sm:flex-nowrap sm:gap-3 sm:px-5">
+          <div className="flex w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-sand bg-card px-1.5 py-2 shadow-xl sm:w-max sm:max-w-[92vw] sm:gap-3 sm:px-5">
             <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <CheckSquare className="h-4 w-4 text-signal shrink-0" />
-              {selectedCount} {selectedCount === 1 ? 'lead' : 'leads'} selected
+              <CheckSquare className="hidden size-4 shrink-0 text-signal sm:block" aria-hidden="true" />
+              <span>{selectedCount} <span className="sr-only sm:not-sr-only">{selectedCount === 1 ? 'lead' : 'leads'} </span>selected</span>
             </div>
             <div className="hidden h-4 w-px bg-sand sm:block" />
-            {leadEntitlements.canBulkSave && (
+            {selectedCount === 1 ? (
+              <SaveLeadButton lead={selectedLeads[0]} saved={savedLeadIds.has(selectedLeads[0].id)}
+                busy={savingIds.has(selectedLeads[0].id) || bulkSaveProgress !== null} onSave={handleSave} primary />
+            ) : leadEntitlements.canBulkSave ? (
               <button
                 className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ink-soft disabled:opacity-50"
                 onClick={() => void handleBulkSave('selected')}
@@ -1721,9 +1745,14 @@ function SearchPageInner() {
                 {bulkSaveProgress ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Bookmark className="h-3.5 w-3.5 shrink-0" />}
                 Save selected
               </button>
+            ) : (
+              <span className="text-xs text-ink-soft">
+                Save one at a time on Free.{' '}
+                <Link href="/pricing" className="focus-signal font-semibold text-forest underline underline-offset-2">See Pro for bulk saves</Link>
+              </span>
             )}
             <button
-              className="flex items-center gap-1.5 rounded-full bg-signal px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-signal-600"
+              className="focus-signal flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-forest hover:underline"
               onClick={() => void handleExportCsv('selected')}
               disabled={exporting}
             >
@@ -1749,7 +1778,7 @@ function SearchPageInner() {
             <button
               onClick={() => setSelectedIds(new Set())}
               aria-label="Clear selection"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-stone transition-colors hover:bg-paper-2 hover:text-ink"
+              className="focus-signal flex size-11 items-center justify-center rounded-full text-stone transition-colors hover:bg-paper-2 hover:text-ink"
             >
               <X className="h-4 w-4 shrink-0" />
             </button>

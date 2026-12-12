@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-module.mjs'
 
-const { readReportRows, readSubscriptions, recentActivity, retainedFirstDaySaves, savedCounts, summarizeSubscriptions } =
+const { readOnboardingCohort, readReportRows, readSubscriptions, recentActivity, retainedFirstDaySaves, savedCounts, summarizeSubscriptions } =
   await loadTypeScriptModule(modulePath('src/app/api/admin/reporting.ts'), {
     '@/lib/planPricing': modulePath('src/lib/planPricing.ts'),
   })
@@ -138,4 +138,67 @@ test('first-day reports distinguish incomplete data, zero saves and no eligible 
   assert.deepEqual(retainedFirstDaySaves([{ id: 'B', created_at: now.toISOString() }], [], since, now), {
     eligible: 0, saved: 0, percentage: null,
   })
+})
+
+const onboardingTarget = { since: '2026-12-13T00:00:00.000Z', size: 20, goal: 6 }
+
+test('onboarding takes the first 20 unique accounts from the cutoff, breaking ties by ID', async () => {
+  const joined = onboardingTarget.since
+  const accounts = Array.from({ length: 21 }, (_, i) => ({
+    id: String(i + 1).padStart(2, '0'), created_at: joined,
+  }))
+  const profiles = [
+    { id: 'prior', created_at: '2026-12-12T23:59:59.999Z' },
+    ...accounts.reverse(), { id: '01', created_at: joined },
+  ]
+  const leads = ['prior', '01', '01', '20', '21'].map(user_id => ({ user_id, created_at: joined }))
+  const summary = await readOnboardingCohort(null, profiles, leads, '2026-12-07', new Date('2026-12-14'))
+  assert.deepEqual(summary, { ...onboardingTarget, joined: 20, eligible: 20, saved: 2 })
+})
+
+test('onboarding distinguishes incomplete windows, missing lead data and zero retained saves', async () => {
+  const profiles = [
+    { id: 'pending', created_at: '2026-12-13T00:00:00.001Z' },
+    { id: 'eligible', created_at: onboardingTarget.since },
+    { id: 'future', created_at: '2026-12-15' },
+  ]
+  const read = leads => readOnboardingCohort(null, profiles, leads, '2026-12-07', new Date('2026-12-14'))
+  assert.deepEqual(await read([
+    { user_id: 'pending', created_at: '2026-12-13T12:00:00Z' },
+    { user_id: 'eligible', created_at: '2026-12-14T00:00:00Z' },
+  ]), { ...onboardingTarget, joined: 2, eligible: 1, saved: 0 })
+  assert.equal((await read(null)).saved, null)
+  assert.equal((await read([{ user_id: 'eligible', created_at: null }])).saved, null)
+  assert.deepEqual(await readOnboardingCohort(null, profiles, [], '2026-12-05', now),
+    { ...onboardingTarget, joined: 0, eligible: 0, saved: 0 })
+})
+
+test('onboarding backfills only missing dates and IDs, preserving the rolling report on query failure', async () => {
+  const profiles = [
+    { id: 'B', created_at: '2026-12-15T00:00:00Z' },
+    { id: 'A', created_at: '2026-12-13T20:00:00Z' },
+    { id: 'C', created_at: onboardingTarget.since },
+  ]
+  const recentSince = '2026-12-14T00:00:00.000Z'
+  const recent = [{ user_id: 'A', created_at: recentSince }]
+  const older = [{ user_id: 'C', created_at: onboardingTarget.since }]
+  const calls = []
+  let failed = false
+  const db = {
+    from(table) { calls.push([table]); return this },
+    select() { return this },
+    in(...args) { calls.push(args); return this },
+    gte(...args) { calls.push(args); return this },
+    lt(...args) { calls.push(args); return this },
+    order() { return this },
+    async range() { return failed ? { error: true } : { data: older, count: 1 } },
+  }
+  const read = () => readOnboardingCohort(db, profiles, recent, recentSince, new Date('2026-12-21'))
+  assert.deepEqual(await read(), { ...onboardingTarget, joined: 3, eligible: 3, saved: 2 })
+  assert.deepEqual(calls, [
+    ['leads'], ['user_id', ['C', 'A']], ['created_at', onboardingTarget.since], ['created_at', recentSince],
+  ])
+  failed = true
+  assert.deepEqual(await read(), { ...onboardingTarget, joined: 3, eligible: 3, saved: null })
+  assert.equal(recent.length, 1)
 })

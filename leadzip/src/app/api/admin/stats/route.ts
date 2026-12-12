@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { requirePlatformAdmin } from '@/lib/admin-auth'
-import { readReportRows, readSubscriptions, summarizeSubscriptions, recentActivity, retainedFirstDaySaves } from '../reporting'
+import { readOnboardingCohort, readReportRows, readSubscriptions, summarizeSubscriptions, recentActivity, retainedFirstDaySaves } from '../reporting'
 import { normalizeProductPlan } from '@/lib/planPolicy'
 
 function serviceClient() {
@@ -74,6 +74,7 @@ export async function GET() {
       categoryData: [...categories].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, searches]) => ({ name, searches })),
       recentActivity: recentActivity(profiles, history, recentLeads, since),
       firstDaySaves: retainedFirstDaySaves(profiles, recentLeads, since, now),
+      onboardingCohort: await readOnboardingCohort(db, profiles, recentLeads, since, now),
       signupTrend: trend(profiles),
       searchTrend: trend(history),
     })

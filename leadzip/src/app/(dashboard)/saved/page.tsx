@@ -23,7 +23,9 @@ import { FollowUpUpdateError, updateLeadFollowUp } from '@/lib/leadFollowUpClien
 import { cn } from '@/lib/utils'
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { fetchSavedLeadsByIds, fetchSavedLeadsPage, readDemoSavedLeads, writeDemoSavedLeads } from '@/lib/savedLeadClient'
-import PipelineBoard, { LeadStageSelect } from '@/components/leads/PipelineBoard'
+import { savedLeadIdFromHash, savedPageOffset } from '@/lib/savedLeadLink'
+import { isOverturePilotUi } from '@/lib/providers/overturePilotCoverage'
+import PipelineBoard, { LeadStageSelect, SavedWebsiteBadge } from '@/components/leads/PipelineBoard'
 import FollowUpControl from '@/components/leads/FollowUpControl'
 import ProposalModal from '@/components/leads/ProposalModal'
 import { SavedLeadDetails } from '@/components/leads/SavedLeadDetails'
@@ -33,6 +35,7 @@ const VIEW_KEY = 'leadzip_saved_view'
 // Shape: { [leadId]: PipelineStage }
 const STAGE_KEY = 'leadzip_pipeline_stages'
 const useServerSavedLeads = isSupabaseConfigured()
+const catalogMode = isOverturePilotUi()
 
 async function currentUserId(): Promise<string> {
   const { data: { user } } = await createClient().auth.getUser()
@@ -41,6 +44,12 @@ async function currentUserId(): Promise<string> {
 }
 
 type SavedView = 'list' | 'board'
+type DetailSelection = { id: string; linked: boolean; issue?: 'missing' | 'error' }
+
+function clearSavedLeadHash() {
+  const { hash, pathname, search } = window.location
+  if (savedLeadIdFromHash(hash) !== null) window.history.replaceState(null, '', pathname + search)
+}
 
 type SortOption = 'score' | 'date' | 'category' | 'rating' | 'name'
 type StatusFilter = 'all' | LeadStatus
@@ -111,7 +120,9 @@ function writeStageOverride(accountId: string, id: string, stage: PipelineStage)
   writeStageOverrides(accountId, map)
 }
 
-function ScoreBadge({ score }: { score: number }) {
+function SavedLeadBadge({ lead }: { lead: Lead }) {
+  if (lead.listingSource === 'overture_places') return <SavedWebsiteBadge lead={lead} />
+  const score = lead.leadScore
   const color =
     score >= 80
       ? 'bg-signal-50 text-signal border-signal/20'
@@ -145,7 +156,7 @@ function LeadRow({ lead, selected, onSelect, onOpenDetails, onStageChange, follo
       </td>
       <td className="px-3 py-2"><LeadStageSelect lead={lead} onChange={onStageChange} /></td>
       <td className="px-3 py-2">{followUp}</td>
-      <td className="px-3 py-2"><ScoreBadge score={lead.leadScore} /></td>
+      <td className="px-3 py-2"><SavedLeadBadge lead={lead} /></td>
     </tr>
   )
 }
@@ -164,7 +175,7 @@ function LeadCheckbox({ label, checked, onChange }: { label: string; checked: bo
   )
 }
 
-function LeadName({ lead, onOpenDetails, showScore = false }: { lead: Lead; onOpenDetails: (id: string) => void; showScore?: boolean }) {
+function LeadName({ lead, onOpenDetails, showBadge = false }: { lead: Lead; onOpenDetails: (id: string) => void; showBadge?: boolean }) {
   const location = [lead.city, lead.state].filter(Boolean).join(', ')
   return (
     <button
@@ -176,7 +187,7 @@ function LeadName({ lead, onOpenDetails, showScore = false }: { lead: Lead; onOp
         <span className="block break-words font-semibold">{lead.businessName}</span>
         {(location || lead.category) && <span className="mt-0.5 block break-words text-xs text-stone">{[location, lead.category].filter(Boolean).join(' · ')}</span>}
       </span>
-      {showScore && <ScoreBadge score={lead.leadScore} />}
+      {showBadge && <SavedLeadBadge lead={lead} />}
       <ChevronRight className="size-4 shrink-0 text-stone" aria-hidden="true" />
     </button>
   )
@@ -187,7 +198,7 @@ function MobileLeadRow({ lead, selected, onSelect, onOpenDetails, onStageChange,
     <li className={cn('p-3', selected && 'bg-signal-50')}>
       <div className="flex min-w-0 items-center gap-1">
         <LeadCheckbox label={`Select ${lead.businessName}`} checked={selected} onChange={(checked) => onSelect(lead.id, checked)} />
-        <LeadName lead={lead} onOpenDetails={onOpenDetails} showScore />
+        <LeadName lead={lead} onOpenDetails={onOpenDetails} showBadge />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-3 sm:pl-12">
         <LeadStageSelect lead={lead} onChange={onStageChange} />
@@ -205,7 +216,7 @@ export default function SavedLeadsPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
-  const [sortBy, setSortBy] = useState<SortOption>('score')
+  const [sortBy, setSortBy] = useState<SortOption>(catalogMode ? 'date' : 'score')
   const [mounted, setMounted] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -215,7 +226,9 @@ export default function SavedLeadsPage() {
   const accountIdRef = useRef<string | null>(null)
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false)
   const [view, setView] = useState<SavedView>('list')
-  const [detailLeadId, setDetailLeadId] = useState<string | null>(null)
+  const [detail, setDetail] = useState<DetailSelection | null>(null)
+  const listHeading = useRef<HTMLHeadingElement>(null)
+  const extraIds = useRef(new Set<string>())
   const [proposalLead, setProposalLead] = useState<Lead | null>(null)
   const [pipelineMigrationNeeded, setPipelineMigrationNeeded] = useState(false)
   const [connectedCrms, setConnectedCrms] = useState<CrmType[]>([])
@@ -324,7 +337,11 @@ export default function SavedLeadsPage() {
       }
 
       accountIdRef.current = data.accountId
-      if (!append) setSelectedIds(new Set())
+      if (!append) {
+        setSelectedIds(new Set())
+        extraIds.current.clear()
+      }
+      for (const row of data.leads) extraIds.current.delete(row.id)
       const migrationNeeded = data.pipelineMigrationNeeded
       setPipelineMigrationNeeded(migrationNeeded)
       const stageOverrides = migrationNeeded ? readStageOverrides(data.accountId) : {}
@@ -368,8 +385,50 @@ export default function SavedLeadsPage() {
         setView(savedView)
       }
     } catch { /* non-fatal */ }
+    const readSelection = () => {
+      const id = savedLeadIdFromHash(window.location.hash)
+      setDetail(id === null ? null : { id, linked: true })
+    }
+    readSelection()
+    window.addEventListener('hashchange', readSelection)
     loadLeads()
+    return () => window.removeEventListener('hashchange', readSelection)
   }, [loadLeads])
+
+  const detailLead = detail ? leads.find((lead) => lead.id === detail.id) : undefined
+  const linkedMissing = detail?.linked && !detailLead && !loading && !loadError
+  const lookupId = linkedMissing && hasMore && !detail.issue ? detail.id : null
+
+  // New saves are already on page one. A bookmarked older save needs at most
+  // one extra request using the same authenticated endpoint and account.
+  useEffect(() => {
+    const accountId = accountIdRef.current
+    if (!lookupId || !accountId) return
+    let cancelled = false
+    const reportIssue = (issue: 'missing' | 'error') => {
+      setDetail((current) => current?.linked && current.id === lookupId ? { ...current, issue } : current)
+    }
+    fetchSavedLeadsByIds(accountId, [lookupId]).then(([lead]) => {
+      if (cancelled || accountIdRef.current !== accountId) return
+      if (!lead || lead.userId !== accountId) return reportIssue('missing')
+      if (pipelineMigrationNeeded) lead.pipelineStage = readStageOverrides(accountId)[lead.id] ?? 'new'
+      extraIds.current.add(lead.id)
+      setLeads((previous) => previous.some((row) => row.id === lead.id) ? previous : [...previous, lead])
+    }).catch(() => {
+      if (!cancelled && accountIdRef.current === accountId) reportIssue('error')
+    })
+    return () => { cancelled = true }
+  }, [lookupId, pipelineMigrationNeeded])
+
+  const closeDetails = () => {
+    if (detail?.linked) clearSavedLeadHash()
+    setDetail(null)
+  }
+
+  const openDetails = (id: string) => {
+    if (detail?.linked) clearSavedLeadHash()
+    setDetail({ id, linked: false })
+  }
 
   const switchView = (v: SavedView) => {
     setView(v)
@@ -529,7 +588,10 @@ export default function SavedLeadsPage() {
       // An older response without the count still means "accepted", so treat a
       // missing field as one row rather than losing the increment.
       const inserted = typeof data.insertedCount === 'number' ? data.insertedCount : 1
-      if (inserted > 0) setTotalLeads((previous) => previous + 1)
+      if (inserted > 0) {
+        extraIds.current.delete(lead.id)
+        setTotalLeads((previous) => previous + 1)
+      }
       if (accountId && lead.followUpDueOn !== undefined) {
         let followUpDueOn: string | null | undefined = null
         let followUpRevision: string | null | undefined = null
@@ -706,6 +768,12 @@ export default function SavedLeadsPage() {
     }
   }
 
+  const hasCatalogRows = leads.some(lead => lead.listingSource === 'overture_places')
+  const hasLegacyRows = leads.some(lead => lead.listingSource !== 'overture_places')
+  const sortOptions = catalogMode && !hasLegacyRows
+    ? SORT_OPTIONS.filter(option => option.value === sortBy || (option.value !== 'score' && option.value !== 'rating'))
+    : SORT_OPTIONS
+
   const filtered = leads
     .filter((l) => {
       if (statusFilter !== 'all' && l.status !== statusFilter) return false
@@ -733,14 +801,13 @@ export default function SavedLeadsPage() {
 
   const allSelected = filtered.length > 0 && filtered.every((l) => selectedIds.has(l.id))
   const someSelected = selectedIds.size > 0
-  const detailLead = leads.find((lead) => lead.id === detailLeadId)
 
   function rowProps(lead: Lead): LeadRowProps {
     return {
       lead,
       selected: selectedIds.has(lead.id),
       onSelect: handleSelect,
-      onOpenDetails: setDetailLeadId,
+      onOpenDetails: openDetails,
       onStageChange: handleStageChange,
       followUp: followUpControl(lead),
     }
@@ -752,7 +819,7 @@ export default function SavedLeadsPage() {
     <div className="mx-auto max-w-7xl">
         <header className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:mb-7">
           <div className="min-w-0">
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">Saved Leads</h1>
+            <h1 ref={listHeading} tabIndex={-1} className="focus-signal font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[2rem]">Saved Leads</h1>
             <p className="mt-0.5 text-sm text-stone">{totalLeads.toLocaleString()} {totalLeads === 1 ? 'saved lead' : 'saved leads'}</p>
           </div>
           <button
@@ -764,6 +831,22 @@ export default function SavedLeadsPage() {
             Export all
           </button>
         </header>
+
+        {linkedMissing && (
+          <div role="status" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-sand bg-card px-4 py-2 text-sm text-ink-soft">
+            <span className="mr-auto">
+              {lookupId ? 'Opening your saved lead…' : detail.issue === 'error'
+                ? 'We couldn’t load that lead. Your saved list is still available.'
+                : 'That lead isn’t in your saved list. It may have been removed or saved under another account.'}
+            </span>
+            {detail.issue === 'error' && (
+              <button type="button" onClick={() => setDetail({ id: detail.id, linked: true })} className="focus-signal min-h-11 font-semibold text-signal underline underline-offset-4">Retry</button>
+            )}
+            <button type="button" onClick={() => { closeDetails(); listHeading.current?.focus() }} className="focus-signal min-h-11 font-semibold text-forest underline underline-offset-4">
+              {lookupId ? 'Cancel' : 'Dismiss'}
+            </button>
+          </div>
+        )}
 
         {someSelected && (
           <div className="mb-4 flex flex-wrap items-center gap-2 bg-signal text-white px-4 py-3 rounded-2xl">
@@ -906,7 +989,7 @@ export default function SavedLeadsPage() {
               onChange={(e) => setSortBy(e.target.value as SortOption)}
               className="focus-signal min-h-11 min-w-0 max-w-full rounded-full border border-sand bg-card px-3 text-base text-ink-soft sm:text-sm"
             >
-              {SORT_OPTIONS.map((o) => (
+              {sortOptions.map((o) => (
                 <option key={o.value} value={o.value}>Sort: {o.label}</option>
               ))}
             </select>
@@ -1000,7 +1083,7 @@ export default function SavedLeadsPage() {
               leads={filtered}
               onStageChange={handleStageChange}
               onGenerate={setProposalLead}
-              onOpenDetails={setDetailLeadId}
+              onOpenDetails={openDetails}
               renderFollowUp={followUpControl}
             />
           </div>
@@ -1025,7 +1108,9 @@ export default function SavedLeadsPage() {
                     <th className="w-1/2 px-3 py-3">Business</th>
                     <th className="px-3 py-3">Pipeline stage</th>
                     <th className="px-3 py-3">Follow-up</th>
-                    <th className="rounded-tr-2xl px-3 py-3">Score</th>
+                    <th className="rounded-tr-2xl px-3 py-3">
+                      {hasCatalogRows ? (hasLegacyRows ? 'Website / score' : 'Website') : 'Score'}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1036,11 +1121,11 @@ export default function SavedLeadsPage() {
           </div>
         )}
 
-        {!loading && !loadError && hasMore && (
+        {!loading && !loadError && hasMore && leads.length < totalLeads && (
           <div className="mt-5 flex flex-col items-center gap-2">
             <button
-              onClick={() => loadLeads(leads.length, true)}
-              disabled={loadingMore}
+              onClick={() => loadLeads(savedPageOffset(leads, extraIds.current), true)}
+              disabled={loadingMore || !!lookupId}
               className="inline-flex items-center gap-2 border border-sand bg-card text-ink text-sm font-semibold px-5 py-2.5 rounded-full hover:border-signal/40 hover:text-signal transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loadingMore ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ChevronDown className="w-4 h-4" />}
@@ -1055,7 +1140,8 @@ export default function SavedLeadsPage() {
         <SavedLeadDetails
           key={detailLead.id}
           lead={detailLead}
-          onClose={() => setDetailLeadId(null)}
+          onClose={closeDetails}
+          returnToList={detail?.linked ? listHeading : undefined}
           onStageChange={handleStageChange}
           onStatusChange={handleStatusChange}
           onNotesChange={handleNotesChange}

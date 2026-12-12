@@ -135,6 +135,12 @@ const PILOT_PRESETS: Preset[] = [
   },
 ]
 
+const FIRST_SEARCH_OPTIONS = [
+  { value: 'any', label: 'Any business', hint: 'Pick one trade in an area you know and find a business worth saving.' },
+  { value: 'unlisted', label: 'Website unlisted', hint: 'A listing can be missing a link. Check whether the business already has a site.' },
+  { value: 'has', label: 'Website listed', hint: 'On your phone, see how easy it is to find a quote or booking link.' },
+] as const
+
 const inputClass =
   'w-full rounded-lg border border-sand bg-paper px-2.5 py-2 text-sm text-ink placeholder:text-stone focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20 transition-all'
 
@@ -368,6 +374,8 @@ export function SearchFilters({
   const zipStyle = isUSZip || (country === 'US' && /^[\d-]*$/.test(trimmedLocation))
   const locationExample = LOCATION_EXAMPLES[country] ?? (!country ? 'SW1A 1AA or London' : '')
   const radiusKmOptions = pilot ? PILOT_RADIUS_KM_OPTIONS : RADIUS_KM_OPTIONS
+  const showWebsiteChoice = showExample && pilot && searchMode === 'single' && !websiteProspects
+  const websiteChoiceId = useId()
   const offerUnlisted = !websiteProspects
   const presets = (pilot ? PILOT_PRESETS : PRESETS).filter(
     ({ id }) => offerUnlisted || (id !== 'unlisted' && id !== 'no_website')
@@ -472,7 +480,7 @@ export function SearchFilters({
     keyword.trim().length > 0,
     minRating > 0,
     minReviews > 0,
-    websiteFilter !== 'any',
+    !showWebsiteChoice && websiteFilter !== 'any',
     hasPhone,
     excludeSaved,
   ].filter(Boolean).length
@@ -572,6 +580,34 @@ export function SearchFilters({
                 <ChevronIcon />
               </div>
             </div>
+
+            {showWebsiteChoice && (
+              <fieldset className="col-span-full min-w-0 lg:order-last" aria-describedby={websiteChoiceId}>
+                <legend className="sr-only">Website filter (optional)</legend>
+                <div className="grid min-w-0 gap-2 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center lg:gap-4">
+                  <div className="grid min-w-0 grid-cols-3 gap-1 rounded-xl bg-paper-2 p-1">
+                    {FIRST_SEARCH_OPTIONS.map(({ value, label }) => (
+                      <label key={value} className="relative min-w-0 cursor-pointer">
+                        <input
+                          className="peer absolute inset-0 size-full cursor-pointer opacity-0"
+                          name="listing-website"
+                          type="radio"
+                          value={value}
+                          checked={websiteFilter === value}
+                          onChange={() => { setWebsiteFilter(value); setActivePreset(null) }}
+                        />
+                        <span className="flex h-full min-h-11 items-center justify-center rounded-lg px-1 text-center text-xs font-semibold leading-tight text-ink-soft peer-hover:underline peer-checked:bg-forest peer-checked:text-white peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-signal sm:px-3">
+                          {label}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <p id={websiteChoiceId} role="status" className="text-sm leading-snug text-ink-soft">
+                    {FIRST_SEARCH_OPTIONS.find(({ value }) => value === websiteFilter)?.hint}
+                  </p>
+                </div>
+              </fieldset>
+            )}
 
             <button
               type="submit"
@@ -695,6 +731,7 @@ export function SearchFilters({
                   <ChevronIcon />
                 </div>
               </div></>}
+              {!showWebsiteChoice && <>
               <div>
                 <p className={labelClass}>Website</p>
                 <div className="flex overflow-hidden rounded-xl border border-sand bg-card text-xs font-medium">
@@ -733,6 +770,7 @@ export function SearchFilters({
               </button>
             ))}
               </div>
+              </>}
               <div className="space-y-3 sm:col-span-2 lg:col-span-4 lg:flex lg:items-center lg:gap-8 lg:space-y-0">
                 <Toggle checked={hasPhone} onChange={setHasPhone} label="Only leads with a phone" />
                 <Toggle checked={excludeSaved} onChange={setExcludeSaved} label="Hide leads already saved" />

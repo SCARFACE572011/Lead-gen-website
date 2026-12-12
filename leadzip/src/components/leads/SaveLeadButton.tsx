@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { toast } from 'sonner'
+import { savedLeadHref } from '@/lib/savedLeadLink'
 import { Bookmark, BookmarkCheck, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Lead } from '@/types/lead'
@@ -15,10 +17,11 @@ export function SaveLeadButton({ lead, saved, busy, onSave, primary = false }: {
   const base = 'focus-signal inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold'
   if (saved && !busy) {
     return (
-      <Link href="/saved" prefetch={false} aria-label={`View saved leads including ${lead.businessName}`}
+      <Link href={savedLeadHref(lead.id)} prefetch={false} onClick={() => toast.dismiss('saved-lead')}
+        aria-label={`View lead · ${lead.businessName} in Saved leads`}
         className={cn(base, 'text-forest hover:underline underline-offset-4')}>
         <BookmarkCheck className="size-4" aria-hidden="true" />
-        {primary ? 'View saved leads' : 'Saved'}
+        View lead
       </Link>
     )
   }

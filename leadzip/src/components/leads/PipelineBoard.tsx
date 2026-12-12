@@ -37,6 +37,14 @@ export function LeadStageSelect({ lead, onChange }: { lead: Lead; onChange: (id:
   )
 }
 
+export function SavedWebsiteBadge({ lead }: { lead: Lead }) {
+  return (
+    <span className="inline-flex max-w-28 shrink-0 rounded-md border border-sand bg-paper-2 px-2 py-0.5 text-center text-xs font-semibold text-ink-soft">
+      {lead.website?.trim() ? 'Website listed' : 'Website unlisted'}
+    </span>
+  )
+}
+
 function BoardCard({
   lead,
   onGenerate,
@@ -58,6 +66,7 @@ function BoardCard({
   dragging?: boolean
   followUp: ReactNode
 }) {
+  const catalogLead = lead.listingSource === 'overture_places'
   return (
     <div
       draggable={draggable}
@@ -78,32 +87,36 @@ function BoardCard({
             {lead.city ? ` · ${lead.city}${lead.state ? `, ${lead.state}` : ''}` : ''}
           </p>
         </div>
-        <span
-          className={cn(
-            'shrink-0 inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-mono font-semibold border',
-            lead.leadScore >= 80
-              ? 'bg-signal-50 text-signal border-signal/20'
-              : lead.leadScore >= 50
-                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                : 'bg-paper-2 text-stone border-sand'
-          )}
-        >
-          {lead.leadScore}
-        </span>
+        {!catalogLead && (
+          <span
+            className={cn(
+              'shrink-0 inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-mono font-semibold border',
+              lead.leadScore >= 80
+                ? 'bg-signal-50 text-signal border-signal/20'
+                : lead.leadScore >= 50
+                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                  : 'bg-paper-2 text-stone border-sand'
+            )}
+          >
+            {lead.leadScore}
+          </span>
+        )}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2">
-        <span className="inline-flex items-center gap-1 text-[11px] font-mono text-stone">
-          {lead.rating != null ? (
-            <>
-              <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
-              {lead.rating}
-              {lead.reviewCount != null && <span className="text-stone/60">({lead.reviewCount})</span>}
-            </>
-          ) : (
-            <span className="text-stone/50">No rating</span>
-          )}
-          {!lead.website && <span className="ml-1 rounded bg-paper-2 px-1.5 py-0.5 font-sans font-medium text-ink-soft">{lead.websiteStatus === 'unknown' ? 'Website unlisted' : 'No site'}</span>}
-        </span>
+        {catalogLead ? <SavedWebsiteBadge lead={lead} /> : (
+          <span className="inline-flex items-center gap-1 text-[11px] font-mono text-stone">
+            {lead.rating != null ? (
+              <>
+                <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
+                {lead.rating}
+                {lead.reviewCount != null && <span className="text-stone/60">({lead.reviewCount})</span>}
+              </>
+            ) : (
+              <span className="text-stone/50">No rating</span>
+            )}
+            {!lead.website && <span className="ml-1 rounded bg-paper-2 px-1.5 py-0.5 font-sans font-medium text-ink-soft">{lead.websiteStatus === 'unknown' ? 'Website unlisted' : 'No site'}</span>}
+          </span>
+        )}
         <button
           onClick={() => onGenerate(lead)}
           className="focus-signal inline-flex min-h-8 items-center gap-1 rounded-sm text-xs font-semibold text-signal hover:text-signal-600 pointer-coarse:min-h-11"

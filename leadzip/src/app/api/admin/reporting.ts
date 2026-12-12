@@ -126,3 +126,43 @@ export function retainedFirstDaySaves(
     percentage: eligible ? Math.round(accounts.size / eligible * 1000) / 10 : null,
   }
 }
+
+// Keep the first 20 current profiles fixed as the rolling seven-day report
+// moves on. Deleted accounts leave the sample, just as deleted leads leave it.
+export async function readOnboardingCohort(
+  db: SupabaseClient,
+  profiles: { id: string; created_at: string }[],
+  recentLeads: { user_id: string; created_at: string }[] | null,
+  recentSince: string,
+  now: Date,
+) {
+  const target = { since: '2026-12-13T00:00:00.000Z', size: 20, goal: 6 }
+  const cutoff = Date.parse(target.since)
+  const candidates = profiles.filter(profile => {
+    const joined = Date.parse(profile.created_at)
+    return joined >= cutoff && joined <= now.getTime()
+  }).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id))
+  const members = new Map<string, { id: string; created_at: string }>()
+  for (const profile of candidates) {
+    if (!members.has(profile.id)) members.set(profile.id, profile)
+    if (members.size === target.size) break
+  }
+  const cohort = [...members.values()]
+  const recentStart = Date.parse(recentSince)
+  const earlier = cohort.filter(profile => Date.parse(profile.created_at) < recentStart)
+  let leads = recentLeads
+  if (recentLeads && earlier.length) {
+    const first = earlier[0].created_at
+    const lastDayEnd = Date.parse(earlier[earlier.length - 1].created_at) + 86400000
+    const until = new Date(Math.min(lastDayEnd, recentStart)).toISOString()
+    const ids = earlier.map(profile => profile.id)
+    const olderLeads = await readReportRows((start, end) =>
+      db.from('leads').select('user_id, created_at', { count: 'exact' })
+        .in('user_id', ids).gte('created_at', first).lt('created_at', until)
+        .order('user_id').order('id').range(start, end)
+    ).catch(() => null)
+    leads = olderLeads && recentLeads.concat(olderLeads)
+  }
+  const { eligible, saved } = retainedFirstDaySaves(cohort, leads, target.since, now)
+  return { ...target, joined: cohort.length, eligible, saved }
+}

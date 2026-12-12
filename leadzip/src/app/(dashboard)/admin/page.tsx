@@ -34,6 +34,7 @@ interface AdminStats {
   asOf: string
   recentActivity: { signups: number; searched: number; saved: number | null }
   firstDaySaves: { eligible: number; saved: number | null; percentage: number | null }
+  onboardingCohort?: { since: string; size: number; goal: number; joined: number; eligible: number; saved: number | null }
   signupTrend: TrendPoint[]
   searchTrend: TrendPoint[]
 }
@@ -347,7 +348,7 @@ export default function AdminPage() {
     )
   }
 
-  const { totalUsers, planCounts, activeSubs, recentActivity, firstDaySaves } = stats
+  const { totalUsers, planCounts, activeSubs, recentActivity, firstDaySaves, onboardingCohort: cohort } = stats
   const estimatedMrr = stats.mrr == null ? '—' : formatPlanPrice(Math.round(stats.mrr * 100))
 
   const planBreakdown = [
@@ -429,6 +430,35 @@ export default function AdminPage() {
                     This rate includes only signups at least 24 hours old. Each account counts once per action. Deleted leads and cleared searches are excluded.
                   </p>
                 </div>
+              </section>
+            )}
+
+            {cohort && (
+              <section aria-labelledby="onboarding-goal" className="mb-6 rounded-2xl border border-sand bg-card px-5 py-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h2 id="onboarding-goal" className="font-display text-lg font-bold text-ink">First-day saves after onboarding changes</h2>
+                  <span className="text-sm font-semibold text-forest">Target · {cohort.goal} of {cohort.size} accounts</span>
+                </div>
+                <p className="mt-1 text-sm text-ink-soft">
+                  First {cohort.size} signups from {new Date(cohort.since).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })} UTC across all channels.
+                </p>
+                <dl className="my-3 grid grid-cols-3 gap-3 border-y border-sand py-3 text-xs sm:text-sm">
+                  {[
+                    ['Signed up', cohort.joined],
+                    ['At least 24h old', cohort.eligible],
+                    ['Saved on day one', cohort.saved ?? 'Unavailable'],
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex min-w-0 flex-col-reverse justify-end gap-1">
+                      <dt className="text-ink-soft">{label}</dt>
+                      <dd className={cn('font-mono text-forest', typeof value === 'number' ? 'text-xl' : 'break-words text-xs')}>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="text-xs leading-relaxed text-ink-soft">
+                  {cohort.saved == null ? 'Save data is unavailable. ' : cohort.eligible < cohort.size
+                    ? 'Results are preliminary. ' : cohort.saved >= cohort.goal ? 'Goal reached. ' : 'Below the goal. '}
+                  Each account counts once after 24 hours if it still has a lead saved on its first day. Deleted leads are excluded.
+                </p>
               </section>
             )}
 

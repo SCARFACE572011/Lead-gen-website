@@ -1,10 +1,12 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode, type RefObject } from 'react'
 import { ExternalLink, Phone, Trash2, Wand2, X } from 'lucide-react'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { LeadStageSelect } from '@/components/leads/PipelineBoard'
 import { WebsiteCheckSummary } from '@/components/leads/WebsiteCheckSummary'
+import { firstLeadTask } from '@/lib/firstLeadTask'
+import { getOutreachOpportunity } from '@/lib/outreachOpportunity'
 import { STATUS_LABELS, type Lead, type LeadStatus, type PipelineStage } from '@/types/lead'
 
 const secondaryAction = 'focus-signal inline-flex min-h-11 items-center gap-2 rounded-full border border-sand px-3 text-sm font-semibold text-ink hover:bg-paper-2'
@@ -12,6 +14,7 @@ const secondaryAction = 'focus-signal inline-flex min-h-11 items-center gap-2 ro
 type SavedLeadDetailsProps = {
   lead: Lead
   onClose: () => void
+  returnToList?: RefObject<HTMLElement | null>
   onStageChange: (id: string, stage: PipelineStage) => void
   onStatusChange: (id: string, status: LeadStatus) => void
   onNotesChange: (id: string, notes: string) => Promise<void>
@@ -20,7 +23,7 @@ type SavedLeadDetailsProps = {
   followUp: ReactNode
 }
 
-export function SavedLeadDetails({ lead, onClose, onStageChange, onStatusChange, onNotesChange, onGenerate, onDelete, followUp }: SavedLeadDetailsProps) {
+export function SavedLeadDetails({ lead, onClose, returnToList, onStageChange, onStatusChange, onNotesChange, onGenerate, onDelete, followUp }: SavedLeadDetailsProps) {
   const [notes, setNotes] = useState(lead.notes)
   const [saving, setSaving] = useState(false)
   const noteId = useId()
@@ -28,9 +31,32 @@ export function SavedLeadDetails({ lead, onClose, onStageChange, onStatusChange,
   const location = [lead.city, lead.state].filter(Boolean).join(', ')
   const descriptor = [lead.category, location].filter(Boolean).join(' · ')
 
+  // The first-save link leads straight to a place to record why the business
+  // stood out. Keep the regular pipeline workflow unchanged for list clicks.
+  const notesForm = (
+    <form className={returnToList ? 'space-y-2' : 'space-y-2 border-t border-sand pt-4'} onSubmit={async (event) => {
+      event.preventDefault()
+      if (saving || notes === lead.notes) return
+      setSaving(true)
+      try { await onNotesChange(lead.id, notes) } finally { setSaving(false) }
+    }}>
+      <label htmlFor={noteId} className="font-display text-base font-bold">Notes</label>
+      {returnToList && !lead.notes && (
+        <p id={noteId + '-hint'} className="text-sm text-ink-soft">
+          {firstLeadTask(lead, getOutreachOpportunity(lead).priority)}
+        </p>
+      )}
+      <textarea id={noteId} value={notes} onChange={(event) => setNotes(event.target.value)}
+        aria-describedby={returnToList && !lead.notes ? noteId + '-hint' : undefined}
+        rows={returnToList ? 3 : 4} className="focus-signal block w-full rounded-lg border border-sand bg-paper px-3 py-2 text-base"
+        placeholder={returnToList ? 'What did you notice? What would you check next?' : 'Add a note for your next follow-up'} />
+      <button type="submit" disabled={saving || notes === lead.notes} className={`${secondaryAction} disabled:opacity-50`}>{saving ? 'Saving…' : 'Save note'}</button>
+    </form>
+  )
+
   return (
     <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
-      <SheetContent showCloseButton={false} className="z-[60] gap-0 overflow-y-auto overscroll-contain bg-card text-ink data-[side=right]:w-full data-[side=right]:sm:max-w-lg motion-reduce:transition-none">
+      <SheetContent finalFocus={returnToList} showCloseButton={false} className="z-[60] gap-0 overflow-y-auto overscroll-contain bg-card text-ink data-[side=right]:w-full data-[side=right]:sm:max-w-lg motion-reduce:transition-none">
         <div className="flex items-start justify-between gap-3 border-b border-sand bg-paper-2 p-4 sm:p-6">
           <div className="min-w-0">
             <SheetTitle className="break-words font-display text-xl font-extrabold text-ink">{lead.businessName}</SheetTitle>
@@ -42,7 +68,8 @@ export function SavedLeadDetails({ lead, onClose, onStageChange, onStatusChange,
         </div>
 
         <div className="space-y-5 p-4 sm:space-y-6 sm:p-6">
-          <section aria-label="Pipeline and follow-up" className="space-y-2">
+          {returnToList && notesForm}
+          <section aria-label="Pipeline and follow-up" className={returnToList ? 'space-y-2 border-t border-sand pt-4' : 'space-y-2'}>
             <h3 className="font-display text-base font-bold">Pipeline stage</h3>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <LeadStageSelect lead={lead} onChange={onStageChange} />
@@ -74,16 +101,7 @@ export function SavedLeadDetails({ lead, onClose, onStageChange, onStatusChange,
             )}
           </div>
 
-          <form className="space-y-2 border-t border-sand pt-4" onSubmit={async (event) => {
-            event.preventDefault()
-            if (saving || notes === lead.notes) return
-            setSaving(true)
-            try { await onNotesChange(lead.id, notes) } finally { setSaving(false) }
-          }}>
-            <label htmlFor={noteId} className="font-display text-base font-bold">Notes</label>
-            <textarea id={noteId} value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} className="focus-signal block w-full rounded-lg border border-sand bg-paper px-3 py-2 text-base" placeholder="Add a note for your next follow-up" />
-            <button type="submit" disabled={saving || notes === lead.notes} className={`${secondaryAction} disabled:opacity-50`}>{saving ? 'Saving…' : 'Save note'}</button>
-          </form>
+          {!returnToList && notesForm}
 
           <div className="flex flex-wrap items-end justify-between gap-3 border-t border-sand pt-4">
             <div>

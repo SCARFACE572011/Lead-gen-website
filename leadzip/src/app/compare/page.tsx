@@ -12,15 +12,15 @@ import { PLAN_POLICY } from '@/lib/planPolicy'
 
 const TITLE = 'Compare LeadZipp with Other Prospecting Tools'
 const DESCRIPTION =
-  'Honest comparisons between LeadZipp and Apollo, Hunter.io, ZoomInfo, D7 Lead Finder, Outscraper and more. Written around use case fit, not invented checkmarks.'
-const OG = '/og?title=Compare+LeadZipp&subtitle=Honest+comparisons,+no+invented+checkmarks'
+  'Compare LeadZipp with Apollo, Hunter, ZoomInfo, B2B Lead Finder, D7 and Outscraper for local business search, website checks and contact research.'
+const OG = '/og?title=Compare+LeadZipp&subtitle=Local+business+search,+website+checks+and+contact+research'
 
 export const metadata: Metadata = {
-  title: TITLE,
+  title: { absolute: TITLE },
   description: DESCRIPTION,
   alternates: { canonical: `${SITE_URL}/compare` },
   openGraph: {
-    title: `${TITLE} | LeadZipp`,
+    title: TITLE,
     description: DESCRIPTION,
     url: `${SITE_URL}/compare`,
     type: 'website',
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${TITLE} | LeadZipp`,
+    title: TITLE,
     description: DESCRIPTION,
     images: [OG],
   },
@@ -38,12 +38,12 @@ const FAQS = [
   {
     question: 'How are these comparisons written?',
     answer:
-      'Every statement about another company is drawn from what that company publicly advertises about itself, checked against their own live marketing site. We do not publish competitor prices we have not verified, we do not assert that a competitor lacks a feature unless they say so themselves, and anything uncertain is left out rather than guessed at.',
+      'We use each company’s published product and plan details. Each comparison links to those sources and explains when we would choose each tool. These are our recommendations as the makers of LeadZipp.',
   },
   {
-    question: 'Why is there no feature checklist with scores?',
+    question: 'How can I compare the tools for my area?',
     answer:
-      'Because scored matrices on vendor sites are almost always written to make the vendor win. These pages compare use case fit instead. Each one names the kind of work the other tool is built for, the kind LeadZipp is built for, and where the two genuinely overlap, so you can match it against your own situation.',
+      'Choose a trade and a neighborhood you know. Compare how many businesses you can confirm, how many have a useful contact route and how long it takes to find five prospects you would follow up with.',
   },
   {
     question: 'What is LeadZipp actually for?',
@@ -128,24 +128,24 @@ export default function CompareIndex() {
       <section className="map-grid border-y border-sand bg-paper-2 py-18 sm:py-24">
         <div className="mx-auto max-w-6xl px-5">
           <Reveal className="max-w-2xl">
-            <span className="readout text-signal">The ground rules</span>
+            <span className="readout text-signal">Our approach</span>
             <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
-              How these comparisons are written.
+              How we compare tools
             </h2>
           </Reveal>
           <div className="mt-12 grid gap-5 sm:grid-cols-3">
             {[
               {
-                t: 'Only public claims',
-                b: 'Everything said about another product comes from what that company advertises about itself on its own site, checked rather than remembered.',
+                t: 'Product details',
+                b: 'We link to each vendor’s own descriptions so you can check the features you need.',
               },
               {
-                t: 'No invented pricing',
-                b: 'Where a competitor publishes prices we say so and send you to their page. Where they sell through a sales team we say that and stop. No figures we cannot stand behind.',
+                t: 'Plan terms',
+                b: 'We explain what to count, from searches to email credits, and link to current plan details.',
               },
               {
-                t: 'No fake checkmarks',
-                b: 'We never assert that another tool is missing something unless they say so. Comparisons are framed around what each product is built to do.',
+                t: 'Local coverage',
+                b: 'We suggest a small test in a territory you know. Results depend on the location, trade and data source.',
               },
             ].map((item) => (
               <div key={item.t} className="rounded-2xl border border-sand bg-white p-6">
@@ -185,7 +185,7 @@ export default function CompareIndex() {
         <div className="grain absolute inset-0 opacity-40" />
         <div className="relative mx-auto max-w-3xl px-5 text-center">
           <h2 className="font-display text-3xl font-extrabold leading-[1.05] sm:text-[2.9rem]">
-            The fastest comparison is a search.
+            Try a familiar neighborhood
           </h2>
           <p className="mx-auto mt-5 max-w-xl text-[17px] leading-relaxed text-white/90">
             Pick a trade and an area you already know. Compare the listings and their website findings

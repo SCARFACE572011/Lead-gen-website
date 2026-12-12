@@ -3,7 +3,7 @@ title: "How to Find Local Web Design Clients by ZIP Code"
 description: "Build a shortlist of local web design prospects, verify a website issue, and write a specific first message. Walk through a real Los Angeles search."
 slug: "how-to-get-web-design-clients"
 date: "2026-08-12"
-updated: "2026-12-04"
+updated: "2026-12-12"
 author: "LeadZipp Team"
 category: "Playbooks"
 keywords: ["how to get web design clients", "local web design clients", "find web design leads", "prospecting by ZIP code"]
@@ -25,11 +25,11 @@ Choose a neighborhood you know and a trade you can help. For this walkthrough, w
   <figcaption>The December 4 search for Plumbers in ZIP 90026. Gateway Rooter appears as a directory match before any website check.</figcaption>
 </figure>
 
-Start in **All businesses** so you can see the listings first. A **Directory match** fits the search. **Website unlisted** means the directory record has no standalone website link. If you see that label, search the business name and city yourself and confirm what you find before pitching a first website.
+In the current version, open **All leads** to see the listings. If you arrived from a preview, **Preview first** can put your earlier matches at the top. Choose **Outreach priority** in **Result actions** to rank the loaded results by website findings and directory clues. A **Directory match** fits the search. **Website unlisted** means the directory record has no standalone website link. If you see that label, search the business name and city yourself and confirm what you find before pitching a first website.
 
 ## 2. Check one website before you write to the owner
 
-When a business has a website link, open it and look for a specific issue you can help fix. Try to find the service area or request an estimate on a phone. In LeadZipp, **Website prospects** lets you check listed pages for a missing page title, a missing mobile viewport tag, or a page served over HTTP. A finding includes the page and date checked.
+When a business has a website link, open it and look for a specific issue you can help fix. Try to find the service area or request an estimate on a phone. In LeadZipp, open **Verified** to check listed pages for a missing page title, a missing mobile viewport tag, or a page served over HTTP. A finding includes the page and date checked. The screenshots in this guide show the interface we used on December 4.
 
 In this search, [Gateway Rooter & Plumbing’s homepage](https://gatewayrooter.com/) returned a page title but no mobile viewport tag when we checked it on December 4. That tag helps mobile browsers size a page to the screen. Take the next step yourself on a phone and describe only what you can reproduce. Recheck the page before using a dated finding in a pitch.
 

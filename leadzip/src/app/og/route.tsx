@@ -5,10 +5,10 @@ export const runtime = 'edge'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
-  const title = searchParams.get('title') || 'Type a ZIP code. Get the whole street.'
+  const title = searchParams.get('title') || 'Find local business leads.'
   const subtitle =
     searchParams.get('subtitle') ||
-    'Every local business in any ZIP — scored by who needs you most.'
+    'Search by ZIP code, city and business type.'
 
   return new ImageResponse(
     (

@@ -6,25 +6,9 @@
  *   1. Category x US city   ->  /leads/plumbers-in-atlanta   (10 x 12 = 120)
  *   2. International city   ->  /leads/london-uk             (12)
  *
- * The hard requirement here is that no two generated pages read alike.
- * Thin, templated location pages get filtered by Google and would drag the
- * whole site down, so the copy is composed rather than templated:
- *
- *   - Every category carries hand-written angles, presence gaps, pitch
- *     points, buyer notes and FAQs. That content is genuinely different
- *     between a plumber and a law firm, not the same sentence with a noun
- *     swapped.
- *   - Every city carries hand-written metro framings, a competitiveness
- *     note, real neighborhoods and its own FAQ.
- *   - On top of that, several rotating pools (hooks, section headings,
- *     CTA copy, an optional third section, which six of eight benefit
- *     cards appear and in what order) are selected with a stable hash of
- *     the page slug, so the same page always builds identically but its
- *     neighbours in the grid pick different variants.
- *
- * Numbers: never invent a researched-sounding statistic. Data points are
- * phrased as observable patterns ("many independent plumbers still have no
- * website"), never as fabricated percentages.
+ * Combine a trade-specific customer task with a local search example.
+ * Preserve the same slug, search settings and facts in visible copy,
+ * metadata and FAQ markup. Keep examples hypothetical and verifiable.
  *
  * Style rule: no em dashes anywhere in this file's copy.
  */
@@ -126,18 +110,10 @@ export interface CategoryDef {
   singularTitle: string
   /** The trade noun, e.g. "plumbing". */
   trade: string
-  /** Three hand-written intro angles. One is chosen per city. */
-  angles: string[]
-  /** Four category-specific presence gaps. */
+  scenario: string
   gaps: Card[]
-  buyerNote: string
-  bestTime: string
-  outreachHook: string
-  sellFirst: string
-  pitchPoints: string[]
-  timingNote: string
-  /** Two category-specific FAQs. */
-  faqs: Faq[]
+  suggestion: string
+  faqs: [Faq, Faq]
   /** Blog posts that fit this category best. */
   posts: string[]
 }
@@ -151,56 +127,17 @@ export const CATEGORIES: CategoryDef[] = [
     singular: 'plumber',
     singularTitle: 'Plumber',
     trade: 'plumbing',
-    angles: [
-      'Plumbing is bought in a panic. When a water heater lets go at six in the morning, nobody is comparing portfolios. They search, they tap the first number that looks legitimate, and the buying process is over. That makes visibility worth more to a {city} plumber than to almost any other trade, and it makes the invisible ones the easiest pitch you will make this week.',
-      'Most plumbing companies in {city} are two trucks and a phone. The owner is under a sink at two in the afternoon, which is exactly why the website never got built, the Google profile never got claimed, and the reviews never got asked for. None of that is a budget problem. It is a time problem, and time is what you sell.',
-      'The plumbing market in {city} splits cleanly in two. On one side, a handful of well marketed shops with call centers and wrapped vans. On the other, dozens of independents doing good work with nothing online to show for it. The second group is your list.',
-    ],
+    scenario: 'Imagine someone in {area1} looking for water heater repair on a Saturday. Open a {city} plumber’s website on your phone. Can you tell whether the shop covers the address and takes weekend calls?',
     gaps: [
-      {
-        title: 'No website at all, just a map listing',
-        body: 'A large share of independent plumbers never got past a Google Business Profile and a Facebook page. There is nowhere to send an estimate, nowhere to show licence and insurance details, and nothing that can rank for {trade} searches across {city}.',
-      },
-      {
-        title: 'Nothing built for emergency intent',
-        body: 'Even the plumbers who do have a site usually have a brochure. No visible service area, no call button that works one handed at six in the morning, no after hours message. Emergency traffic is the highest intent traffic in this trade and it bounces.',
-      },
-      {
-        title: 'Reviews collected by accident',
-        body: 'Ask a {city} plumber how they collect reviews and the honest answer is usually that they do not. Review count and rating drive map pack placement, so a shop doing excellent work sits below a competitor with half the skill and twice the reviews.',
-      },
-      {
-        title: 'No proof of work published anywhere',
-        body: 'Photos of finished repipes, water heater swaps and slab leak repairs sit in the owner camera roll. Nothing is published, so a homeowner holding three quotes has no reason to pick this one.',
-      },
-      {
-        title: 'Service area guessed at, never stated',
-        body: 'A homeowner on the edge of the {city} metro has no way to know whether this plumber will drive out. Publishing a service area is a fifteen minute change that recovers the calls nobody bothered to make.',
-      },
-      {
-        title: 'One phone number and nothing behind it',
-        body: 'When the owner is under a house the call goes to voicemail, and the caller dials the next result rather than waiting. No form, no text back, no after hours path, and the job is gone before he hears the phone ring.',
-      },
+      { title: 'Service area', body: 'Look for a list of places or ZIP codes served. Check whether it applies to the repair you selected.' },
+      { title: 'After-hours calls', body: 'Compare the hours beside the phone number with the instructions on the emergency service page.' },
+      { title: 'Mobile call link', body: 'Compare the number behind the call button with the one printed on the page. Stop before placing a call.' },
+      { title: 'Request form', body: 'Check whether someone can describe a repair and give a ZIP code. Leave the form blank.' },
     ],
-    buyerNote: 'The owner, almost always. He is on a job site during the day and answers his own phone.',
-    bestTime: 'Before 7:30am or after 5pm. A voicemail that names something specific on their listing gets returned.',
-    outreachHook: 'Lead with the fact that they do not appear when somebody searches for an emergency plumber in their own neighborhood.',
-    sellFirst: 'A single page emergency site with a call button and a clear service area, then review collection.',
-    pitchPoints: [
-      'Pull up the map pack for emergency plumbing in their area and show them where they sit in it.',
-      'Point at a competitor with more reviews and less experience.',
-      'Quote the first build as a fixed price project rather than a retainer. Trades buy projects.',
-    ],
-    timingNote: 'Cold snaps and heat waves both spike plumbing calls, and that is exactly when an owner is most aware of the calls they missed.',
+    suggestion: 'Show where the service page could explain which jobs qualify for a weekend visit. Ask the shop to confirm hours and coverage first.',
     faqs: [
-      {
-        question: 'How many plumbers are there in {city}?',
-        answer: 'The result count reflects the available directory listings, radius, and filters for the {city} search. Try a tight radius to review one neighborhood at a time.',
-      },
-      {
-        question: 'Which {city} plumbers should I call first?',
-        answer: 'Sort by opportunity score and start at the top. The plumbers that rise are the ones with no website, a thin review count, or a rating that does not match the quality of their work. Those three signals tend to travel together, and they point at an owner who already knows something is wrong and has not had time to fix it.',
-      },
+      { question: 'Which {city} plumbers should I call first?', answer: 'Choose a plumber whose website shows an issue you can reproduce. In Outreach priority, start with a recent finding and reopen the checked page. If a listing says Website unlisted, search the business name and address before assuming it needs a site.' },
+      { question: 'Does a {city} address mean a plumber serves {area1}?', answer: 'A directory address tells you where the business is listed. Check the plumber’s own service area for {area1} and confirm any limits on the type of job.' },
     ],
     posts: ['plumbing-website-design-checklist', 'find-local-businesses-without-a-website', 'how-to-get-web-design-clients'],
   },
@@ -212,56 +149,17 @@ export const CATEGORIES: CategoryDef[] = [
     singular: 'dentist',
     singularTitle: 'Dentist',
     trade: 'dental',
-    angles: [
-      'Dental practices in {city} are not short on demand. They are short on new patients who found them by searching rather than by asking a friend. Most of them have a website, which is exactly why agencies skip the category. Look closer and the site is usually years old, slow on a phone, and missing the one thing that converts: a way to book.',
-      'One new patient is worth more to a {city} practice over a few years than most agency retainers cost in a month. That arithmetic is why dental is one of the few local categories where the owner will happily pay for marketing, provided you can show them what they are currently losing.',
-      'The dental market in {city} is full of practices that outgrew their marketing. The chair count went up, the vendor supplied template website did not change, and the front desk still takes every appointment by phone between nine and five.',
-    ],
+    scenario: 'Imagine a new patient in {area1} looking for a {city} dentist with evening appointments. Follow the booking link and check which office and hours appear before entering any information.',
     gaps: [
-      {
-        title: 'A vendor template, not a website',
-        body: 'Plenty of {city} practices run a site supplied by a practice management or dental marketing vendor. The layout, the copy and the stock photography are shared with hundreds of other clinics, so there is nothing on the page that helps it rank or that sounds like this practice.',
-      },
-      {
-        title: 'No way to book outside office hours',
-        body: 'Prospective patients search in the evening. If the only path forward is a phone number answered from nine to five, the practice loses the people who were ready to commit. Online scheduling is the easiest single upgrade to sell a dentist.',
-      },
-      {
-        title: 'Insurance and cost questions unanswered',
-        body: 'The two questions every new dental patient has are whether their plan is accepted and what the visit will cost. Most practice sites answer neither, so the visitor leaves to check a competitor that does.',
-      },
-      {
-        title: 'Reviews far below patient volume',
-        body: 'A practice seeing dozens of patients a week with a couple of dozen lifetime reviews has a collection problem, not a satisfaction problem. That gap is visible in the search results and easy to demonstrate on a call.',
-      },
-      {
-        title: 'The new patient path buried under the fold',
-        body: 'Existing patients and prospective ones want completely different things from a practice site. Most {city} sites are built for the people who already come, which means the visitor worth the most gets served the worst.',
-      },
-      {
-        title: 'No photographs of the actual practice',
-        body: 'Anxiety is the real obstacle in dental. Stock imagery of models does nothing about it, while honest photographs of the rooms, the team and the equipment do a large share of the selling before anyone picks up a phone.',
-      },
+      { title: 'New patients', body: 'Check whether someone who has never visited the practice can request a first appointment.' },
+      { title: 'Office selection', body: 'Follow a location page into the scheduler and see whether it keeps the same office selected.' },
+      { title: 'Opening hours', body: 'Compare the hours on the office page with the contact page. Record any differences as questions.' },
+      { title: 'Appointment type', body: 'Look for the practice’s own description of a first visit and compare it with the scheduler options.' },
     ],
-    buyerNote: 'The practice owner decides. The office manager controls the calendar, the phone and your access.',
-    bestTime: 'Mid morning or early afternoon, and expect to be routed through the front desk at least once.',
-    outreachHook: 'Ask what happens when a new patient tries to book at nine in the evening.',
-    sellFirst: 'Online scheduling and a plain insurance page, then a rebuild if the vendor template is the real constraint.',
-    pitchPoints: [
-      'Compare their review count with the practice two blocks away.',
-      'Load their site on a phone while you are on the call and read the loading time out loud.',
-      'Price the work against the value of two new patients, not against a website.',
-    ],
-    timingNote: 'January and the final quarter both move, because dental benefits reset in one and expire in the other.',
+    suggestion: 'Sketch a new patient link beside the selected office’s hours. Ask the manager which appointment type and location it should open.',
     faqs: [
-      {
-        question: 'Do {city} dental practices need help if they already have a website?',
-        answer: 'Having a website and having a website that produces new patients are different things. Filter the {city} list for practices that do have a site, then open a few on a phone. Dated vendor templates, no online booking and no insurance information are extremely common, and they are much easier to sell against than a blank page, because the owner already believes in the channel.',
-      },
-      {
-        question: 'How do I get past the front desk at a {city} practice?',
-        answer: 'Be specific and be brief. Reference something visible on their own listing, ask for the practice owner by name if it is published, and offer a two minute call rather than a meeting. LeadZipp hands you the phone number, the website and the review profile before you dial, which is usually enough to earn the transfer.',
-      },
+      { question: 'How can I compare dental offices in {city}?', answer: 'Open the location pages side by side. Match the street addresses, phone numbers and selected offices in the booking links.' },
+      { question: 'How far should I go in a booking form?', answer: 'Stop before entering personal details or reserving time. A link to the starting page and a description of the next screen are enough to discuss the path.' },
     ],
     posts: ['dental-seo-audit-new-patients', 'lead-scoring-explained', 'cold-email-templates-local-business-outreach'],
   },
@@ -273,56 +171,17 @@ export const CATEGORIES: CategoryDef[] = [
     singular: 'salon',
     singularTitle: 'Hair Salon',
     trade: 'salon',
-    angles: [
-      'Salons in {city} live on social. The work is beautiful, the feed is active, and there is often no website at all. Booking happens in direct messages, which means the owner is doing reception work at eleven at night and quietly losing the clients who did not feel like messaging a stranger.',
-      'Hair salons are the category where having no website is most often a deliberate choice rather than an oversight. The owner is not convinced a site would do anything a social profile does not already do. Your pitch is not a website. It is booked chairs and fewer no shows.',
-      'Walk any commercial street in {city} and you will pass three or four salons. Their prices, hours and service menus are almost never published anywhere a search engine can read them, which is why the chains take the top of every salon search in the metro.',
-    ],
+    scenario: 'Picture someone in {area1} choosing a {city} salon for a first color appointment. Find an example they like and follow it to the booking menu. Can they tell which service to choose?',
     gaps: [
-      {
-        title: 'Booking lives in the direct messages',
-        body: 'Appointments arrive as messages, texts and calls the stylist cannot answer while she has someone in the chair. Every one of those is a delay, and delays become bookings at whichever salon replied first.',
-      },
-      {
-        title: 'No service menu a search engine can read',
-        body: 'Prices and services are usually posted as an image, or not at all. Search engines cannot read a price list baked into a photo, so the salon never surfaces for the specific services it most wants to be known for.',
-      },
-      {
-        title: 'Hours and closures drift out of date',
-        body: 'Salon hours move with the season and the stylist roster. When the listing shows the wrong hours, the walk in traffic goes elsewhere and the owner never finds out why.',
-      },
-      {
-        title: 'Booth renters fragment the brand',
-        body: 'When every chair markets itself, the salon brand gets diluted and no single profile accumulates the reviews that would lift it in local results.',
-      },
-      {
-        title: 'Nothing about the stylists themselves',
-        body: 'Clients choose a person, not a business. A salon page that never names its stylists or shows their individual work throws away the only real differentiator it has in a market the size of {city}.',
-      },
-      {
-        title: 'No path from a photograph to a booking',
-        body: 'The work gets seen, admired and then forgotten, because there is no next step attached to it. One link from the feed to a booking page turns an audience that already exists into appointments.',
-      },
+      { title: 'Service names', body: 'Compare the terms used in the gallery, price list and booking menu for the same service.' },
+      { title: 'Consultations', body: 'Look for instructions about whether a first visit requires a consultation and where to book it.' },
+      { title: 'Stylist choice', body: 'Check whether a stylist’s profile opens their calendar or a general appointment page.' },
+      { title: 'Location details', body: 'If the salon has branches, compare the selected branch with the address on the profile.' },
     ],
-    buyerNote: 'The owner is usually also a stylist and is behind a chair for most of the day.',
-    bestTime: 'Monday, or the first hour of the day, when the salon is closed or quiet.',
-    outreachHook: 'Ask how many booking messages they answer after closing time.',
-    sellFirst: 'A one page site with a readable service menu and a booking link, then the listing cleanup.',
-    pitchPoints: [
-      'Show them what their salon looks like in a phone search from two streets away.',
-      'Count the steps between a social post and a booked appointment out loud.',
-      'Keep the first project small and fixed price. Salon owners decide quickly when the number is clear.',
-    ],
-    timingNote: 'Wedding season and the run into the holidays are the two windows when a salon feels booking pressure most sharply.',
+    suggestion: 'Mock up a gallery caption that names the service and links to the right appointment type. Confirm the label with the salon.',
     faqs: [
-      {
-        question: 'Most {city} salons run everything on social. Is that a problem for me or for them?',
-        answer: 'It is an opening. A salon with an active social presence has already proved it cares how it looks and will engage with customers, so you are not selling the idea of marketing. What it does not have is anything that appears in a salon search or that takes a booking while the owner has a client in the chair. That is a narrow, concrete gap and it is easy to explain in one sentence.',
-      },
-      {
-        question: 'What should I charge a salon in {city}?',
-        answer: 'Salons are price sensitive and fast to decide. A small fixed price build with a single clear outcome, usually online booking, closes far more often than a retainer proposal. Because the list gives you every salon in an area at once, you can book several in the same neighborhood and let volume rather than ticket size carry the month.',
-      },
+      { question: 'How do I check a salon booking link in {city}?', answer: 'Choose a service from the website and find its matching label in the booking menu. Stop before selecting a time.' },
+      { question: 'What if several stylists share an address?', answer: 'Check whether they share a website and booking desk. Keep separate notes for independently managed calendars.' },
     ],
     posts: ['find-local-businesses-without-a-website', 'prospect-local-clients-by-zip-code'],
   },
@@ -334,56 +193,17 @@ export const CATEGORIES: CategoryDef[] = [
     singular: 'restaurant',
     singularTitle: 'Restaurant',
     trade: 'restaurant',
-    angles: [
-      'Restaurants in {city} run the thinnest margins on this list and have the most to gain from owning their own ordering. Every delivery order placed through a marketplace carries a cut the owner never sees again. A direct ordering page is the rare local marketing pitch that pays for itself in weeks and can be argued in numbers.',
-      'The menu is the product, and in most {city} restaurants the menu online is a photo or a PDF that pinches and zooms badly on a phone. That one file costs more covers than any advertising decision the owner has ever made.',
-      'Restaurant owners in {city} are the busiest prospects you will call and the most decisive once you catch them. Reach them between lunch and dinner service, open with something a competitor down the street is doing, and you will get a straight answer either way.',
-    ],
+    scenario: 'Suppose a group in {area1} wants Saturday lunch at a {city} restaurant. Open its menu on a phone. Can they check the lunch hours and get back to the reservation link?',
     gaps: [
-      {
-        title: 'The menu is an image or a PDF',
-        body: 'Menus posted as photos or PDF files are painful on a phone and invisible to search. A restaurant with a plain web menu can rank for the dishes it actually sells. Very few in {city} do.',
-      },
-      {
-        title: 'Marketplaces own the customer',
-        body: 'Delivery platforms bring volume and take the customer relationship along with the commission. A direct ordering option is the clearest revenue argument you can put in front of an independent restaurant.',
-      },
-      {
-        title: 'Hours that do not match reality',
-        body: 'Holiday hours, patio season and a quiet Monday rarely make it onto the listing. Every wrong hour is a customer who drove over and found the door locked, and they do not come back to check.',
-      },
-      {
-        title: 'No reservation or waitlist path',
-        body: 'For anything above fast casual, a visitor who cannot hold a table in two taps checks the next result instead. Most independent restaurant sites still ask people to phone.',
-      },
-      {
-        title: 'Photographs taken by customers, not the kitchen',
-        body: 'The images representing a {city} restaurant online are usually whatever a diner uploaded in bad light. The owner has often never published a single controlled photograph of their own food.',
-      },
-      {
-        title: 'No email list, ever',
-        body: 'A restaurant serves hundreds of happy people a week and has no way to reach any of them again. A list built quietly off the ordering page is the cheapest marketing asset in the business.',
-      },
+      { title: 'Menu readability', body: 'Try reading a dish and price on a phone without zooming. Note any clipped or overlapping text.' },
+      { title: 'Service times', body: 'Compare lunch times on the menu with the opening hours on the contact page.' },
+      { title: 'Reservations', body: 'Check which location and meal appear after you open the booking link. Leave the table unreserved.' },
+      { title: 'Pickup location', body: 'See whether the order page identifies the pickup address before a visitor adds food to the cart.' },
     ],
-    buyerNote: 'The owner or the general manager, and both are on the floor during service.',
-    bestTime: 'Between two and four in the afternoon, the only quiet hour in a restaurant day.',
-    outreachHook: 'Open their menu on your phone while you talk and describe exactly what you are seeing.',
-    sellFirst: 'A readable web menu and a direct ordering link, then the listing and photos.',
-    pitchPoints: [
-      'Do the commission arithmetic on a month of marketplace orders out loud.',
-      'Show the menu PDF failing on a phone screen. It lands harder than any slide.',
-      'Offer to correct the listing hours first, free, as proof you are competent.',
-    ],
-    timingNote: 'The weeks before a holiday season and the start of patio season are when owners are thinking hardest about volume.',
+    suggestion: 'Show a phone layout with the menu, serving hours and reservation link together. Ask which menu the team updates.',
     faqs: [
-      {
-        question: 'Are {city} restaurants a good market for web work?',
-        answer: 'They are a good market for one specific kind of web work. Menu and ordering pages carry a direct revenue argument, which is not true of a brochure site, so the conversation is about money rather than design taste. Filter for independents rather than chains, because a franchise location almost never controls its own site or its own budget.',
-      },
-      {
-        question: 'When can I actually reach a restaurant owner in {city}?',
-        answer: 'Mid afternoon, between lunch and dinner service. Calling during a service window wastes the call and damages the relationship before it starts. Your list carries the phone number and the street address, so you can plan a route and walk in during that same quiet window if you would rather do it face to face.',
-      },
+      { question: 'How do I review a {city} restaurant menu?', answer: 'Open the menu from the homepage and again from the location page. Compare the links and ask the restaurant which version is current.' },
+      { question: 'What if two branches share one ordering page?', answer: 'Look for a branch selector and pickup address. Record whether the visitor can confirm the location before placing an order.' },
     ],
     posts: ['local-lead-generation-guide', 'cold-email-templates-local-business-outreach'],
   },
@@ -395,56 +215,17 @@ export const CATEGORIES: CategoryDef[] = [
     singular: 'roofing contractor',
     singularTitle: 'Roofing Contractor',
     trade: 'roofing',
-    angles: [
-      'Roofing carries the highest ticket value on this list, which means a {city} contractor can justify real marketing spend out of a single extra job. It also means the category is crowded with contractors who buy shared leads and resent every dollar of it. Owning the pipeline is a pitch they have already had with themselves.',
-      'Ask a {city} roofing contractor where their work comes from and most will name a lead marketplace. They are paying per lead, competing with three other contractors on the same homeowner, and they know it is a bad trade. Show them what an owned funnel looks like and you have their attention for ten minutes.',
-      'Storm work pulls out of town crews into {city} every season. Local roofers lose those jobs on speed and visibility rather than on quality. That is a marketing problem, and it is the one you solve.',
-    ],
+    scenario: 'Imagine a homeowner in {area1} looking for a {city} roofer to repair a small leak. Open a project photo and see whether its caption explains the work and links to an estimate.',
     gaps: [
-      {
-        title: 'Renting leads instead of owning them',
-        body: 'Shared lead marketplaces sell the same homeowner to several contractors. The roofer pays either way and closes maybe one in four. Every conversation about an owned site and local ranking starts from that frustration, which means you are not creating the need.',
-      },
-      {
-        title: 'No project gallery, no proof',
-        body: 'Roofing is sold on trust, and a homeowner comparing bids wants to see finished work, real crews and a clean site at the end. Most contractor pages in {city} show stock photography of roofs nobody on the team has touched.',
-      },
-      {
-        title: 'Financing never mentioned',
-        body: 'A full replacement is a five figure decision. Contractors who show financing options convert homeowners who would otherwise stall for a season. Most sites do not mention it anywhere.',
-      },
-      {
-        title: 'Nothing ready for storm response',
-        body: 'After a wind or hail event the searches spike for a few weeks. Contractors without a page ready for that moment watch the traffic land on whoever does.',
-      },
-      {
-        title: 'Service area and licence details missing',
-        body: 'Homeowners in {city} are careful about roofers for good reason. A page that never states where the company works or what it carries invites that caution instead of answering it.',
-      },
-      {
-        title: 'Reviews that stop three years ago',
-        body: 'A profile whose newest review is old reads as a business that has slowed down. Contractors with plenty of work often look inactive online purely because nobody asks the homeowner at the end of the job.',
-      },
+      { title: 'Repair or replacement', body: 'Check whether someone can find repair options from the main services menu.' },
+      { title: 'Project photos', body: 'Try matching a before photo with the finished roof on a narrow screen.' },
+      { title: 'Property type', body: 'Look for an explanation of which residential or commercial jobs the contractor accepts.' },
+      { title: 'Estimate link', body: 'Check whether the form allows a short description of the roof and the property location. Leave it blank.' },
     ],
-    buyerNote: 'The owner, and often a sales lead who runs the estimates.',
-    bestTime: 'Early morning before crews roll out, or Friday afternoon.',
-    outreachHook: 'Ask what they pay per shared lead and what share of those they actually close.',
-    sellFirst: 'An owned lead page with a real project gallery, then local ranking work.',
-    pitchPoints: [
-      'Put the cost of shared leads next to the cost of a month of your work.',
-      'Show a competitor gallery beside their stock photography.',
-      'Raise financing. It is usually missing and it moves close rates.',
-    ],
-    timingNote: 'Demand follows the weather. The weeks after a serious wind or hail event in {city} are when being visible pays for the year.',
+    suggestion: 'Sketch a project summary with a description of the job, the material and a link to request similar work. Use placeholders for photos.',
     faqs: [
-      {
-        question: 'How do I compete with the lead marketplaces {city} roofers already use?',
-        answer: 'You are not competing with them. You are offering the alternative the contractor already complains about needing. Shared leads go to several contractors at once, so the roofer pays to compete on price. An owned page, a real gallery and local ranking produce enquiries that belong only to them. That contrast is the entire pitch and you rarely have to argue it twice.',
-      },
-      {
-        question: 'Is roofing worth targeting outside storm season in {city}?',
-        answer: 'Yes, and it is usually easier. During a storm response the phones are chaos and nobody will take your call. In the quieter weeks a contractor has time to look at their own website and enough recent frustration to act on what they see. Build in the quiet season so they are ready for the busy one.',
-      },
+      { question: 'How should I check a {city} roofing portfolio?', answer: 'Choose one project and see whether its caption explains what changed. Check that a visitor can return to it after opening a detail photo.' },
+      { question: 'Can I reuse project photos in a pitch?', answer: 'Ask the roofer for permission before reusing any pictures. A link to the existing gallery can illustrate the observation.' },
     ],
     posts: ['roofing-website-project-pages', 'how-to-get-web-design-clients', 'lead-scoring-explained'],
   },
@@ -456,56 +237,17 @@ export const CATEGORIES: CategoryDef[] = [
     singular: 'auto repair shop',
     singularTitle: 'Auto Repair Shop',
     trade: 'auto repair',
-    angles: [
-      'Independent auto shops in {city} compete against dealership service departments with real marketing budgets. The independents usually win on price and honesty and lose on visibility. Closing that one gap is a straightforward, provable win and the owner can feel it within a month.',
-      'Most drivers choose a mechanic the way they choose a plumber. They search once, under pressure, and stay with whoever they found. A {city} shop that does not surface in that first search is invisible for years at a time, not just for one job.',
-      'Auto repair is one of the few local categories where the same customer returns three or four times a year. That lifetime value makes a shop owner in {city} unusually receptive to anything that reliably brings first time customers through the door.',
-    ],
+    scenario: 'A driver in {area1} wants to drop off a car before work. Check a {city} auto shop’s site for the service, the drop-off address and instructions for arriving before opening.',
     gaps: [
-      {
-        title: 'A parts supplier template, or nothing',
-        body: 'Many shops run a free site provided by a parts network, shared with thousands of other shops across the country. It looks tidy and it ranks for nothing, because there is no unique content anywhere on it.',
-      },
-      {
-        title: 'No service pages to rank with',
-        body: 'Drivers search for brake repair, check engine diagnostics, transmission service and timing belts by name. A shop with one generic services page cannot rank for any of them, while a competitor with a page per service quietly takes them all.',
-      },
-      {
-        title: 'Appointments by phone only',
-        body: 'The shop is loud, the phone gets missed, and the customer moves on. An appointment request form takes an afternoon to add and catches the jobs that a dropped call loses.',
-      },
-      {
-        title: 'No trust signals in a distrusted trade',
-        body: 'Certifications, warranty terms and photographs of a clean shop matter more in auto repair than in almost any other category. Most {city} shop sites show none of them.',
-      },
-      {
-        title: 'Nothing about what the shop specializes in',
-        body: 'Every shop has work it wants and work it tolerates. Almost none of them say which is which, so the phone brings in the wrong jobs while the profitable ones go to a competitor who was specific.',
-      },
-      {
-        title: 'Drop off and waiting arrangements unclear',
-        body: 'Drivers plan their day around a repair. If the page does not say whether there is a key drop, a loaner or a shuttle, a {city} shop quietly loses everyone who cannot spend a morning in a waiting room.',
-      },
+      { title: 'Vehicle fit', body: 'Compare the makes or models listed on the service page with the booking choices.' },
+      { title: 'Drop-off instructions', body: 'Check whether early drop-offs are mentioned and which address the customer should use.' },
+      { title: 'Appointment request', body: 'Look for wording that explains when the shop will confirm a requested time.' },
+      { title: 'Branch number', body: 'Compare the number beside the selected branch with the one on the contact page.' },
     ],
-    buyerNote: 'The owner or the service manager, usually the same person in an independent shop.',
-    bestTime: 'Mid morning, once the first wave of drop offs is done.',
-    outreachHook: 'Search a specific repair plus their neighborhood and tell them who came up instead of them.',
-    sellFirst: 'Service pages for the repairs they want more of, plus an appointment request form.',
-    pitchPoints: [
-      'Name the repairs they make the best margin on and show that they rank for none of them.',
-      'Point out that the dealership service department outranks them in their own city.',
-      'Frame it as catching calls they already miss rather than as new advertising.',
-    ],
-    timingNote: 'Season changes and the start of road trip season both push repair searches up sharply.',
+    suggestion: 'Outline a short drop-off section beside the booking link. Ask the shop to confirm the address, hours and instructions.',
     faqs: [
-      {
-        question: 'What do independent auto shops in {city} actually buy?',
-        answer: 'Service pages, appointment forms and review collection, roughly in that order. Shop owners respond to concrete outcomes such as catching the calls they currently miss. Large redesign proposals rarely land, because the owner cannot connect them to a car in a bay. Small provable improvements do land, and they open the door to the larger work later.',
-      },
-      {
-        question: 'How do I qualify a {city} auto shop before I call?',
-        answer: 'Check three fields on the list. Whether there is a website at all, how many reviews the shop has, and whether the rating sits above or below the shops around it. A shop with a strong rating and few reviews is doing good work with no marketing behind it, which is the best possible profile for a first conversation.',
-      },
+      { question: 'What should I check on a {city} repair shop website?', answer: 'Follow one service into the appointment form. Note whether the customer can specify a vehicle and choose the intended shop.' },
+      { question: 'What if the booking link opens a different domain?', answer: 'Check the business name and location on the next screen. A shop may use a separate scheduling provider.' },
     ],
     posts: ['prospect-local-clients-by-zip-code', 'find-local-businesses-without-a-website'],
   },
@@ -517,56 +259,17 @@ export const CATEGORIES: CategoryDef[] = [
     singular: 'landscaper',
     singularTitle: 'Landscaper',
     trade: 'landscaping',
-    angles: [
-      'Landscaping in {city} runs on a season, and the whole year gets decided in the few weeks before it starts. A landscaper with no way to capture quote requests in that window spends the following eight months chasing work he could have booked in three.',
-      'Landscaping is the most visual trade on this list and the worst at showing its work. Before and after photographs sit in a phone camera roll while the business card still says call for a quote.',
-      'Most {city} landscapers are a truck, a trailer and a word of mouth network that stopped growing two years ago. They are not resistant to marketing. Nobody has ever shown them what it would look like.',
-    ],
+    scenario: 'Imagine a homeowner in {area1} looking for regular lawn care. On a {city} landscaper’s website, try to distinguish recurring maintenance from a one-time garden project.',
     gaps: [
-      {
-        title: 'Portfolio trapped on a personal profile',
-        body: 'The best work gets posted to the owner personal social account, where it reaches friends and family and nobody at all who is searching for a landscaper in {city}.',
-      },
-      {
-        title: 'No quote request path',
-        body: 'Every job starts with an estimate and every estimate starts with a request. Without a form, the business only grows as fast as the owner can answer his phone between jobs.',
-      },
-      {
-        title: 'Service area left vague',
-        body: 'Homeowners want to know whether a crew comes to their street. Landscapers who never publish a service area lose calls from neighborhoods they would happily drive to.',
-      },
-      {
-        title: 'Maintenance contracts never sold online',
-        body: 'Recurring maintenance is the revenue that makes a landscaping business stable through the year. Almost none of them present it as a plan a customer can actually sign up for.',
-      },
-      {
-        title: 'No pricing signal of any kind',
-        body: 'Homeowners want a rough idea before they invite somebody into the garden. A page that gives no range at all filters out the serious enquiries just as effectively as it filters out the tyre kickers.',
-      },
-      {
-        title: 'Seasonal services never listed separately',
-        body: 'Spring cleanup, irrigation and leaf removal are separate searches with separate demand across {city}. A single undifferentiated services page competes for none of them.',
-      },
+      { title: 'Service schedule', body: 'Look for a description of one-time visits and recurring maintenance options.' },
+      { title: 'Coverage by job', body: 'Check whether the site describes separate service areas for maintenance and installation.' },
+      { title: 'Project details', body: 'Look for a caption explaining the work shown in a garden photo.' },
+      { title: 'Quote request', body: 'See whether the form asks for a location and a type of work. Stop before entering an address.' },
     ],
-    buyerNote: 'The owner, who is on a crew most days and writes estimates in the evening.',
-    bestTime: 'Early evening, or the first warm week of the year when the phone is already ringing.',
-    outreachHook: 'Ask where their job photographs live and what happens to a quote request that arrives at nine at night.',
-    sellFirst: 'A portfolio page with real before and after work, and a quote form that lands on their phone.',
-    pitchPoints: [
-      'Show them the work they already photographed and where it is currently buried.',
-      'Sell maintenance plans as recurring revenue, not as a website feature.',
-      'Time the pitch to the front of the season, when the budget still feels available.',
-    ],
-    timingNote: 'Late winter into early spring is when {city} landscapers sign the contracts that carry the rest of the year.',
+    suggestion: 'Propose two clear paths from the service menu, one for regular visits and one for project estimates. Confirm that the company accepts both.',
     faqs: [
-      {
-        question: 'When is the best time to pitch landscapers in {city}?',
-        answer: 'Late winter and early spring, before the season starts. That is when contracts get signed and when the budget still feels available. Pitching in the middle of peak season means competing with a crew schedule for the owner attention, and you will lose that competition every time.',
-      },
-      {
-        question: 'Do landscapers in {city} really have no websites?',
-        answer: 'Many of the smaller crews do not, and it shows up immediately in the list. Filter for no website and you will find owners running an entire business from a phone. That is not a sign of a weak business. It is usually a sign of a busy one that never had a spare fortnight, which is a much better prospect than a failing company.',
-      },
+      { question: 'How can I check whether a {city} landscaper covers {area1}?', answer: 'Read the coverage information for the selected service. A portfolio photo taken in {area1} may reflect a past project.' },
+      { question: 'What makes a useful landscaping portfolio note?', answer: 'Link to one project and name the detail a homeowner might ask about, such as whether ongoing maintenance is available.' },
     ],
     posts: ['find-local-businesses-without-a-website', 'how-to-get-web-design-clients'],
   },
@@ -578,56 +281,17 @@ export const CATEGORIES: CategoryDef[] = [
     singular: 'HVAC contractor',
     singularTitle: 'HVAC Contractor',
     trade: 'HVAC',
-    angles: [
-      'HVAC demand in {city} arrives in spikes. The first serious heat or the first hard freeze fills every phone line in the metro for a week. Contractors who are not visible in those weeks miss most of their year in a handful of days and never see the traffic that went elsewhere.',
-      'A large share of {city} HVAC companies run a manufacturer dealer website. It is free, it looks professional, and it is close to identical to the sites of every other dealer in the region, which is precisely why it ranks for nothing.',
-      'The money in HVAC is not the emergency call. It is the maintenance agreement and the eventual system replacement. Contractors know this perfectly well. Very few of them have any online path to either one.',
-    ],
+    scenario: 'Suppose someone in {area1} wants to schedule routine maintenance with a {city} HVAC contractor. Can they find the tune-up request without going through an emergency repair form?',
     gaps: [
-      {
-        title: 'A dealer template shared with the whole network',
-        body: 'Manufacturer supplied dealer sites carry near duplicate content across hundreds of contractors. There is nothing unique for a search engine to rank and nothing on the page that sounds like a local business in {city}.',
-      },
-      {
-        title: 'Maintenance plans invisible online',
-        body: 'The recurring revenue that keeps an HVAC company steady is sold in person or not at all. A plan signup page turns every service call into a subscription conversation instead of a one off invoice.',
-      },
-      {
-        title: 'No financing on a five figure decision',
-        body: 'System replacement is a major purchase and financing changes the answer. Contractors who bury it, or omit it, lose the homeowners who needed to hear it first.',
-      },
-      {
-        title: 'Peak season traffic with nowhere to land',
-        body: 'When the weather turns in {city}, the searches come. Without an emergency service page and a working call button, that traffic goes straight to a competitor who prepared for it.',
-      },
-      {
-        title: 'No equipment or brand information anywhere',
-        body: 'Homeowners research systems before they research contractors. A page that never mentions which equipment the company installs and services misses every one of those searches entirely.',
-      },
-      {
-        title: 'Emergency and planned work look identical',
-        body: 'A visitor with no heat at eleven at night and one planning a replacement in the spring need completely different pages. Most contractors in {city} offer them exactly the same one.',
-      },
+      { title: 'Service selection', body: 'Compare the service menu with the request form. Look for maintenance, repair and replacement options.' },
+      { title: 'Equipment types', body: 'See whether the site identifies the equipment the contractor services.' },
+      { title: 'After-hours requests', body: 'Check which phone number or instructions appear outside regular hours.' },
+      { title: 'Coverage details', body: 'Compare the service area on the maintenance page with the main contact page.' },
     ],
-    buyerNote: 'The owner or the general manager. Larger shops sometimes have a dedicated marketing contact.',
-    bestTime: 'Shoulder season, when the phones are not on fire and the owner can hold a conversation.',
-    outreachHook: 'Ask how their dealer site is different from every other dealer site in {city}.',
-    sellFirst: 'A replacement for the dealer template, then maintenance plan signup and financing.',
-    pitchPoints: [
-      'Show them two other local dealers running the same website as theirs.',
-      'Frame maintenance plans as the recurring revenue the business is missing.',
-      'Get the work delivered before peak season rather than during it.',
-    ],
-    timingNote: 'The first heat wave and the first hard freeze decide most of an HVAC year in {city}.',
+    suggestion: 'Sketch a maintenance request link next to the equipment list. Ask the contractor which form should open and when a customer can expect a reply.',
     faqs: [
-      {
-        question: 'How do I tell a good HVAC prospect in {city} from a bad one?',
-        answer: 'Look for a real business with reviews and a weak or duplicated web presence. A contractor with a manufacturer dealer template, a decent rating and no maintenance plan page is a strong prospect, because the need is visible and the budget exists. A contractor with no reviews at all is usually too new to spend anything, and chasing them costs you the week.',
-      },
-      {
-        question: 'Does the {city} climate change how I should pitch HVAC?',
-        answer: 'It changes the timing more than the pitch. Sell in the shoulder seasons, deliver before the peak, and frame everything around being visible in the first week the weather turns. Contractors understand that calendar better than any marketer does, so speaking in it immediately signals that you know the trade.',
-      },
+      { question: 'What should I check on a {city} HVAC site in the off-season?', answer: 'Follow an existing maintenance offer to its request page. Check the dates and ask whether the offer is still available.' },
+      { question: 'Does an emergency number mean all jobs are available after hours?', answer: 'Check the contractor’s published instructions. Ask which requests qualify before proposing a change to the wording.' },
     ],
     posts: ['lead-scoring-explained', 'local-lead-generation-guide'],
   },
@@ -639,56 +303,17 @@ export const CATEGORIES: CategoryDef[] = [
     singular: 'chiropractor',
     singularTitle: 'Chiropractor',
     trade: 'chiropractic',
-    angles: [
-      'Chiropractic in {city} is a referral business trying to become a search business. The practices that made the jump are booked out weeks ahead. The ones that did not are still hoping the phone rings, and they are the ones sitting at the top of your list.',
-      'A chiropractor is usually the owner, the practitioner and the marketing department at once. That means a very short decision chain and a very small window to reach them, because they are in treatment rooms for most of the day.',
-      'People searching for a {city} chiropractor are searching for a problem, not a profession. They type in back pain, sciatica or a car accident. Practice sites that only say chiropractic care never appear in any of those results.',
-    ],
+    scenario: 'Picture a first-time visitor from {area1} checking directions to a {city} chiropractic office. Follow the appointment link and compare the office address, suite and hours.',
     gaps: [
-      {
-        title: 'Condition pages missing entirely',
-        body: 'Patients search by symptom. A practice with no pages about sciatica, neck pain or accident recovery cannot appear for the searches that actually produce new patients in {city}.',
-      },
-      {
-        title: 'No new patient offer',
-        body: 'Almost every busy practice runs a first visit offer of some kind. Practices without one give a hesitant patient no reason at all to choose today over next month.',
-      },
-      {
-        title: 'Scheduling by phone during treatment hours',
-        body: 'The person answering the phone is often also treating patients. Online scheduling captures the bookings that a missed call quietly loses.',
-      },
-      {
-        title: 'A site that has not changed in years',
-        body: 'Chiropractic sites age badly. Slow loading, tiny tap targets and a contact form that fails on a phone are common, and all three are easy to demonstrate live on a call.',
-      },
-      {
-        title: 'Insurance and payment left unexplained',
-        body: 'New patients hesitate over cost far more than over care. A {city} practice that does not address insurance and payment up front loses people at exactly the moment they were closest to booking.',
-      },
-      {
-        title: 'No sense of the practitioner as a person',
-        body: 'Chiropractic is physical and personal, and patients choose somebody they feel they can trust with their spine. A site with no photograph, no biography and no voice makes that choice harder than it needs to be.',
-      },
+      { title: 'First visit', body: 'Look for a public page explaining how a new visitor can request an appointment.' },
+      { title: 'Location details', body: 'Compare the suite number on the contact page with the office directions.' },
+      { title: 'Access information', body: 'Check whether the site gives directions from the street or identifies an entrance.' },
+      { title: 'Booking options', body: 'Check whether the site distinguishes first visits from returning appointments without entering patient details.' },
     ],
-    buyerNote: 'The practitioner owns the practice and makes the decision, with a front desk in between.',
-    bestTime: 'The lunch hour or the end of the day, in the gaps between patient blocks.',
-    outreachHook: 'Search a symptom plus {city} and show them who ranks for it.',
-    sellFirst: 'Condition pages and online scheduling, then a new patient offer to convert them.',
-    pitchPoints: [
-      'Show that patients search by symptom and their site never mentions a single one.',
-      'Load the current site on a phone and time it while they listen.',
-      'Anchor the price to the lifetime value of a handful of new patients.',
-    ],
-    timingNote: 'The new year and the weeks after the holidays bring a wave of people finally dealing with pain they ignored.',
+    suggestion: 'Sketch an office card with the confirmed suite, entrance directions and first-visit link. Ask the practice to check the details.',
     faqs: [
-      {
-        question: 'Why do chiropractors in {city} make good prospects?',
-        answer: 'Short decision chain, high patient lifetime value, and a category where symptom based search demand is large and mostly uncontested by the practices themselves. One practitioner can approve the work in a single conversation, which removes the committee problem that slows down every other healthcare category.',
-      },
-      {
-        question: 'What is the fastest win for a {city} chiropractic practice?',
-        answer: 'Pages for the conditions patients actually search for, plus online scheduling. Both are visible improvements you can deliver in weeks rather than months, and both produce a number the practitioner can see. That makes the second engagement far easier to sell than the first.',
-      },
+      { question: 'How can I review a {city} chiropractic website without booking?', answer: 'Open the public office page and follow the appointment link. Stop before entering information, opening a private portal or reserving a slot.' },
+      { question: 'How do I handle multiple practitioners at one address?', answer: 'Look for shared office pages and scheduling links. Group the practitioners if one practice manages the website.' },
     ],
     posts: ['lead-scoring-explained', 'cold-email-templates-local-business-outreach'],
   },
@@ -700,56 +325,17 @@ export const CATEGORIES: CategoryDef[] = [
     singular: 'law firm',
     singularTitle: 'Law Firm',
     trade: 'legal',
-    angles: [
-      'Solo and small law firms in {city} carry the largest value per client of anything on this list, and often the thinnest websites. A single retained matter can outweigh a year of marketing spend, which changes the entire economics of your proposal before you have written it.',
-      'Most small {city} firms run on directory profiles and referrals. The directory ranks, the firm does not, and the firm pays the directory for the privilege. That is a familiar frustration and a very good place to open.',
-      'Legal searches are urgent and specific. Somebody looking for a {city} attorney types the problem rather than the practice area, and calls one of the first firms that answers. Firms without practice specific pages and a fast intake path never enter the consideration set at all.',
-    ],
+    scenario: 'Suppose someone in {area1} wants to ask a {city} law firm about a first consultation. Open a practice area page and check which office and contact route it points to.',
     gaps: [
-      {
-        title: 'One page covering every practice area',
-        body: 'A firm handling family, criminal and estate matters on a single page competes for none of them. Practice area pages are the highest leverage change most small {city} firms can make, and almost none have made it.',
-      },
-      {
-        title: 'Directories outranking the firm itself',
-        body: 'Legal directories dominate the results, and many firms rank below their own listing on somebody else site. Owning the branded search is a fast, visible first win.',
-      },
-      {
-        title: 'Intake that depends on somebody answering',
-        body: 'Legal enquiries do not wait. A firm with no after hours intake, no callback commitment and no form loses matters to whichever firm picked up first.',
-      },
-      {
-        title: 'Copy written for other lawyers',
-        body: 'Practice pages full of statute references and formal language do not convert somebody in a stressful moment. Rewriting for the client rather than for the profession is a service most firms have never been offered.',
-      },
-      {
-        title: 'No visible sense of the work they take',
-        body: 'Prospective clients want evidence that a {city} firm has handled something like their situation. Where confidentiality allows it, published case types do more convincing than any amount of general description.',
-      },
-      {
-        title: 'Response time never mentioned',
-        body: 'Somebody in a legal emergency is calling several firms in a row. A published commitment on how quickly the firm responds, even a modest one, wins the client who is comparing three at once.',
-      },
+      { title: 'Practice area links', body: 'Follow a service link from the homepage and check whether it opens the named practice area.' },
+      { title: 'Office locations', body: 'Compare the address in the footer with the office page selected by the contact link.' },
+      { title: 'Attorney profiles', body: 'See whether the practice area page links to relevant public profiles.' },
+      { title: 'Consultation requests', body: 'Look for a public description of the next step. Leave forms blank and avoid sharing case details.' },
     ],
-    buyerNote: 'The managing partner in a small firm, or the office administrator in a slightly larger one.',
-    bestTime: 'Early morning before court, or late afternoon once the day calms down.',
-    outreachHook: 'Search their firm name and show them which directory outranks their own website.',
-    sellFirst: 'Practice area pages and a faster intake path, then content and local ranking.',
-    pitchPoints: [
-      'Show a directory profile sitting above their own site in the results.',
-      'Ask what happens to an enquiry that arrives at eight on a Friday evening.',
-      'Anchor to the value of one retained matter, which makes most proposals look small.',
-    ],
-    timingNote: 'Small firms review marketing at the start of a quarter far more often than at any other point.',
+    suggestion: 'Sketch a contact section for one practice area. Ask the firm to verify the office, intake process and wording before making any changes.',
     faqs: [
-      {
-        question: 'Are small law firms in {city} worth the effort?',
-        answer: 'Per client they are the highest value category on this list. A single retained matter can be worth more than an entire engagement costs, so a partner who believes your work will produce even a few extra enquiries has a very easy decision to make. The work is in getting to that belief, which is why the specific homework matters so much here.',
-      },
-      {
-        question: 'How do I approach a {city} attorney without sounding like every other cold call?',
-        answer: 'Do one specific piece of homework before you dial. Search the firm name and note which directory outranks their own site, or find the practice area they clearly want more of and show that no page on the site targets it. Specifics buy you past the first ten seconds, and the list gives you everything you need to find one in about a minute.',
-      },
+      { question: 'How should I review a {city} law firm directory entry?', answer: 'Match the office address and firm name to its public site. Check whether the link goes to the office or to a general firm homepage.' },
+      { question: 'What belongs in my website review notes?', answer: 'Keep the public page URL and the navigation steps. A specific example of a broken link is enough without any client or case information.' },
     ],
     posts: ['how-to-get-web-design-clients', 'cold-email-templates-local-business-outreach'],
   },
@@ -764,11 +350,8 @@ export interface UsCityDef {
   name: string
   state: string
   stateCode: string
-  /** Two hand-written metro framings. One is chosen per category. */
-  framings: string[]
-  competitiveness: string
+  framing: string
   areas: string[]
-  radiusMiles: number
   /** One city-specific FAQ, category tokens available. */
   faq: Faq
 }
@@ -779,216 +362,108 @@ export const US_CITIES: UsCityDef[] = [
     name: 'Atlanta',
     state: 'Georgia',
     stateCode: 'GA',
-    framings: [
-      'Atlanta is a metro of submarkets. The city proper holds a fraction of the population and the businesses you want are spread across a ring of suburbs that behave like separate towns. That works in your favour, because a search centered on Buckhead returns a completely different list of {cats} than one centered on Marietta.',
-      'Traffic shapes commerce in Atlanta. Homeowners hire inside their own quadrant of the metro, so local service businesses compete within a fairly tight geography even though the region is enormous. Work Atlanta one submarket at a time rather than treating it as a single market and your {cat} list stays workable.',
-    ],
-    competitiveness:
-      'Atlanta has a large agency scene, so the well marketed businesses here are marketed very well indeed. The independents out in the perimeter counties are far less contested.',
+    framing: 'For a second pass, search Decatur, GA. Compare addresses with the Atlanta list and keep a single note for any overlapping {cat} listings.',
     areas: ['Buckhead', 'Decatur', 'Marietta', 'Sandy Springs', 'Alpharetta', 'Smyrna', 'East Point'],
-    radiusMiles: 25,
-    faq: {
-      question: 'How should I set the radius for an Atlanta search?',
-      answer: 'Start at around 15 miles from a specific submarket rather than running one 40 mile sweep over the whole metro. Atlanta suburbs behave like separate markets, so a tight radius around Marietta or Alpharetta returns a list of {cats} you can genuinely work in a week, and you can move the pin to the next area once you have finished.',
-    },
+    faq: { question: 'Should I include Marietta in an Atlanta search?', answer: 'Run Marietta, GA separately. The Atlanta search starts with a 10 km radius and can miss businesses listed farther away.' },
   },
   {
     slug: 'dallas',
     name: 'Dallas',
     state: 'Texas',
     stateCode: 'TX',
-    framings: [
-      'Dallas is one half of a two city metro and most of the growth is happening in the ring around both. Plano, Frisco and McKinney add businesses faster than many metros add residents, which means the list of {cats} you pull today is not the list you would have pulled last year.',
-      'The Dallas side of the metroplex is dense with small service businesses chasing new construction. New neighborhoods create new demand, and the {cats} chasing it are usually too busy to build the marketing that would let them chase it properly.',
-    ],
-    competitiveness:
-      'Marketing services are sold hard in Dallas, so expect prospects to have been pitched before. Specificity is the only thing that separates you from the last three calls they took.',
+    framing: 'Compare the listed Dallas address with the location the website opens. A company with offices in Dallas and Plano may use the same homepage for both.',
     areas: ['Plano', 'Frisco', 'Irving', 'Richardson', 'Garland', 'McKinney', 'Oak Cliff'],
-    radiusMiles: 25,
-    faq: {
-      question: 'Should I search Dallas and Fort Worth together?',
-      answer: 'No. Run them as separate territories. The metroplex is wide enough that a single search centered between the two cities spends half its radius on the empty space in the middle. Search Dallas, then Plano, then Fort Worth as three lists and you will cover the region properly without wasting calls on {cats} nobody will drive to.',
-    },
+    faq: { question: 'How can I compare Dallas and Frisco {cats}?', answer: 'Use the same category and radius for Dallas, TX and Frisco, TX. Check for shared domains before counting separate prospects.' },
   },
   {
     slug: 'houston',
     name: 'Houston',
     state: 'Texas',
     stateCode: 'TX',
-    framings: [
-      'Start in Houston and search nearby areas separately. Check a business’s service area before you put it on a neighborhood shortlist.',
-      'When you open a listed site, use the same checklist for each business. See whether a customer can find contact options and confirm which services are available locally.',
-    ],
-    competitiveness:
-      'Compare a few businesses in one service area before broadening the search to a new part of Houston.',
+    framing: 'Search Sugar Land, TX separately if you are comparing it with Houston. Record the exact location page for each result, especially when one site lists several branches.',
     areas: ['Katy', 'Sugar Land', 'The Woodlands', 'Pearland', 'Spring', 'Pasadena', 'Bellaire'],
-    radiusMiles: 25,
-    faq: {
-      question: 'Houston is huge. How do I cover it without duplicating leads?',
-      answer: 'Run separate searches around Houston, Katy and Sugar Land. Check the address and website before saving a prospect, since a business can appear in more than one search area.',
-    },
+    faq: { question: 'Will a Houston search include {cats} in Katy?', answer: 'The starting radius is 10 km around the Houston search point. Run a separate search for Katy, TX to check addresses there.' },
   },
   {
     slug: 'phoenix',
     name: 'Phoenix',
     state: 'Arizona',
     stateCode: 'AZ',
-    framings: [
-      'Phoenix is laid out on a grid across a flat valley, which makes territory planning unusually simple. A radius search here covers close to what it says it covers, unlike metros where a river or a ridge cuts the map in half and half your list is unreachable.',
-      'The Valley has absorbed an enormous amount of inbound migration, and new residents choose service providers by searching rather than by reputation. That is a structural advantage for any {cat} you get ranking and a structural problem for the ones nobody can find.',
-    ],
-    competitiveness:
-      'Scottsdale and central Phoenix businesses are marketed hard. The outer valley cities are a considerably softer market.',
+    framing: 'Try Mesa, AZ as a separate search. For a business with Phoenix and Mesa pages, check whether each one shows the expected address and phone number.',
     areas: ['Scottsdale', 'Mesa', 'Tempe', 'Chandler', 'Glendale', 'Gilbert', 'Peoria'],
-    radiusMiles: 25,
-    faq: {
-      question: 'Which part of the Phoenix valley should I start with?',
-      answer: 'Start outside Scottsdale. Central Phoenix and Scottsdale businesses field the most agency outreach in the metro and the owners have heard your opening line before. Mesa, Glendale, Peoria and the western valley carry similar business density with far less competition for the owner attention.',
-    },
+    faq: { question: 'How do I distinguish Phoenix and Tempe branches?', answer: 'Match each record to the branch address on the company website. A shared domain alone cannot tell you which office handles enquiries.' },
   },
   {
     slug: 'chicago',
     name: 'Chicago',
     state: 'Illinois',
     stateCode: 'IL',
-    framings: [
-      'Chicago is a city of neighborhoods, and local businesses here are loyal to a few square blocks rather than to a metro. A five mile radius around Logan Square is a real, workable territory, which is not true in most cities on this list.',
-      'The housing stock in Chicago is old, and old buildings generate steady work for the trades. Demand for {cats} here does not depend on new construction the way it does in the Sun Belt metros, which makes the market less cyclical and the businesses more established.',
-    ],
-    competitiveness:
-      'The Loop and the North Side are heavily marketed. Neighborhoods further out and the near suburbs are considerably more open.',
+    framing: 'Review addresses for Lincoln Park and Logan Square separately. If a listing simply says Chicago, use its street address and ZIP code to check the location.',
     areas: ['Lincoln Park', 'Logan Square', 'Pilsen', 'Evanston', 'Oak Park', 'Naperville', 'Cicero'],
-    radiusMiles: 15,
-    faq: {
-      question: 'Does a small radius really work in Chicago?',
-      answer: 'It works better than a large one. Chicago businesses and Chicago customers both think in neighborhoods, so a five to ten mile search returns a list of {cats} where you can name the specific area on every call. That local specificity is worth more than raw volume when you are doing cold outreach.',
-    },
+    faq: { question: 'How should I include Evanston in my Chicago list?', answer: 'Search Evanston, IL separately. Keep the original address when combining results so you can distinguish branches from repeat listings.' },
   },
   {
     slug: 'charlotte',
     name: 'Charlotte',
     state: 'North Carolina',
     stateCode: 'NC',
-    framings: [
-      'Charlotte grew quickly and is still growing, and a large share of its residents did not grow up there. People without a local network find providers by searching, which raises the value of visibility for every service business in the metro.',
-      'Charlotte business districts run along a few corridors rather than clustering downtown. South End, Ballantyne and University City each support their own set of {cats} with their own competitive picture, so treat them as three lists rather than one.',
-    ],
-    competitiveness:
-      'Agency competition in Charlotte is moderate and concentrated near uptown. Suburban businesses hear from far fewer marketers than their counterparts in Atlanta or Dallas.',
+    framing: 'For a closer look at NoDa, match the business address to the location on its website. A Charlotte mailing address alone may leave the neighborhood unclear.',
     areas: ['South End', 'Ballantyne', 'NoDa', 'Matthews', 'Huntersville', 'Concord', 'University City'],
-    radiusMiles: 20,
-    faq: {
-      question: 'Is Charlotte big enough to build a territory around?',
-      answer: 'Comfortably. Between the city and the surrounding towns there is more than enough density of {cats} for a full pipeline, and the steady inbound population means new businesses keep appearing. Claim a few ZIP codes and LeadZipp will tell you when they do, which is how you reach an owner in their first month rather than their third year.',
-    },
+    faq: { question: 'Can I compare Charlotte with Matthews?', answer: 'Run the same category search in Matthews, NC. Cross-check the phone and website before adding a second listing for a business you already saved.' },
   },
   {
     slug: 'tampa',
     name: 'Tampa',
     state: 'Florida',
     stateCode: 'FL',
-    framings: [
-      'Tampa is really three cities. Tampa, St Petersburg and Clearwater sit around a bay with bridges between them, and businesses tend to serve one side or the other. A radius search that crosses the water usually returns {cats} that will not drive to the job.',
-      'Storm season is a permanent feature of the Tampa market. Roofing, restoration and every exterior trade see demand spikes that make being findable in one specific week worth more than a year of steady effort.',
-    ],
-    competitiveness:
-      'The Tampa agency market has grown quickly, but the surrounding towns remain lightly worked and reply rates there reflect it.',
+    framing: 'Keep Tampa and St Petersburg as separate search centers. Check the specific branch on each site before grouping its listings under a shared Tampa Bay name.',
     areas: ['Ybor City', 'Brandon', 'Riverview', 'Wesley Chapel', 'St Petersburg', 'Clearwater', 'Largo'],
-    radiusMiles: 20,
-    faq: {
-      question: 'Should a Tampa search include St Petersburg?',
-      answer: 'Only if the businesses you target cross the bay, and many local service businesses simply do not. Run Tampa and St Petersburg as separate searches. You will get two cleaner lists and you will not waste calls on {cats} who do not take work on that side of the water.',
-    },
+    faq: { question: 'How do I research {cats} near Brandon?', answer: 'Search Brandon, FL with the same business category. Review the returned addresses to see which listings overlap your Tampa results.' },
   },
   {
     slug: 'denver',
     name: 'Denver',
     state: 'Colorado',
     stateCode: 'CO',
-    framings: [
-      'Denver sits at the center of a north to south corridor rather than a circle, so a radius search here pulls in a strip of towns from Boulder down to Castle Rock. Plan the territory along that line rather than around a point and you will waste far fewer calls.',
-      'Hail is a recurring fact of life on the Front Range and it drives a predictable cycle of exterior work. Roofers, restoration crews and body shops all feel it, and the {cats} who are visible when it hits have a very different year from the ones who are not.',
-    ],
-    competitiveness:
-      'Denver has a healthy agency market concentrated in the city itself. The corridor towns north and south are noticeably less saturated.',
+    framing: 'Compare the street address with the neighborhood label on the site. For example, a business may use RiNo on its homepage and Denver on its contact page.',
     areas: ['RiNo', 'LoDo', 'Aurora', 'Lakewood', 'Littleton', 'Arvada', 'Westminster'],
-    radiusMiles: 20,
-    faq: {
-      question: 'How do I plan a Denver territory?',
-      answer: 'Think in corridors. Run one search centered on Denver, then move north toward Westminster and Boulder and south toward Littleton and Highlands Ranch. The Front Range is linear, so a stack of overlapping searches along it covers the {cats} in the market far more efficiently than one wide radius that spends half its area on the mountains.',
-    },
+    faq: { question: 'How should I include Aurora in a Denver shortlist?', answer: 'Search Aurora, CO separately. A 10 km Denver search can miss locations farther east. Check the full address on each listing.' },
   },
   {
     slug: 'seattle',
     name: 'Seattle',
     state: 'Washington',
     stateCode: 'WA',
-    framings: [
-      'Seattle splits into the city and the Eastside, and the water between them shapes who serves whom. A business in Ballard and a business in Bellevue rarely compete for the same job, which makes each side its own list rather than two halves of one.',
-      'Seattle customers are unusually comfortable researching online before they call anybody, which means a weak or missing web presence costs a local business more here than it would almost anywhere else. That raises the stakes for the {cats} on your list and makes your argument considerably easier to make.',
-    ],
-    competitiveness:
-      'Seattle carries high agency density and high prices. Tacoma, Everett and the outer suburbs are much less contested.',
+    framing: 'Look at the address behind a Seattle or Bellevue location link. When a site offers both choices, check whether selecting one changes the phone number or directions.',
     areas: ['Ballard', 'Capitol Hill', 'Bellevue', 'Redmond', 'Kirkland', 'Everett', 'Tacoma'],
-    radiusMiles: 20,
-    faq: {
-      question: 'Should I search Seattle or the Eastside?',
-      answer: 'Both, separately. Lake Washington splits the market cleanly and a service business in Ballard usually does not take jobs out in Redmond. Center one search on Seattle and another on Bellevue, then treat the two lists of {cats} as two distinct territories with their own outreach.',
-    },
+    faq: { question: 'Should I search Redmond and Seattle together?', answer: 'Use separate searches for Seattle, WA and Redmond, WA. Compare shared business names and check whether both locations use the same contact desk.' },
   },
   {
     slug: 'las-vegas',
     name: 'Las Vegas',
     state: 'Nevada',
     stateCode: 'NV',
-    framings: [
-      'Las Vegas is a tourist economy wrapped around a very ordinary suburban one. The businesses worth prospecting are almost all in the second category, serving the residents of Summerlin, Henderson and the western valley rather than anybody on the Strip.',
-      'The valley runs around the clock and turns over quickly. New businesses open constantly, and a lot of them launch with no web presence at all because the owner is entirely focused on getting the doors open.',
-    ],
-    competitiveness:
-      'Marketing attention in Las Vegas concentrates on hospitality and entertainment. Residential service businesses are comparatively overlooked.',
+    framing: 'Check the street and any suite number when a result mentions a larger property in Las Vegas. Several independent businesses can share a street address.',
     areas: ['Summerlin', 'Henderson', 'North Las Vegas', 'Spring Valley', 'Paradise', 'Enterprise', 'Boulder City'],
-    radiusMiles: 20,
-    faq: {
-      question: 'Are Las Vegas businesses worth targeting away from the Strip?',
-      answer: 'Away from the Strip is where the prospecting actually is. Hospitality businesses are marketed heavily and rarely control their own decisions at the local level. The {cats} serving Summerlin and Henderson are independent, reachable and far more likely to say yes to a small first project.',
-    },
+    faq: { question: 'How can I find {cats} in Henderson?', answer: 'Enter Henderson, NV as a separate location. Compare the search with Las Vegas using the same category and radius.' },
   },
   {
     slug: 'nashville',
     name: 'Nashville',
     state: 'Tennessee',
     stateCode: 'TN',
-    framings: [
-      'Begin with one Nashville search, then research nearby areas such as Franklin or Brentwood if they fit the territory you serve.',
-      'Use the public business listing to find a website or social profile. Confirm that you have the right business and location before using a finding in outreach.',
-    ],
-    competitiveness:
-      'Record which service area each Nashville prospect covers so you can tailor the example you share.',
+    framing: 'Compare the address and ZIP code on a Germantown listing with the business website. Include Nashville, TN when looking up a neighborhood by name.',
     areas: ['East Nashville', 'Germantown', 'Franklin', 'Brentwood', 'Murfreesboro', 'Hendersonville', 'Bellevue'],
-    radiusMiles: 25,
-    faq: {
-      question: 'How do I search beyond central Nashville?',
-      answer: 'Start searches in nearby places such as Franklin or Hendersonville. Check service areas and business addresses when a prospect appears in more than one list.',
-    },
+    faq: { question: 'How do I include Franklin in a Nashville prospect list?', answer: 'Run a separate search for Franklin, TN. Match any repeated names to their websites before combining the two lists.' },
   },
   {
     slug: 'columbus',
     name: 'Columbus',
     state: 'Ohio',
     stateCode: 'OH',
-    framings: [
-      'Start with Columbus and run separate searches in Dublin or Westerville if you also work in those areas.',
-      'Open the listed website and look for the services it offers, the areas it covers, and how a customer asks for help. Use those details to narrow your shortlist.',
-    ],
-    competitiveness:
-      'Check whether each prospect covers the part of Columbus you serve before deciding whether to contact them.',
+    framing: 'Separate Columbus, OH and Dublin, OH when checking listings. A site might show a Columbus-area heading while giving a Dublin street address.',
     areas: ['Short North', 'Dublin', 'Westerville', 'Hilliard', 'Grove City', 'Gahanna', 'Reynoldsburg'],
-    radiusMiles: 20,
-    faq: {
-      question: 'How can I tell whether a Columbus listing is a fit?',
-      answer: 'Verify the address and service area, then try one thing a customer would do on the site. Save the business if you find an improvement that matches the services you offer.',
-    },
+    faq: { question: 'How do I check a Short North listing?', answer: 'Compare the street address and ZIP code with the business’s own directions. Keep the Columbus address even if the page uses the neighborhood name.' },
   },
 ]
 
@@ -1005,13 +480,11 @@ export interface IntlCityDef {
   countryShort: string
   /** What a postal code is called locally. */
   postalTerm: string
-  framings: string[]
-  competitiveness: string
+  example: string
   areas: string[]
   /** Categories that read naturally for this market. */
   localCategories: string[]
-  /** Two city-specific FAQs. */
-  faqs: Faq[]
+  faq: Faq
 }
 
 export const INTL_CITIES: IntlCityDef[] = [
@@ -1022,24 +495,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'GB',
     countryShort: 'UK',
     postalTerm: 'postcode',
-    framings: [
-      'London is not one market. It is dozens of high streets, each with its own set of independent trades and shops, and a plumber in Hackney does not compete with one in Richmond. Search borough by borough and the lists stay small enough to actually work.',
-      'The sheer volume of small business in London is the point. A large share of it still runs on a map listing and a mobile number, and the businesses that do have websites often built them a decade ago and never came back.',
-    ],
-    competitiveness:
-      'London has the densest agency market in Europe, and it still cannot cover the number of small businesses in the city. Pick a borough nobody is working and the competition disappears.',
+    example: 'Imagine a customer choosing between a Camden salon and a Hackney branch. Follow the booking link from each location page and compare the selected branch and postcode.',
     areas: ['Camden', 'Hackney', 'Islington', 'Croydon', 'Richmond', 'Ealing', 'Greenwich'],
     localCategories: ['plumbers', 'builders', 'hair salons', 'restaurants', 'estate agents', 'driving schools'],
-    faqs: [
-      {
-        question: 'Can I search London by postcode?',
-        answer: 'Search for London or enter a full postcode with United Kingdom selected. Start with a small radius for one neighbourhood and expand it if you want to cover nearby areas.',
-      },
-      {
-        question: 'Is the data different outside the United States?',
-        answer: 'The source is the same. LeadZipp reads live business listings, so a London search returns the same fields a US search does: business name, full address, phone number, website, rating and review count. The opportunity scoring works identically, because a business with no website is a business with no website in any country.',
-      },
-    ],
+    faq: { question: 'Can I search London by postcode?', answer: 'Select United Kingdom and enter a full postcode. Check the centre and radius against the addresses returned. A radius can cross borough boundaries.' },
   },
   {
     slug: 'manchester-uk',
@@ -1048,24 +507,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'GB',
     countryShort: 'UK',
     postalTerm: 'postcode',
-    framings: [
-      'Manchester packs a large independent business scene into a compact footprint, which makes radius search efficient. A ten kilometre circle covers the city center and most of the inner suburbs without spilling into towns your prospects would not serve.',
-      'The North West has a strong trades economy and a comparatively small agency market, so businesses here field far less outreach than their London equivalents. The same email gets a noticeably better response rate.',
-    ],
-    competitiveness:
-      'Manchester agency competition is real in the city center and thin once you get out to Stockport, Bury and the surrounding towns.',
+    example: 'Try finding a garage in Didsbury that takes early drop-offs. Compare the opening hours with the booking page and look for instructions about where to leave the car.',
     areas: ['Salford', 'Didsbury', 'Chorlton', 'Stockport', 'Altrincham', 'Ancoats', 'Bury'],
     localCategories: ['plumbers', 'electricians', 'barbers', 'restaurants', 'garages', 'letting agents'],
-    faqs: [
-      {
-        question: 'Does a Manchester search cover the wider Greater Manchester area?',
-        answer: 'Start with Manchester and use the map to see which listings are near your search centre. Run a separate search around Salford or Stockport if you want to compare a nearby area.',
-      },
-      {
-        question: 'Are smaller UK cities worth searching separately?',
-        answer: 'Yes, and usually more than worth it. Running Manchester, then Salford, then Stockport as separate searches gives you three lists you can reference by name in outreach, and being able to say the specific area in the first line of an email is worth more than doubling the size of one undifferentiated list.',
-      },
-    ],
+    faq: { question: 'How do I include Stockport garages?', answer: 'Search Stockport, United Kingdom separately. Compare telephone numbers and street addresses with your Manchester results.' },
   },
   {
     slug: 'toronto-canada',
@@ -1074,24 +519,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'CA',
     countryShort: 'Canada',
     postalTerm: 'postal code',
-    framings: [
-      'Toronto and the surrounding region hold a very large share of Canadian small business, and the area is spread widely enough that Mississauga, Scarborough and North York each behave like separate markets with their own competitive picture.',
-      'Toronto independent trades and clinics market themselves much like their US counterparts, which means the playbook transfers directly with no translation. The main difference is how many fewer agencies are running it.',
-    ],
-    competitiveness:
-      'Downtown Toronto is well served by agencies. The suburban belt around it is a much softer market for the same offer.',
+    example: 'Open a dental practice website with North York and Scarborough offices. Check whether each appointment link carries the chosen location into the scheduler. Stop before entering patient information.',
     areas: ['North York', 'Scarborough', 'Etobicoke', 'Mississauga', 'Brampton', 'Markham', 'Vaughan'],
     localCategories: ['plumbers', 'dentists', 'HVAC contractors', 'restaurants', 'auto repair shops', 'law firms'],
-    faqs: [
-      {
-        question: 'How should I split up the Toronto area?',
-        answer: 'Run the core as one search and each suburb as its own. A single wide radius from downtown will return Mississauga and Markham businesses in the same list as Queen Street shops, and those owners do not compete with each other or respond to the same message. Four tighter searches produce four lists you can write to differently.',
-      },
-      {
-        question: 'Do Canadian results include the same contact details?',
-        answer: 'Yes. Name, full address with postal code, phone number, website, rating and review count all come through the same way, and the email finder works on any business with its own domain. Scoring is identical too, so a Toronto list sorts by opportunity exactly as a Chicago list would.',
-      },
-    ],
+    faq: { question: 'Will a Toronto search include every Mississauga office?', answer: 'Use a separate search for Mississauga, Canada. A radius around Toronto can miss offices farther from the centre.' },
   },
   {
     slug: 'sydney-australia',
@@ -1100,24 +531,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'AU',
     countryShort: 'Australia',
     postalTerm: 'postcode',
-    framings: [
-      'Sydney geography pushes business into corridors around the harbour and along the coast, so real service areas are narrower than the map suggests. Search by suburb cluster rather than by city and the lists match how tradespeople actually work.',
-      'Australian trades are well organized and thoroughly used to buying leads from directories, which means the owned pipeline argument lands quickly. They already know what renting leads costs them.',
-    ],
-    competitiveness:
-      'Sydney has an established agency market concentrated in the inner suburbs. The western and outer suburbs are considerably less worked.',
+    example: 'Suppose you are reviewing a café with a Bondi location. Open the takeaway menu on a phone and check which collection address appears before you add anything to an order.',
     areas: ['Parramatta', 'Bondi', 'Chatswood', 'Newtown', 'Manly', 'Liverpool', 'Penrith'],
     localCategories: ['plumbers', 'electricians', 'cafes', 'dentists', 'landscapers', 'auto repair shops'],
-    faqs: [
-      {
-        question: 'How wide should a Sydney search be?',
-        answer: 'Around 15 to 20 kilometres from a suburb center is usually right. Sydney travel times do not track distance, so a 40 kilometre radius returns businesses that would never take a job at the other end of it. Center searches on Parramatta, Chatswood or Bondi separately and each list will reflect a real service area.',
-      },
-      {
-        question: 'Do Australian businesses respond to this kind of outreach?',
-        answer: 'The trades do, particularly the ones already paying a directory for leads. Lead with what they currently spend per enquiry rather than with web design, and the conversation starts in a place they have already thought about. The list gives you the phone number and website so you can check what they have before you call.',
-      },
-    ],
+    faq: { question: 'How do I compare Parramatta and central Sydney?', answer: 'Use the same category and radius for two searches. Check the suburb and postcode against the website, especially for cafés with multiple locations.' },
   },
   {
     slug: 'berlin-germany',
@@ -1126,24 +543,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'DE',
     countryShort: 'Germany',
     postalTerm: 'postal code',
-    framings: [
-      'Berlin small business is spread across distinct districts, each with its own character and its own set of independent trades, studios and restaurants. A search centered on Kreuzberg returns a different world from one centered on Charlottenburg.',
-      'German small businesses tend toward one of two extremes online: a formal, information dense site that has not been touched in years, or no site at all. Both leave room to work, and the second group is trivially easy to filter for.',
-    ],
-    competitiveness:
-      'Berlin has a large startup and agency scene, but very little of it points at neighborhood trades and shops.',
+    example: 'Check a Berlin restaurant that offers German and English menus. Open the Kreuzberg location, switch languages and see whether the same address and reservation link remain visible.',
     areas: ['Mitte', 'Kreuzberg', 'Prenzlauer Berg', 'Charlottenburg', 'Neukölln', 'Friedrichshain', 'Spandau'],
     localCategories: ['restaurants', 'hair salons', 'plumbers', 'dentists', 'auto repair shops', 'fitness studios'],
-    faqs: [
-      {
-        question: 'Are Berlin listings in German?',
-        answer: 'Business names, categories and addresses come back as they are listed, which for Berlin means mostly German. The structure is identical to any other search, so name, address, phone, website, rating and review count all populate normally and the opportunity score works exactly as it does elsewhere.',
-      },
-      {
-        question: 'Which Berlin districts are worth starting with?',
-        answer: 'Start where business density is high and agency attention is low. Neukölln, Spandau and the outer parts of Friedrichshain carry plenty of independent trades and restaurants without the marketing saturation you get around Mitte. Run each district as its own search rather than one circle over the whole city.',
-      },
-    ],
+    faq: { question: 'How do I separate Mitte from Kreuzberg listings?', answer: 'Compare the street and postal code on each record with the restaurant’s own directions. A radius can include businesses on both sides of a district boundary.' },
   },
   {
     slug: 'munich-germany',
@@ -1152,24 +555,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'DE',
     countryShort: 'Germany',
     postalTerm: 'postal code',
-    framings: [
-      'Munich is smaller than Berlin and considerably more prosperous, and that changes the buyer rather than the pitch. Businesses here are more likely to have budget available and less likely to have been approached in the first place.',
-      'The city is compact enough that a single search with a modest radius covers most of the commercially interesting area, and the surrounding towns are close enough to add as a second pass.',
-    ],
-    competitiveness:
-      'Munich has fewer agencies chasing local trades than its economy would suggest, which makes it one of the more comfortable European markets to work cold.',
+    example: 'For a salon in Schwabing, compare the service name on its price list with the label in the booking calendar. If the salon lists a second branch, check which address appears.',
     areas: ['Schwabing', 'Maxvorstadt', 'Haidhausen', 'Sendling', 'Bogenhausen', 'Pasing', 'Giesing'],
     localCategories: ['restaurants', 'dentists', 'law firms', 'hair salons', 'auto repair shops', 'physiotherapists'],
-    faqs: [
-      {
-        question: 'Is Munich big enough to run a full pipeline from?',
-        answer: 'For a small agency, comfortably. A ten kilometre radius over Munich returns a dense list of independent businesses, and the surrounding towns extend it whenever you need more. Because the market is far less worked than the population and income would predict, reply rates tend to carry more weight than list size here.',
-      },
-      {
-        question: 'How do I handle a market where I do not speak the language?',
-        answer: 'The list itself is language neutral. You get names, addresses, phone numbers, websites and ratings, and a business with no website is obvious in any language. Most agencies working a market like this either partner with a local closer or focus on the categories where the site itself does the selling. The prospecting layer is the part you can do from anywhere.',
-      },
-    ],
+    faq: { question: 'Can one Munich salon appear under several names?', answer: 'A stylist and a salon may share an address. Compare the booking pages and business names before combining records.' },
   },
   {
     slug: 'paris-france',
@@ -1178,24 +567,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'FR',
     countryShort: 'France',
     postalTerm: 'postal code',
-    framings: [
-      'Paris packs an extraordinary density of small business into twenty arrondissements. A three kilometre radius in the center returns more businesses than a twenty mile radius does in most American metros, so tighten the circle rather than widening it.',
-      'The inner city and the surrounding communes behave very differently. Independent trades cluster outside the center, while the arrondissements themselves are thick with retail, restaurants and personal services.',
-    ],
-    competitiveness:
-      'Paris has a substantial agency market, though very little of it works neighborhood businesses street by street.',
+    example: 'Pick a bakery in Le Marais and follow a collection link. Can a customer see the pickup address, hours and order deadline before entering payment details?',
     areas: ['Le Marais', 'Montmartre', 'Belleville', 'Boulogne-Billancourt', 'Saint-Denis', 'Vincennes', 'Levallois-Perret'],
     localCategories: ['restaurants', 'hair salons', 'bakeries', 'dentists', 'plumbers', 'law firms'],
-    faqs: [
-      {
-        question: 'What radius works for a Paris search?',
-        answer: 'Smaller than you expect. Three to five kilometres from a point inside the city returns a full working list, because business density in the arrondissements is extremely high. Save the wider radius for the suburbs, where trades cover more ground and the businesses are further apart.',
-      },
-      {
-        question: 'Should I search Paris or the surrounding communes?',
-        answer: 'Both, as separate territories. Restaurants, salons and retail concentrate inside the city, while plumbers, builders and other trades often base themselves in Saint-Denis, Boulogne-Billancourt or Vincennes and travel in. Two searches give you two lists with genuinely different offers attached.',
-      },
-    ],
+    faq: { question: 'How can I organise Paris businesses by arrondissement?', answer: 'Use the full address and postal code where available. Check the business website for the collection location if it differs from the shop address.' },
   },
   {
     slug: 'amsterdam-netherlands',
@@ -1204,24 +579,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'NL',
     countryShort: 'Netherlands',
     postalTerm: 'postal code',
-    framings: [
-      'Amsterdam is compact enough that one search with a modest radius covers most of the city, and the Dutch small business sector is already heavily digital. That shifts the pitch from you need a website to yours is not doing anything, which is a more interesting conversation anyway.',
-      'The city proper is dense with retail, hospitality and personal services, while the trades sit out toward Noord, Zuidoost and the towns beyond the ring road.',
-    ],
-    competitiveness:
-      'Dutch businesses are comfortable buying digital services, so the market is competitive but the buyers are educated and the sales cycle is short.',
+    example: 'Look for a bike shop in De Pijp. Follow a repair link and see whether the customer can find the workshop entrance, opening hours and appointment instructions.',
     areas: ['Jordaan', 'De Pijp', 'Amsterdam-Noord', 'Zuidoost', 'Haarlem', 'Amstelveen', 'Diemen'],
     localCategories: ['restaurants', 'hair salons', 'bike shops', 'dentists', 'plumbers', 'fitness studios'],
-    faqs: [
-      {
-        question: 'If Dutch businesses already have websites, what am I selling?',
-        answer: 'Performance rather than existence. Filter for businesses that do have a site, open a few on a phone, and you will find slow pages, no booking path and listings that have drifted out of date. That is a harder pitch to open and a much easier one to close, because the owner already believes the channel matters.',
-      },
-      {
-        question: 'Does Amsterdam alone give me enough volume?',
-        answer: 'For most single operators, yes, and Haarlem, Amstelveen and Utrecht are close enough to add as separate searches once you have worked the city. Keep the radius tight at first. Amsterdam density means even a ten kilometre circle returns more businesses than you can call in a month.',
-      },
-    ],
+    faq: { question: 'Should I group Haarlem shops with Amsterdam results?', answer: 'Search Haarlem separately and keep the city on each record. Confirm whether repairs and sales happen at the same address.' },
   },
   {
     slug: 'madrid-spain',
@@ -1230,24 +591,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'ES',
     countryShort: 'Spain',
     postalTerm: 'postal code',
-    framings: [
-      'Madrid barrios each support a full local economy of bars, salons, clinics and trades. Density is high, distances are short, and a modest radius returns a long list you can work for weeks without leaving the neighborhood.',
-      'A great many Madrid businesses run entirely on a map listing and a phone number, and a great many more have a site that was built once and never revisited. Filtering separates the two groups in a single click.',
-    ],
-    competitiveness:
-      'Agency attention in Madrid concentrates on larger companies. Neighborhood businesses are lightly worked by comparison.',
+    example: 'Open the website of a restaurant in Chamberí and follow the lunch menu to its booking page. Check the date, meal and branch before choosing a table.',
     areas: ['Salamanca', 'Chamberí', 'Malasaña', 'Chamartín', 'Vallecas', 'Getafe', 'Alcalá de Henares'],
     localCategories: ['restaurants', 'hair salons', 'dentists', 'plumbers', 'auto repair shops', 'gyms'],
-    faqs: [
-      {
-        question: 'How do I pick an area to start with in Madrid?',
-        answer: 'Pick one barrio and exhaust it before moving. Salamanca, Chamberí and Malasaña each hold enough independent businesses for a full outreach cycle, and working one at a time means every message can name the street or the neighborhood. That specificity is the single biggest lever in cold local outreach.',
-      },
-      {
-        question: 'Do Spanish listings include the same data?',
-        answer: 'Yes. Business name, address, phone, website, rating and review count all come back the same way they do anywhere else, and the opportunity score is calculated from the same signals. A Madrid list exports to CSV or PDF identically to a US one.',
-      },
-    ],
+    faq: { question: 'How do I check a Salamanca result belongs to Madrid?', answer: 'Compare the city and postal code on the listing with the restaurant’s contact page. Include Madrid when looking up the district by name.' },
   },
   {
     slug: 'dubai-uae',
@@ -1256,24 +603,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'AE',
     countryShort: 'UAE',
     postalTerm: 'area',
-    framings: [
-      'Dubai business landscape is organized around planned districts rather than organic neighborhoods, which makes territory planning unusually clean. Business Bay, Deira and Jumeirah each hold a distinct commercial mix and can be worked as separate lists.',
-      'A large share of Dubai small business is new, owner operated and marketing in more than one language. Businesses with no web presence at all appear constantly, because the pace of new openings outruns the pace of anyone getting organized.',
-    ],
-    competitiveness:
-      'Dubai has a busy agency market aimed at larger brands. Independent trades, clinics and small retail are far less contested.',
+    example: 'Choose a salon listing in Business Bay. Check whether the booking screen names the building and branch a visitor would look for when arriving.',
     areas: ['Business Bay', 'Deira', 'Jumeirah', 'Al Quoz', 'Dubai Marina', 'Al Barsha', 'Bur Dubai'],
     localCategories: ['restaurants', 'salons and spas', 'auto repair shops', 'clinics', 'cleaning companies', 'fitness studios'],
-    faqs: [
-      {
-        question: 'How should I plan a Dubai territory?',
-        answer: 'By district. Dubai is laid out in planned zones and each one carries a different commercial mix, so a search centered on Al Quoz returns workshops and trades while one centered on Jumeirah returns clinics, salons and retail. Run them separately and your offer can match the list instead of being generic.',
-      },
-      {
-        question: 'Are new businesses easy to find in Dubai?',
-        answer: 'They are one of the strongest opportunities in the market, because openings are frequent and the marketing usually comes last. Claim the areas you work and LeadZipp will alert you when new listings appear, which is how you reach an owner while the decisions are still being made rather than after somebody else made them.',
-      },
-    ],
+    faq: { question: 'How can I distinguish two businesses in the same Dubai building?', answer: 'Check the unit, floor, telephone number and official site. A tower name alone may refer to several different businesses.' },
   },
   {
     slug: 'riyadh-saudi-arabia',
@@ -1282,24 +615,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'SA',
     countryShort: 'Saudi Arabia',
     postalTerm: 'district',
-    framings: [
-      'Riyadh is expanding quickly and the small business sector is expanding with it. Retail, clinics and service companies open at a pace that leaves marketing as an afterthought, which is precisely the gap you work.',
-      'The city is large and spread out, so district level searching matters more here than raw radius. Olaya and Al Malaz return very different commercial mixes and deserve separate lists.',
-    ],
-    competitiveness:
-      'The agency market in Riyadh is oriented toward enterprise and government work. Small business marketing is a comparatively open field.',
+    example: 'Open an Olaya restaurant’s directions on a phone. If the site has Arabic and English versions, check whether both links point to the same branch.',
     areas: ['Olaya', 'Al Malaz', 'Al Nakheel', 'Diplomatic Quarter', 'Al Sahafah', 'Qurtubah', 'Irqah'],
     localCategories: ['restaurants', 'clinics', 'auto repair shops', 'salons and spas', 'contractors', 'retail shops'],
-    faqs: [
-      {
-        question: 'Do Riyadh listings work the same way?',
-        answer: 'Yes. Set the city to Riyadh, pick Saudi Arabia, and set a radius. Results come back with business name, address, phone, website, rating and review count, and many listings carry both Arabic and English names exactly as they are published. The no website filter is particularly productive in this market.',
-      },
-      {
-        question: 'What sells best into a fast growing market like Riyadh?',
-        answer: 'Anything that makes a new business findable quickly. A simple site, a properly filled out map listing and a working contact path matter more to a business six months old than a sophisticated campaign does. Sort by opportunity score, start with the listings that have no website, and lead with speed.',
-      },
-    ],
+    faq: { question: 'How do I compare Olaya and Al Malaz listings?', answer: 'Keep the district and street details beside each business name. Confirm which branch appears when you open the restaurant’s own order page.' },
   },
   {
     slug: 'mumbai-india',
@@ -1308,24 +627,10 @@ export const INTL_CITIES: IntlCityDef[] = [
     countryCode: 'IN',
     countryShort: 'India',
     postalTerm: 'PIN code',
-    framings: [
-      'Mumbai has one of the highest concentrations of small business anywhere, packed into a narrow strip of land. Radius search here needs to be tight, because a ten kilometre circle can contain more listings than you could call in a quarter.',
-      'Most small businesses in Mumbai are reachable by phone and present on the map, and a large share have no website at all. The volume is the opportunity, and it is also the reason filtering matters more here than in any other market on this list.',
-    ],
-    competitiveness:
-      'India has a deep digital services market, so price competition is real. Differentiate on the quality of the targeting rather than on the build.',
+    example: 'Suppose a student is comparing courses at Andheri and Bandra centres. Follow a course link from each branch and check whether the timetable identifies the teaching location.',
     areas: ['Andheri', 'Bandra', 'Dadar', 'Powai', 'Lower Parel', 'Thane', 'Navi Mumbai'],
     localCategories: ['restaurants', 'salons', 'clinics', 'coaching centers', 'auto repair shops', 'retail shops'],
-    faqs: [
-      {
-        question: 'How do I keep a Mumbai list manageable?',
-        answer: 'Keep the radius small and lean on the filters. Five to eight kilometres from a specific area such as Andheri or Bandra already returns a substantial list, and filtering for no website plus a minimum review count cuts it down to businesses that are established enough to spend and unmarketed enough to need you.',
-      },
-      {
-        question: 'Is there enough budget in local Mumbai businesses?',
-        answer: 'It varies enormously by category and by area, which is exactly why the review count and rating filters matter. A clinic in Powai and a shop in a suburban market are different buyers. Use rating and review volume as a proxy for how established a business is, then match the offer to what you find.',
-      },
-    ],
+    faq: { question: 'Should I add Thane to a Mumbai search?', answer: 'Run a separate search for Thane, India. Check the PIN code and branch address before grouping centres that share a brand.' },
   },
 ]
 
@@ -1346,14 +651,14 @@ const GAP_HEADINGS: string[] = [
   'What to check on {cat} websites in {city}',
   'Website checks for a {city} {cat} prospect list',
   'Where to look for a useful website improvement',
-  'Four things to check on a {cat} website',
+  'Four checks for {cat} websites',
   'How to choose {cats} for your shortlist',
 ]
 
 const GAP_INTROS: string[] = [
   'Use these prompts to review a shortlist of {cats} in {city}. Confirm each issue on the business’s site before mentioning it in outreach.',
   'Open five {cat} listings in {city}, look for their websites, and write down the specific findings you can verify.',
-  'Review the public details for a {cat} in {city} to see where your work could help the business.',
+  'Review the public details for {cats} in {city} to see where your work could help a business.',
   'Work through these checks before contacting a {city} {cat}. Pick one issue you can show the owner.',
 ]
 
@@ -1361,7 +666,7 @@ const BENEFIT_HEADINGS: string[] = [
   'What a {city} {cat} search gives you',
   'What to look for in each {cat} listing',
   'Inside your {city} {cats} list',
-  'The data behind each {cat}',
+  'Directory details and website checks in {city}',
 ]
 
 const BENEFITS: Card[] = [
@@ -1383,11 +688,11 @@ const BENEFITS: Card[] = [
   },
   {
     title: 'Available business email',
-    body: 'Use the email finder on a listed website and review the confidence badge when an address is available.',
+    body: 'Where eligible, check a listed website for a business email. Review the confidence badge if an address is available.',
   },
   {
     title: 'Map view of the territory',
-    body: 'Flip to the map and watch the {cats} spread across {city}. Cluster your calls by area and route a day of door knocking in about two minutes.',
+    body: 'Compare the locations of {cats} near {city}. Check the listed address and confirm where the business operates.',
   },
   {
     title: 'Filters that match how you sell',
@@ -1400,30 +705,10 @@ const BENEFITS: Card[] = [
 ]
 
 const CTA_HEADINGS: string[] = [
-  'Pull your {city} {cat} list in the next five minutes',
-  'Start with the {cats} nobody else has called',
-  'Your next {city} client is somewhere on this list',
-  'Turn {city} into a territory instead of a guess',
-  'Run the search. See who actually needs you.',
+  'Start your {city} prospect list',
+  'Find {cats} to research in {city}',
+  'Review local {cat} listings in {city}',
 ]
-
-/**
- * Appended only to a category FAQ answer that carries no {city} token, so
- * that no page ever renders an entire FAQ block word for word identical to
- * the same category's page in another metro.
- */
-const FAQ_CITY_CLOSERS: string[] = [
-  'Try it on {area1} first, then repeat in {area2} once you have an opening line that works.',
-  'The pattern is easiest to see if you run {area1} and {area2} back to back and compare the two lists.',
-  'Start with {area1}. It is a small enough slice of {city} to finish inside a week.',
-  'Check it against ten {city} listings before you take the conclusion as read.',
-  'None of this is specific to {city}, but the density here means you find out quickly whether it holds.',
-  'Work one {city} neighborhood at a time and the answer becomes obvious well before the list runs out.',
-]
-
-/** Third section: a rotating structural variant, not just rotating words. */
-type VariantKey = 'working' | 'buyer' | 'offer'
-const VARIANT_KEYS: VariantKey[] = ['working', 'buyer', 'offer']
 
 /* ------------------------------------------------------------------ */
 /* Composed page types                                                 */
@@ -1684,8 +969,8 @@ const AGENCY_FOCUSED_PAGES: Partial<Record<string, AgencyPage>> = {
     h1: 'Find Houston plumbing prospects for your agency',
     lede: 'Use a Houston plumber search to find potential web design and SEO clients. Check the websites and save the businesses where you can explain a specific improvement.',
     context: [
-      'Begin with Houston, TX and Plumbers selected. Check whether each website makes it easy to call for urgent service, find the areas served, and see who handles scheduled jobs.',
-      'Keep a short list of businesses that match your services. Confirm the page and listing details so your first message can point to something the owner can check.',
+      'Imagine a homeowner in Katy whose water heater stops working on Saturday. Open a Houston plumber’s water heater repair page on a phone. Does the shop cover Katy on weekends? Can the homeowner tell which number to call?',
+      'Suppose the page says “24-hour service” but the contact page only lists weekday hours. Save both links and the date. Ask whether the office takes weekend repair calls in Katy. If it does, suggest adding the weekend number and coverage beside the repair button.',
     ],
     ctaHeading: 'Build your Houston plumbing shortlist',
   },
@@ -1726,24 +1011,22 @@ function usTokens(category: CategoryDef, city: UsCityDef): Tokens {
     city: city.name,
     state: city.state,
     sc: city.stateCode,
-    radius: String(city.radiusMiles),
+    radius: String(PREFILLED_RADIUS_KM),
     area1: city.areas[0],
     area2: city.areas[1],
   }
 }
 
 const US_META_TITLES: string[] = [
-  '{Cats} in {city}, {sc}: Find Local {Cat} Leads',
-  '{Cat} Leads in {city}, {sc} (Live Business List)',
-  'Find {Cats} in {city}, {sc} Who Need a Website',
-  '{city} {Cats}: Scored Local Lead List',
+  'Find {Cat} Leads in {city}, {sc}',
+  '{city}, {sc} {Cat} Prospects for Agencies',
+  'Review {Cat} Websites in {city}, {sc}',
 ]
 
 const US_H1S: string[] = [
-  '{Cats} in {city}, ranked by who needs you most',
-  'Find {cats} in {city} who need what you sell',
-  '{city} {cats}, scored and ready to call',
-  'Every {cat} in {city}, sorted by opportunity',
+  'Find {cats} in {city} for agency outreach',
+  'Build a shortlist of {cats} in {city}',
+  'Find {city} {cats} and review their websites',
 ]
 
 function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
@@ -1752,62 +1035,16 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
   const seed = slug
 
   const hook = fill(pick(HOOKS, seed, 'hook'), t)
-  const angle = fill(pick(category.angles, seed, 'angle'), t)
-  const framing = fill(pick(city.framings, seed, 'framing'), t)
-
   const benefits = sample(BENEFITS, seed, 'benefits', 6).map((c) => fillCard(c, t))
-  const variantKey = pick(VARIANT_KEYS, seed, 'variant')
-
-  let variant: PageSection
-  if (variantKey === 'working') {
-    variant = {
-      eyebrow: 'Working the list',
-      heading: fill('How to run a {city} {cat} list without burning it', t),
-      body: fill(
-        'A list is only worth what you do with it. This is the order that works for {cats}, and it assumes you are doing this alongside client work rather than full time.',
-        t
-      ),
-      bullets: [
-        fill('Sort by opportunity score and take the top thirty {cats} rather than the whole metro. A short list you finish beats a long list you abandon.', t),
-        fill('Search {area1} and {area2} as separate lists instead of one wide radius. Naming the specific area in your first line is worth more than doubling the size of the list.', t),
-        fill(category.pitchPoints[0], t),
-        fill('Call at the right hour. For {cats} that means {time}.', {
-          ...t,
-          time: (category.bestTime.charAt(0).toLowerCase() + category.bestTime.slice(1)).replace(/\.$/, ''),
-        }),
-        fill('Export the worked list to your CRM so the next pass around {city} starts where this one stopped.', t),
-      ],
-    }
-  } else if (variantKey === 'buyer') {
-    variant = {
-      eyebrow: 'Who you are calling',
-      heading: fill('The person on the other end of a {cat} listing', t),
-      body: fill(
-        'Cold outreach fails on timing and framing far more often than on the offer itself. Here is who actually picks up at a {city} {cat}, and what they are doing when you interrupt them.',
-        t
-      ),
-      bullets: [
-        `Decision maker: ${category.buyerNote}`,
-        `Best time to reach them: ${category.bestTime}`,
-        `Opening line: ${fill(category.outreachHook, t)}`,
-        `Timing that helps: ${fill(category.timingNote, t)}`,
-        fill('Local context: {comp}', { ...t, comp: city.competitiveness }),
-      ],
-    }
-  } else {
-    variant = {
-      eyebrow: 'The offer',
-      heading: fill('What to sell a {city} {cat} first', t),
-      body: fill(
-        'Do not lead with a rebuild. Lead with the smallest thing that produces a visible result, then earn the larger engagement. For {cats}, that sequence looks like this.',
-        t
-      ),
-      bullets: [
-        `Start with: ${fill(category.sellFirst, t)}`,
-        ...category.pitchPoints.map((p) => fill(p, t)),
-        fill('Remember the market you are in. {comp}', { ...t, comp: city.competitiveness }),
-      ],
-    }
+  const variant: PageSection = {
+    eyebrow: 'A first proposal',
+    heading: fill('One change to discuss with a {city} {cat}', t),
+    body: category.suggestion,
+    bullets: [
+      'Save the business and record the page link, date and device you used.',
+      'Describe what you tried and what appeared on screen. Check the same steps again before reaching out.',
+      'Ask who manages the page and what the business wants visitors to do next.',
+    ],
   }
 
   const productFaqs: Faq[] = [
@@ -1841,24 +1078,10 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
     },
   ]
 
-  /**
-   * Some category answers are written without a city reference because the
-   * point is category-wide. Anchor those to this metro so the FAQ block is
-   * never byte-identical to the same category's page in another city.
-   */
-  const anchorFaq = (faq: Faq, tag: string): Faq => {
-    const filled = fillFaq(faq, t)
-    if (filled.answer.includes(city.name)) return filled
-    return {
-      question: filled.question,
-      answer: `${filled.answer} ${fill(pick(FAQ_CITY_CLOSERS, seed, tag), t)}`,
-    }
-  }
-
   const faqs: Faq[] = [
-    anchorFaq(category.faqs[0], 'faqclose1'),
+    fillFaq(category.faqs[0], t),
     fillFaq(city.faq, t),
-    anchorFaq(category.faqs[1], 'faqclose2'),
+    fillFaq(category.faqs[1], t),
     pick(productFaqs, seed, 'productfaq'),
   ]
 
@@ -1877,6 +1100,7 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
 
   return {
     kind: 'us',
+    lastModified: '2026-12-12',
     slug,
     path: `/leads/${slug}`,
     groupKey: city.slug,
@@ -1914,11 +1138,11 @@ function buildUsPage(category: CategoryDef, city: UsCityDef): LocationPage {
       { label: 'Location', value: `${city.name}, ${city.stateCode}` },
       { label: 'Radius', value: `${PREFILLED_RADIUS_KM} km` },
     ],
-    context: [angle, framing],
+    context: [fill(category.scenario, t), fill(city.framing, t)],
     areas: city.areas,
     areasLabel: fill('Areas worth searching separately around {city}', t),
     gaps: {
-      eyebrow: 'The opening',
+      eyebrow: 'Website review',
       heading: fill(pick(GAP_HEADINGS, seed, 'gaphead'), t),
       body: fill(pick(GAP_INTROS, seed, 'gapintro'), t),
       cards: sample(category.gaps, seed, 'gaps', 4).map((c) => fillCard(c, t)),
@@ -1964,7 +1188,7 @@ const INTL_BENEFITS: Card[] = [
   },
   {
     title: 'City, country and radius',
-    body: 'Set the city to {city}, pick {country}, and dial the radius to match the area a local business would actually serve. Around {radius} km is a sensible starting point here.',
+    body: 'This search starts at {radius} km around {city}, {country}. Adjust the radius to compare the addresses in a smaller area.',
   },
   {
     title: 'Website links to check',
@@ -1976,15 +1200,15 @@ const INTL_BENEFITS: Card[] = [
   },
   {
     title: 'Outreach priority',
-    body: 'Start with recent website findings and then review the listings that need more research. Open each ranking reason to see the evidence behind it.',
+    body: 'Start with recent website findings and then review the listings that need more research. Check the page and date attached to a finding before using it.',
   },
   {
     title: 'Available business email',
-    body: 'Use the email finder on a listed website and review the confidence badge when an address is available.',
+    body: 'Where eligible, check a listed website for a business email. Review the confidence badge if an address is available.',
   },
   {
     title: 'Map view for territory planning',
-    body: 'See how businesses cluster across {city} before you plan a day of calls or visits. Districts that look adjacent on a map are often completely different markets.',
+    body: 'Compare the map with the listed addresses in {city} and check which branches share a website.',
   },
   {
     title: 'Export to CSV, PDF or CRM',
@@ -1996,7 +1220,7 @@ const INTL_HOOKS: string[] = [
   'Start with {city}, {country}, and choose a business type. Review the available directory listings and save prospects for outreach.',
   'Find local business listings near {city}, {country}. Coverage and contact details vary by area and listing.',
   'Build a prospect list around {city}. Look at the available website links and check each website before reaching out.',
-  'If you sell websites, local SEO or marketing services and you work {city}, the hard part has never been the pitch. It has been building a list worth pitching to.',
+  'Choose a business type in {city} and follow a customer task on a listed website. Save a specific example to discuss with the business.',
 ]
 
 function intlTokens(city: IntlCityDef): Tokens {
@@ -2035,7 +1259,7 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
         ),
       },
       {
-        question: fill('Can I export a {city} list the same way?', t),
+        question: fill('Can I export a {city} list?', t),
         answer: fill(
           'Yes. Export your {city} shortlist as a CSV. Export limits and additional PDF or CRM options depend on your plan.',
           t
@@ -2046,7 +1270,14 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
     'productfaq'
   )
 
-  const faqs: Faq[] = [city.faqs[0], city.faqs[1], productFaq]
+  const faqs: Faq[] = [
+    city.faq,
+    {
+      question: fill('What information is available for businesses in {city}?', t),
+      answer: 'Directory listings can include a business name, address, phone and website. Coverage varies. If a website is unlisted, check the business name and address for a standalone site.',
+    },
+    productFaq,
+  ]
 
   const otherIntl = INTL_CITIES.filter((c) => c.slug !== city.slug)
   const start = hash(`${seed}::sib`) % otherIntl.length
@@ -2057,6 +1288,7 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
 
   return {
     kind: 'intl',
+    lastModified: '2026-12-12',
     slug: city.slug,
     path: `/leads/${city.slug}`,
     groupKey: city.country,
@@ -2068,7 +1300,7 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
         [
           'Local Business Leads in {city}, {countryShort}',
           'Find Local Business Leads in {city}, {country}',
-          '{city} Business Leads: Live Local Search',
+          'Search for Local Businesses in {city}',
         ],
         seed,
         'metatitle'
@@ -2088,15 +1320,15 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
       t
     ),
     ogTitle: fill('Local business leads in {city}', t),
-    ogSubtitle: fill('Live {country} listings, scored by opportunity', t),
+    ogSubtitle: fill('Review available business listings and website links in {country}', t),
     breadcrumbName: `${city.name}, ${city.countryShort}`,
     eyebrow: city.country,
     h1: fill(
       pick(
         [
           'Local business leads in {city}',
-          'Find local businesses in {city} that need you',
-          '{city} local business leads, scored',
+          'Find local businesses in {city} for agency outreach',
+          'Build a shortlist of local businesses in {city}',
         ],
         seed,
         'h1'
@@ -2115,12 +1347,12 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
       { label: 'Country', value: city.country },
       { label: 'Radius', value: `${PREFILLED_RADIUS_KM} km` },
     ],
-    context: city.framings.map((f) => fill(f, t)),
+    context: [city.example],
     areas: city.areas,
     areasLabel: fill('Areas to search separately in and around {city}', t),
     gaps: {
       eyebrow: 'The market',
-      heading: fill('Which {city} categories are worth working', t),
+      heading: fill('Business types to research in {city}', t),
       body: fill(
         'Start with a trade you already know and review the listings in the part of {city} you serve. These are a few business types you can research.',
         t
@@ -2134,13 +1366,12 @@ function buildIntlPage(city: IntlCityDef): LocationPage {
     },
     variant: {
       eyebrow: 'Local context',
-      heading: fill('Working {city} as a territory', t),
-      body: city.competitiveness,
+      heading: fill('Compare two areas near {city}', t),
+      body: fill('Use {area1} and {area2} as a starting pair. Keep the business type and radius the same when comparing results.', t),
       bullets: [
-        fill('Start with a radius near {radius} km and tighten it rather than widening it. Oversized circles return businesses that will not travel to the job.', t),
-        fill('Search the districts separately. {area1} and {area2} carry different commercial mixes and deserve different opening lines.', t),
-        fill('Use Website unlisted to find records to research in {city}. Confirm whether the business has a standalone site before making your pitch.', t),
-        fill('Note the {postal} in each address. It is the fastest way to group a {city} export into routes or territories.', t),
+        fill('Start with the {radius} km search and check the addresses. A radius can cross local boundaries.', t),
+        fill('Record the {postal} where available and check the address on the business website.', t),
+        'Compare shared domains and phone numbers before combining listings. One website may represent several branches.',
       ],
     },
     faqs,

@@ -51,7 +51,7 @@ export async function generateMetadata({
     description: page.metaDescription,
     alternates: { canonical: url },
     openGraph: {
-      title: `${page.metaTitle} | LeadZipp`,
+      title: page.metaTitle,
       description: page.metaDescription,
       url,
       type: 'website',
@@ -59,7 +59,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${page.metaTitle} | LeadZipp`,
+      title: page.metaTitle,
       description: page.metaDescription,
       images: [ogImage],
     },
@@ -73,7 +73,7 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
 
   const others = COMPARISONS.filter((c) => c.slug !== page.slug)
   const posts = getAllPosts()
-  const related = ['local-lead-generation-guide', 'how-to-get-web-design-clients', 'lead-scoring-explained']
+  const related = ['zip-code-vs-radius-business-leads', 'verify-business-website-before-outreach', 'how-to-get-web-design-clients']
     .map((s) => posts.find((p) => p.slug === s))
     .filter((p): p is NonNullable<typeof p> => Boolean(p))
 
@@ -171,11 +171,10 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
           <div className="max-w-2xl">
             <span className="readout text-signal">Side by side</span>
             <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
-              Where the two actually differ
+              How the tools compare
             </h2>
             <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
-              No scored feature matrix and no invented checkmarks. Each row describes what the two products
-              are built to do, so you can match it against your own work.
+              Compare the steps you would take to research one business and the limits that apply to each step.
             </p>
           </div>
 
@@ -222,7 +221,19 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
 
           <div className="mt-6 flex items-start gap-2.5 text-[13.5px] text-stone">
             <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
-            <p>{COMPARISON_DISCLAIMER}</p>
+            <div>
+              <p>{COMPARISON_DISCLAIMER}</p>
+              <ul aria-label="Sources" className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-forest">
+                {page.sources.map(({ label, url }) => (
+                  <li key={url}>
+                    <a className="underline underline-offset-4 hover:text-signal" href={url}>{label}</a>
+                  </li>
+                ))}
+                <li><Link className="underline underline-offset-4 hover:text-signal" href="/lead-scoring-methodology">LeadZipp website checks</Link></li>
+                <li><Link className="underline underline-offset-4 hover:text-signal" href="/pricing">LeadZipp pricing</Link></li>
+                <li><Link className="underline underline-offset-4 hover:text-signal" href="/blog/zip-code-vs-radius-business-leads">Our ZIP and radius study</Link></li>
+              </ul>
+            </div>
           </div>
         </div>
       </section>

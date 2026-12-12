@@ -163,14 +163,24 @@ function CatalogMethodology() {
       <section className="border-y border-sand bg-paper-2 py-16 sm:py-22">
         <div className="mx-auto max-w-3xl px-5">
           <h2 className="font-display text-3xl font-extrabold leading-tight">How LeadZipp ranks businesses</h2>
-          <h3 className="mt-6 font-display text-xl font-bold">All businesses</h3>
+          <h3 className="mt-6 font-display text-xl font-bold">All leads</h3>
           <p className="mt-2 text-[17px] leading-relaxed text-ink-soft">
             Outreach priority ranks your loaded results. It starts with recent verified findings, then businesses worth researching because the directory has no standalone site listed, followed by other directory matches. A listed phone number or verified email helps place a business higher within its group.
           </p>
-          <h3 className="mt-6 font-display text-xl font-bold">Website prospects</h3>
+          <p className="mt-3 text-[17px] leading-relaxed text-ink-soft">
+            If you continue from a search preview in the same tab, Preview first can put the matching businesses you saw earlier at the top. Use Result actions to switch to Outreach priority.
+          </p>
+          <h3 className="mt-6 font-display text-xl font-bold">Verified</h3>
           <p className="mt-2 text-[17px] leading-relaxed text-ink-soft">
             The shortlist shows up to {WEBSITE_PROSPECT_LIMIT} businesses with recent findings from your loaded results, with one result per website host. It favors listed phone numbers and verified emails, then considers the number of findings and distance.
           </p>
+          <h3 className="mt-6 font-display text-xl font-bold">Needs research</h3>
+          <p className="mt-2 text-[17px] leading-relaxed text-ink-soft">
+            These listings have no standalone website link. Search the name and location, then compare the address or phone number before deciding whether to suggest a new site.
+          </p>
+          <Link className="mt-4 inline-block font-semibold text-signal underline underline-offset-4" href="/blog/verify-business-website-before-outreach">
+            How to check whether a business already has a website
+          </Link>
         </div>
       </section>
 

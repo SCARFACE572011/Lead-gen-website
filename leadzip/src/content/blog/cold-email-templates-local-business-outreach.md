@@ -1,132 +1,95 @@
 ---
-title: "Cold Email Templates for Local Business Outreach (That Get Replies)"
-description: "Five copy-paste cold email templates for pitching local businesses on web design, SEO, and marketing services, plus the targeting rules that actually drive reply rates."
+title: "5 Cold Email Templates for Local Business Outreach"
+description: "Adapt five local outreach emails for web design and marketing. Ask about a missing website link, reviews, conflicting hours or a problem you found on a phone."
 slug: "cold-email-templates-local-business-outreach"
 date: "2026-08-11"
+updated: "2026-12-12"
 author: "LeadZipp Team"
 category: "Playbooks"
 keywords: ["cold email templates local business", "cold email local businesses", "web design cold email template", "local business outreach", "agency cold email", "cold outreach templates"]
-readingTime: "8 min read"
+readingTime: "3 min read"
 cover: "/img/founder.jpg"
-excerpt: "The template matters less than who you send it to. Five proven cold emails for local outreach, and the targeting rule that doubles reply rates before you write a word."
+excerpt: "Five short emails built around something you can check yourself, from a missing website link to two different closing times."
 ---
 
-Every agency owner has a folder of cold email templates that "worked for someone." Most of them fail anyway, not because the copy is bad, but because they're sent to the wrong businesses. A mediocre email to a business that *obviously needs you* outperforms a brilliant email to one that doesn't.
+Before writing a cold email to a local business, try answering one question. **What did you see that would matter to the person reading this?**
 
-So before the templates, one rule: **pick recipients where the gap is visible.** A business with no website, a dozen reviews, or a 3.2-star rating has a problem you can name in one sentence. That's what makes cold email work: specificity you didn't have to fake.
+A blank website field might mean the directory is out of date. A shop with a handful of reviews might have opened last week. Start with what you can verify and leave room for the owner to fill in the rest.
 
-## The targeting rule that doubles replies
+## Choose the right recipient
 
-Reply rates on generic local cold email hover around 1–3%. The single biggest lift isn't a better subject line. It's sending to businesses where you can point at something concrete:
+A [local business search](/web-design-leads#search-my-area) can give you a starting list. Check the business’s own site and [find the right contact](/blog/web-design-outreach-find-right-contact) for the topic. Keep customer support and emergency channels free for customers.
 
-- **No website** → the cleanest pitch in the industry. "You don't have a site; customers can't find you."
-- **Thin reviews (under ~15)** → "Your competitors have 10x your reviews; here's how to fix that."
-- **Low/middling rating (3.0–3.8)** → "A few unanswered reviews are costing you calls."
-- **No claimed profile / wrong hours** → "Your listing says you're closed Tuesdays. Are you?"
+Use these examples only where outreach is permitted. Replace the brackets, identify yourself and your business, and include your contact details and a clear way to opt out. Honor requests to stop.
 
-Finding these by hand means hours in Google Maps. A [ZIP-code search in LeadZipp](/search) surfaces them automatically. The scoring model ranks no-website and thin-review businesses at the top of every result set, with the phone and email attached. That's your send list.
+## Template 1 for a missing website link
 
-## Template 1: The no-website opener
+Use this after [checking for a standalone website](/blog/find-local-businesses-without-a-website). If you find one, skip this message.
 
-The highest-converting email in local outreach, because the gap is undeniable.
-
-> **Subject:** your customers can't find [Business Name] online
+> **Subject:** Where can I find the [Business Name] service list?
 >
 > Hi [first name],
 >
-> I looked up [Business Name] this week and noticed you don't have a website, just a Google listing. That usually means customers who search "[category] near me" are finding your competitors first.
+> I found your booking link on [profile] and was looking for a page that explains [specific service]. Is there one you usually send new customers to?
 >
-> I build simple, fast sites for [city] [category] businesses. One page, your services, your number, done in a week, and you'd start showing up in searches.
+> I build websites for [category] businesses in [city]. If those details live in separate posts, would a sketch of a single services page be useful?
 >
-> Want me to send over a quick mockup of what it could look like? No charge to look.
->
-> [Your name]
-> [Your business, phone]
+> [Your name and business]
 
-Why it works: it names a real, checkable fact about *their* business in the first line. No "I hope this email finds you well." No agency-speak.
+## Template 2 for a review page
 
-## Template 2: The review-gap pitch
+This example fits a business that already invites customers to leave a review. Check both links before you mention them.
 
-For businesses with a handful of reviews in a category where competitors have hundreds.
-
-> **Subject:** [Competitor] has 212 reviews. You have 9.
+> **Subject:** The review link for [location]
 >
 > Hi [first name],
 >
-> Quick observation: when people in [city] search for a [category], they see [competitor] with 212 reviews before they see [Business Name] with 9. Most pick the first one.
+> I followed the review link on your [location] page and it opened the profile for [other location]. Is that where you want feedback for both shops?
 >
-> That's fixable. I help local businesses set up a simple system that asks happy customers for reviews automatically. Most see 5–10 new reviews a month without lifting a finger.
+> I help local businesses update their websites. I can send the two links side by side if that helps.
 >
-> Worth a 10-minute call this week?
->
-> [Your name]
+> [Your name and business]
 
-Why it works: a concrete, slightly uncomfortable comparison. You did the homework; they can verify it in ten seconds.
+## Template 3 for conflicting hours
 
-## Template 3: The "found you on the map" soft open
+If a map listing and the website disagree, ask which one is current.
 
-Lower pressure, works for any visible gap. Good when you're not sure which service they need yet.
-
-> **Subject:** quick question about [Business Name]
+> **Subject:** Saturday hours at [Business Name]
 >
 > Hi [first name],
 >
-> I do local marketing for [category] businesses in [city], and [Business Name] came up when I was mapping the area. A couple of things jumped out that are probably costing you customers. One's a five-minute fix.
+> Your [location] page shows [time] for Saturday closing and your map listing shows [other time]. Which should customers go by?
 >
-> Mind if I send over what I found? Takes you two minutes to read, no strings.
+> I manage local listings for [type of business] and can send the pages I found.
 >
-> [Your name]
+> [Your name and business]
 
-Why it works: curiosity plus a low-commitment ask. You're offering them information, not asking for their time yet.
+## Template 4 for a mobile website issue
 
-## Template 4: The free-value close
+Reproduce the problem before you write. Include a suggestion the owner can use right away.
 
-Send the audit *in* the email. Highest effort per send, highest conversion. Save it for your best-scored prospects.
-
-> **Subject:** 3 things costing [Business Name] customers
+> **Subject:** The estimate form on [page name]
 >
 > Hi [first name],
 >
-> I spent 15 minutes looking at [Business Name]'s online presence. Three things stood out:
+> On my [device and browser], the chat window covers the last field on your estimate form. I could reach it after closing the chat.
 >
-> 1. No website, so you're invisible in "near me" searches
-> 2. Your Google listing shows [wrong hours / no photos / unanswered reviews]
-> 3. [Competitor] outranks you for "[category] [city]", and they're two blocks away
+> I design sites for [category] businesses. One fix I’d try is starting with chat minimized on the form page. Would a screenshot help?
 >
-> All three are fixable in under a month. If you want, I'll walk you through it on a 10-minute call, and if you'd rather do it yourself, I'll tell you how anyway.
+> [Your name and business]
+
+## Template 5 for a follow-up
+
+Use the original thread if a follow-up is appropriate. Add a useful detail, then leave the next move to them.
+
+> Hi [first name],
 >
-> [Your name]
-
-Why it works: you've already done work most agencies charge for. Reciprocity is real.
-
-## Template 5: The follow-up (where half your replies come from)
-
-Send 3–4 days after the first email. One nudge, then stop.
-
-> **Subject:** re: [original subject]
+> One detail I left out of my note about [page]. I also checked [second device or page] and found [what happened].
 >
-> Hi [first name], no worries if this isn't a priority right now.
+> Happy to send details if useful. I’ll leave it here.
 >
-> If it helps, here's the short version: [one-line restatement of the gap and the fix]. Happy to send details whenever you're ready.
->
-> [Your name]
+> [Your name and business]
 
-Roughly 40–50% of total replies in most local campaigns come from the follow-up, not the opener. Skipping it is leaving half your pipeline on the table.
+## How to judge your emails
 
-## Sending mechanics that keep you out of spam
-
-- **Volume:** 15–30/day per inbox, not 500. Local outreach is a rifle, not a shotgun.
-- **Personalize the first line only.** The templates handle the rest, but that first line must be true and specific to them.
-- **Plain text, no images, one link maximum.** You're a person, not a newsletter.
-- **Verify addresses before sending.** Guessed emails bounce, and bounces poison your domain. LeadZipp's [email finder](/blog/find-local-businesses-without-a-website) returns owner emails with a confidence rating, which keeps bounce rates sane.
-- **Track three numbers:** delivered, replied, booked. If replies are under 2% after 100 sends, your *targeting* is off, not your copy.
-
-## The workflow, end to end
-
-1. [Search a ZIP + category](/search). The scored list puts no-website and thin-review businesses on top.
-2. Export to CSV, or work the list directly. Each lead comes with the phone and best-available email.
-3. Match the template to the gap: no site → Template 1, weak reviews → Template 2, unsure → Template 3.
-4. Send 15–30 a day. Follow up once, 3–4 days later.
-5. Book the ones who bite. Repeat with a fresh ZIP next week. See [how to prospect by ZIP code](/blog/prospect-local-clients-by-zip-code) for territory planning.
-
-The templates are the easy part. The businesses that reply are the ones where your first sentence names a problem they already suspected they had, and finding those at scale is exactly what a scored ZIP search is for. [Run your first one free](/signup). You get 5 live searches a month on the Free plan.
+Keep track of deliveries, replies, requests to stop and conversations about actual projects. Read the replies before changing the copy. If several people point you to another office, revisit how you select contacts. The [outreach measurement guide](/blog/web-design-outreach-metrics) shows how to compare results over time.

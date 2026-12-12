@@ -60,8 +60,8 @@ export default function Home() {
     STEPS[2],
   ]
   const faqs = pilot ? [
-    { q: 'What information is in a listing?', a: 'Listings include business names and available addresses, public phone numbers and websites. Coverage and available details vary by location.' },
-    { q: 'How do I find marketing opportunities?', a: 'In Find leads, choose All leads to see ranked businesses. Choose Website checks to look for specific issues on listed sites. Each confirmed website issue includes a check date.' },
+    { q: 'Where do the listings come from?', a: 'LeadZipp uses Overture Maps Places. A listing can include a business name, address, phone number and website. Coverage and contact details vary by area.' },
+    { q: 'How do I find local web design clients?', a: 'Search one trade in a city or ZIP code. In Find Leads, open Verified to review dated website findings. Open the page on your phone and try a task such as requesting a quote. Use Needs research for listings where you still need to confirm the website.' },
     { q: 'What does Market Gaps show?', a: 'Market Gaps compares six business categories by directory listings and how often a website is listed. The website percentages can come from a sample. Open a category in Find Leads to see individual businesses.' },
     ...FAQS.slice(2),
   ] : FAQS

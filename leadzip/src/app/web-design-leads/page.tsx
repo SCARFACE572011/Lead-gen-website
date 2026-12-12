@@ -44,12 +44,17 @@ const FAQS = [
   {
     question: 'What does Website unlisted mean?',
     answer:
-      'The directory listing has no standalone website link. Use the Website unlisted filter to find these listings, then check whether the business has a website before you pitch.',
+      'The directory has no standalone website link for this listing. Use the Website unlisted filter, then search the business name and town. Match the phone number or address before assuming the owner needs a first site.',
+  },
+  {
+    question: 'How do I find prospects for a website redesign?',
+    answer:
+      'Pick one trade and try a task a customer would do on a phone. For a plumber, check whether you can confirm the service area and call for a repair. Save the page and the step that got in your way. A technical flag alone cannot tell you whether the owner wants a redesign.',
   },
   {
     question: 'What details come with a listing?',
     answer:
-      'Listings can include a business name, category, address, public phone number, and website link. Available details vary. The businesses come from public directories, and you can decide which ones to contact.',
+      'Listings can include a business name, category, address, public phone number, and website link. Available details vary. LeadZipp uses Overture Maps Places directory listings.',
   },
   {
     question: 'Can I start without a credit card?',
@@ -163,6 +168,15 @@ export default async function WebDesignLeadsPage({
             See how website checks work
             <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
+          <p className="mt-2 leading-relaxed text-ink-soft">
+            Expanding your search? See what changed in{' '}
+            <Link href="/blog/zip-code-vs-radius-business-leads" className="font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
+              four ZIP code and radius tests
+            </Link>{' '}or{' '}
+            <Link href="/resources/compare-website-lists" className="font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
+              compare two website lists for free
+            </Link>.
+          </p>
           <p className="mt-2 leading-relaxed text-ink-soft">
             Deciding how to find prospects? Compare{' '}
             <Link href="/blog/buy-web-design-leads-vs-build-list" className="font-semibold text-signal underline underline-offset-4 hover:text-signal-600">

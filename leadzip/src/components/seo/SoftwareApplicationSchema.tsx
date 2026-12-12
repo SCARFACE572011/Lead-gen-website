@@ -33,12 +33,12 @@ const schema = {
   url: SITE_URL,
   brand: { "@id": `${SITE_URL}/#organization` },
   description:
-    "Type a ZIP code and get a scored list of real local businesses from live listing data, with phones, websites, and business contact emails, ready to export to CSV, PDF, or your CRM.",
+    "Find local businesses by ZIP code or city, review available websites and contact details, and save prospects for follow-up.",
   featureList: [
     "Local business search by ZIP code, city, category, and radius",
-    "Opportunity scoring from 0 to 100",
-    "Business phone, website, rating, and review data",
-    "Business contact email finder",
+    "Website checks for listed sites",
+    "Available business phone numbers and website links",
+    "Domain-based email lookup with confidence levels",
     "CSV, PDF, HubSpot, Pipedrive, and GoHighLevel export",
   ],
   offers: [
@@ -48,13 +48,13 @@ const schema = {
       price: "0",
       priceCurrency: "USD",
       description:
-        `Free forever. ${PLAN_POLICY.free.liveSearchesPerMonth} live searches per month against real data, no credit card required.`,
+        `${PLAN_POLICY.free.liveSearchesPerMonth} new territory searches per month and ${PLAN_POLICY.free.savedLeads} saved leads. No credit card required.`,
     },
     {
       "@type": "Offer",
       name: "Pro (monthly)",
       description:
-        "100 new live territory searches and 100 business-email credits per month, bulk ZIP search, full CSV export, and CRM push.",
+        `${PLAN_POLICY.pro.liveSearchesPerMonth} new territory searches and ${PLAN_POLICY.pro.includedEmailCredits} business email credits per month, bulk ZIP search, full CSV export and CRM push.`,
       ...recurringPrice(proMonthly, "MONTH"),
     },
     {
@@ -67,7 +67,7 @@ const schema = {
       "@type": "Offer",
       name: "Agency (monthly)",
       description:
-        "Everything in Pro plus 300 pooled live searches, 500 pooled email credits, 10,000 saved leads, five seats, and API access.",
+        `${PLAN_POLICY.agency.liveSearchesPerMonth} pooled territory searches and ${PLAN_POLICY.agency.includedEmailCredits} pooled email credits per month, ${PLAN_POLICY.agency.savedLeads.toLocaleString("en-US")} saved leads, ${PLAN_POLICY.agency.teamSeats} seats and API access.`,
       ...recurringPrice(agencyMonthly, "MONTH"),
     },
     {

@@ -10,12 +10,15 @@ import { SITE_URL } from '@/components/seo/site'
 import { PLAN_POLICY } from '@/lib/planPolicy'
 import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 
+const pilot = isOverturePilot()
 const TITLE = 'Free Local Business Website Audit'
-const DESCRIPTION =
-  'Check any local business in seconds. A free Digital Health Score covering its Google profile, website quality, and conversion signals. No signup needed.'
+const DESCRIPTION = pilot
+  ? 'Check a local business website for availability and HTTPS using its exact business name and ZIP code in supported areas. Three free checks a day, no signup.'
+  : 'Check any local business in seconds. A free Digital Health Score covering its Google profile, website quality, and conversion signals. No signup needed.'
 const URL = `${SITE_URL}/free-audit`
-const OG =
-  '/og?title=Free+local+business+website+audit&subtitle=Digital+health+score+in+seconds,+no+signup+needed'
+const OG = pilot
+  ? '/og?title=Free+local+business+website+audit&subtitle=Check+a+listed+site+without+signing+up'
+  : '/og?title=Free+local+business+website+audit&subtitle=Digital+health+score+in+seconds,+no+signup+needed'
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -45,12 +48,12 @@ const FAQS = [
   {
     question: 'Why is it free with no signup?',
     answer:
-      'The checker is how we show what LeadZipp does. You get a real score for one business at a time, and nothing you type here is stored. Creating a free account unlocks whole-territory searches that score every business in the results at once.',
+      'Try a check on one business before creating an account. A free account lets you search a territory and save a shortlist.',
   },
   {
     question: 'How often can I check a business?',
     answer:
-      `Three checks per visitor per day. A free LeadZipp account includes ${PLAN_POLICY.free.liveSearchesPerMonth} live searches a month with no card required, and each search scores an entire list of businesses in one go.`,
+      `Three checks per visitor per day. A free LeadZipp account includes ${PLAN_POLICY.free.liveSearchesPerMonth} live searches a month with no card required.`,
   },
 ]
 
@@ -76,7 +79,6 @@ const PILLARS = [
 ]
 
 export default function FreeAuditPage() {
-  const pilot = isOverturePilot()
   return (
     <div className="grain relative min-h-screen bg-paper text-ink">
       <SiteHeader />
@@ -93,7 +95,7 @@ export default function FreeAuditPage() {
         <MarketingPageIntro
           title={pilot ? 'Check a local business website' : 'Run a free website audit'}
           description={pilot
-            ? 'Enter the exact business name and ZIP code. LeadZipp checks the listed website for security and availability in the pilot areas.'
+            ? 'Enter the exact business name and ZIP code. In supported areas, LeadZipp checks whether the listed website loads and uses HTTPS. A missing link means the site still needs research.'
             : 'Enter a business and its city or ZIP code. LeadZipp checks its Google profile, website, and conversion signals and explains each part of the score.'}
         >
           <p className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-forest">
@@ -113,8 +115,7 @@ export default function FreeAuditPage() {
           <div className="mx-auto max-w-6xl px-5 py-14">
             <h2 className="font-display text-2xl font-bold sm:text-3xl">What the score covers</h2>
             <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-soft">
-              The same Digital Health Score that powers LeadZipp lead lists and shareable audit
-              reports: three pillars, sixteen named checks, zero black box.
+              The Digital Health Score combines sixteen checks for a single business across three areas.
             </p>
             <div className="mt-8 grid gap-4 sm:grid-cols-3">
               {PILLARS.map((pillar) => (

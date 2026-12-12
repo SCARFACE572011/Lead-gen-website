@@ -3,6 +3,7 @@ title: "Website Redesign Leads: How to Spot a Real Opportunity"
 description: "Find website redesign leads by checking the customer journey, documenting site issues, and deciding when a repair, page refresh, or rebuild is worth pitching."
 slug: "website-redesign-leads"
 date: "2026-12-07"
+updated: "2026-12-12"
 author: "LeadZipp Team"
 category: "Playbooks"
 keywords: ["website redesign leads"]
@@ -19,6 +20,12 @@ Start with local businesses that already have a website. Pick one task a custome
 Choose a trade you can serve and an area small enough to research. For a designer who builds sites for home services, that might mean one city and one category such as window installers. Homeowners shopping for quotes usually need to find the type of work offered, check the coverage area, and see how to make contact. Use those tasks to decide which pages to open.
 
 Follow the listed website and confirm it belongs to the business. Look for a matching service area, business name, or phone number, especially when similar businesses operate nearby. Leave listings with an unclear web presence in a separate research queue. Your redesign list should contain companies with an existing site and a customer task you can check. [Find local web design prospects](https://leadzipp.com/web-design-leads)
+
+## How many sites will you actually have to check?
+
+In our [ZIP code and radius study](/blog/zip-code-vs-radius-business-leads), we started with 42 dentist listings in Doylestown, Pennsylvania. The five-mile search added 38 listings. Of those, 32 had website links, but only **28 website hosts were new** once we accounted for overlaps and repeats.
+
+If you have ten minutes between calls, use the [free website list checker](/resources/compare-website-lists) to pick one new site. Look up two different offices on that site and try to reach the right appointment page for each. If both buttons send you to a single form with no way to choose an office, ask how the practice routes bookings. There may be a simple explanation.
 
 ## Reproduce the issue before you pitch
 

@@ -12,7 +12,7 @@ import { CATEGORIES, getAllLocationPages, getFeaturedPages, getLocationGroups } 
 
 const TITLE = 'Local Business Lead Lists by City and Category'
 const DESCRIPTION =
-  'Browse every LeadZipp location page: scored lead lists for 10 local business categories across 12 US metros, plus international city pages.'
+  'Find local businesses by city and category. Explore 12 US metros and 12 international cities, check listed websites and build a prospect list with LeadZipp.'
 const OG = '/og?title=Lead+lists+by+city+and+category&subtitle=Every+LeadZipp+location+page+in+one+place'
 
 export const metadata: Metadata = {
@@ -38,17 +38,17 @@ const FAQS = [
   {
     question: 'What is on each of these location pages?',
     answer:
-      'Each page covers one business category in one metro, or one city in an international market. It explains what that category typically gets wrong online, how the local market is shaped, what a LeadZipp search returns for it, and how to work the resulting list. They are written to be useful before you sign up for anything.',
+      'Each guide gives you a starting location, a search radius and a customer task to try on a business website. Use the examples to decide what to verify before outreach.',
   },
   {
     question: 'Do I have to use one of these pages to search that area?',
     answer:
-      'No. These pages exist so you can see how a market looks before you start. Inside LeadZipp you can search any ZIP code in the United States, or any city and country worldwide, whether or not a page exists for it here.',
+      'No. In Find Leads, enter a US ZIP code or choose a city and country. Available listings and contact details vary by location.',
   },
   {
     question: 'How much does it cost to run these searches?',
     answer:
-      `The Free plan includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live territory searches per month with no credit card required. Pro includes 100 live searches and 100 business-email credits per month. Paid subscriptions start at checkout. Cached reruns and filter refinements are free.`,
+      `The Free plan includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live territory searches per month with no credit card required. Pro includes ${PLAN_POLICY.pro.liveSearchesPerMonth} live searches and ${PLAN_POLICY.pro.includedEmailCredits} business-email credits per month. Paid subscriptions start at checkout. Cached reruns and filter refinements are free.`,
   },
 ]
 
@@ -113,11 +113,10 @@ export default function LeadsIndex() {
         <Reveal className="max-w-2xl">
           <span className="readout text-signal">Start here</span>
           <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
-            Twenty markets worth working first.
+            Twenty local searches to try.
           </h2>
           <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
-            High-ticket trades in metros where the need is visible and the competition for attention
-            is thin. If you are choosing your first territory, choose from this list.
+            Choose a business type you know. Use the guide to review one website and save a specific question for the business.
           </p>
         </Reveal>
         <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -190,12 +189,10 @@ export default function LeadsIndex() {
           <Reveal className="max-w-2xl">
             <span className="readout text-signal">Worldwide</span>
             <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
-              Search runs outside the US now.
+              Find businesses outside the US.
             </h2>
             <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
-              Set a city, pick a country, choose a radius, and you get the same live listings and the same
-              opportunity scoring you would get from a ZIP code search. These pages cover the markets
-              agencies ask about most.
+              Select a city and country, then set a radius. Check the addresses and website links in the results. Coverage varies by location.
             </p>
           </Reveal>
 
@@ -254,11 +251,10 @@ export default function LeadsIndex() {
         <div className="grain absolute inset-0 opacity-40" />
         <div className="relative mx-auto max-w-3xl px-5 text-center">
           <h2 className="font-display text-3xl font-extrabold leading-[1.05] sm:text-[2.9rem]">
-            Pick a city. Pull the list. Start calling.
+            Choose a city and start your shortlist.
           </h2>
           <p className="mx-auto mt-5 max-w-xl text-[17px] leading-relaxed text-white/90">
-            Free includes {PLAN_POLICY.free.liveSearchesPerMonth} new live territory searches per month. Pro includes 100 live searches and
-            100 business-email credits per month, plus bulk ZIP search and full exports. Cached reruns stay free.
+            Start with {PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month on the Free plan. No credit card required.
           </p>
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link

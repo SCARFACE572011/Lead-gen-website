@@ -1,6 +1,6 @@
 ---
 title: "Business Leads by ZIP Code or Radius? We Tested Both"
-description: "Two roofing searches in Doylestown returned 13 and 22 listings. See how many were new, which had websites and how to avoid pitching the same shop twice."
+description: "We tested ZIP codes against five-mile searches for roofers, dentists, plumbers and restaurants. See how to count new websites and keep leads a radius can miss."
 slug: "zip-code-vs-radius-business-leads"
 date: "2026-12-12"
 author: "LeadZipp Team"
@@ -9,15 +9,17 @@ keywords: ["business leads by ZIP code", "ZIP code vs radius search", "local bus
 readingTime: "4 min read"
 cover: "/img/blog/zip-code-vs-radius-business-leads.webp"
 coverAlt: "Thirteen roofing listings appeared in both searches. Nine more appeared only within the five-mile search."
-excerpt: "We ran two roofing searches around Doylestown, Pennsylvania. Adding the totals would have put 35 names on the sheet. Only 22 listings were distinct."
+excerpt: "We found eight more website links for roofers in Doylestown. In New Hope, a restaurant disappeared from the results. Here’s what changed in four tests."
 exampleSearch: "/search?zip=18901&category=Roofing&exactZip=true"
 ---
 
-A designer has time to look at ten roofing websites before lunch. She searches one ZIP code and gets 13 matches. Enough to keep her busy?
+**Start with a ZIP code if you divide work by postal address. Choose a radius if you care about distance.** When you try both, keep the first list. In one of our four tests, switching to five miles added 43 restaurant listings and left out one from the first list.
+
+Suppose you have time to look at ten roofing websites before lunch. You search one ZIP code and get 13 matches. Enough to keep you busy?
 
 In our Doylestown search, **only nine of the 13 listings had a website link**. So we tried a five-mile radius. That turned up 22 matches, which sounds like a fresh afternoon’s work until you lay the two lists side by side.
 
-Every single one of the original 13 was in the second list.
+All 13 original matches were in the second list.
 
 ## What five miles added in Doylestown
 
@@ -39,33 +41,50 @@ For a designer selling redesigns, the most interesting number is **eight**. Thos
 
 There’s also a useful clue about where to look next. Four of the nine extra listings had ZIP 18902, three had 18976, and one each had 18928 and 18929. If a colleague is already working through 18902, compare notes before either of you emails anyone.
 
-## Which search should you start with?
+## How many new websites did the radius search find?
 
-**Use the ZIP code when it defines who you can work with.** Maybe your agency has assigned each designer a different patch of town. A ZIP-only search keeps the first pass easy to divide. It relies on the postal code present in the directory, so a nearby shop with a missing ZIP can fall through the cracks.
+We repeated the test for dentists in the same ZIP, plumbers in Los Angeles and restaurants in New Hope, Pennsylvania. We compared the listing IDs first, then ran both website columns through the [free website list checker](/resources/compare-website-lists).
 
-**Use a radius when distance matters more than a postal address.** Say you want to visit businesses around a client meeting. A five-mile search can pick up shops across a ZIP boundary. Check actual travel times separately. A river and a single bridge can make two nearby addresses a long drive apart.
+<div class="listing-comparison">
+<table>
+<caption>Listings a five-mile radius added beyond the ZIP search</caption>
+<thead><tr><th scope="col">Trade and ZIP</th><th scope="col">New listings</th><th scope="col">New website hosts</th></tr></thead>
+<tbody>
+<tr><th scope="row">Roofing · 18901</th><td>9</td><td>8</td></tr>
+<tr><th scope="row">Dentists · 18901</th><td>38</td><td>28</td></tr>
+<tr><th scope="row">Plumbers · 90026</th><td>45</td><td>31</td></tr>
+<tr><th scope="row">Restaurants · 18938</th><td>43</td><td>32</td></tr>
+</tbody>
+</table>
+</div>
 
-The overlap can go both ways. A business at the far end of a large ZIP may sit outside your chosen circle. We kept all 13 original listings in Doylestown, but you’ll want to check both lists in your own market.
+**Coverage matters.** Our regional catalog covered the Doylestown circles. It covered only part of the Los Angeles and New Hope circles. These counts describe the listings we could compare. They tell us little about which market has more prospects.
+
+**Doylestown dentists.** All 42 ZIP matches appeared among the 80 radius results. Of the 38 extra listings, 32 had website links. Once we removed repeat website hosts and those already in the ZIP list, we had **28 new hosts** to review. For example, two offices can link to different appointment pages on the same site. Open the site once and [check both booking paths](/blog/dental-seo-audit-new-patients).
+
+**Los Angeles plumbers.** The radius search kept all three ZIP matches and returned 48 listings in total. Of the 45 additions, 32 had links and 13 needed a separate website lookup. The checker found 31 new hosts. If you’re selling first websites, those 13 blank rows are the ones you’d lose by keeping just the links.
+
+**New Hope restaurants.** The ZIP search found eight listings. The radius search returned 50, including seven of the original eight. Subtracting eight from 50 gives 42, but we actually gained **43 listings**. One of the originals sat 5.39 miles from the search center. Of the 43 additions, 40 had website links and we found 32 new hosts.
 
 ## How to compare two lists without losing the good notes
 
-Already have both website columns? [Compare your two website lists for free](/resources/compare-website-lists) and copy just the domains the second search added. Keep both original sheets for the address check.
+Paste the ZIP websites in the first box and the radius websites in the second. Choose **Compare lists** and look under **New in second**. The checker treats `www.example.org/menu` and `example.org/book` as one host. It keeps `order.example.org` separate. You can try it with the built-in example before using your own data.
 
 1. **Keep the original search on each row.** Label the batches “18901 only” and “18901, five miles” before combining them. Keep a copy of each original list.
 2. **Group likely matches.** Sort by website domain, then business name and street address. Put listings without a website in a separate group and compare their public phone numbers and addresses.
-3. **Look twice at shared websites.** Two branches can share a homepage and still handle their own project galleries. Keep both addresses in your notes. A [two-office dental site](/blog/dental-seo-audit-new-patients) is a good example. Find out who approves changes before you decide how many people to contact.
+3. **Look twice at shared websites.** Two branches can share a homepage and still handle their own project galleries. Keep both addresses in your notes. Find out who approves changes before you decide how many people to contact.
 4. **Keep the strongest note.** If one row has the owner’s preferred contact channel and the other has the exact page you’d improve, carry both onto the surviving record. Save the next action with it.
 
 For a small list, you can do the first pass in LeadZipp. Choose **All leads** and save the listings you want to revisit. When you widen the area under **More filters**, turn on **Hide leads already saved**. It skips the listings you kept. Anything you looked at and passed over can still appear again.
 
 ## Give the tenth website a job
 
-Go back to the designer with a spare slot before lunch. She can open one of the eight extra links and try to share a single finished roof with a homeowner. Does the link land on the right house, or does it drop the visitor at the top of a gallery?
+Back to your ten roofing websites. Open one of the eight extra links and try to share a single finished roof with a homeowner. Does the link land on the right house, or does it drop the visitor at the top of a gallery?
 
-If she can reproduce the problem, she has a reason to save that roofer and a small [project page idea to pitch](/blog/roofing-website-project-pages). That’s a useful place to stop expanding the search.
+If you can reproduce the problem, you have a reason to save that roofer and a small [project page idea to pitch](/blog/roofing-website-project-pages). That’s a useful place to stop expanding the search.
 
 ---
 
-**How we counted.** On December 12, 2026, we ran LeadZipp’s search code locally against its regional [Overture Maps Places](https://docs.overturemaps.org/attribution/) catalog, release 2026-11-18.0. We matched listing IDs across both result sets and counted nonempty website fields. We didn’t test those websites or verify ownership. One company can have multiple listings. Directory coverage and live results can change.
+**How we counted.** On December 12, 2026, we ran LeadZipp’s search code locally against its regional [Overture Maps Places](https://docs.overturemaps.org/attribution/) catalog, release 2026-11-18.0. For each trade we compared the ZIP field against a five-mile straight-line distance from LeadZipp’s center for that ZIP. We loaded every result page, matched listing IDs and counted nonempty website fields. We counted a host as new if it appeared only in the radius list. We didn’t test those websites or verify ownership. One company can have multiple listings, and records with a missing ZIP can drop out of a ZIP search. Directory coverage and live results can change.
 
 The example search below starts with Roofing in 18901. Choose **5 miles** under **Search area** for the second pass.

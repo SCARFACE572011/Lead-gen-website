@@ -202,9 +202,17 @@ export default async function LeadsLocationPage({
             </div>
           )}
           {isOverturePilotUi() && (
-            <a href={OVERTURE_ATTRIBUTION_URL} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-signal underline underline-offset-4 hover:text-signal-600">
-              Overture Maps data attribution
-            </a>
+            <div className="mt-4 text-sm leading-relaxed text-ink-soft">
+              <p>Listings come from Overture Maps Places. Coverage and contact details vary. Check the business website before reaching out.</p>
+              <div className="flex flex-wrap gap-x-5 font-semibold text-signal underline-offset-4">
+                <Link href="/lead-scoring-methodology" className="inline-flex min-h-11 items-center underline hover:text-signal-600">
+                  How LeadZipp checks websites
+                </Link>
+                <a href={OVERTURE_ATTRIBUTION_URL} className="inline-flex min-h-11 items-center underline hover:text-signal-600">
+                  Overture Maps data attribution
+                </a>
+              </div>
+            </div>
           )}
         </div>
       </section>

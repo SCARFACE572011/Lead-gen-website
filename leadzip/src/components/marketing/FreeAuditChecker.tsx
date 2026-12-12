@@ -171,7 +171,7 @@ export function FreeAuditChecker({ pilot = false }: { pilot?: boolean }) {
         </div>
         <p className="mt-3 text-xs text-stone">
           {pilot
-            ? 'Pilot areas: Doylestown (18901) and central Los Angeles (90012). Enter the exact business name.'
+            ? 'Use the exact business name. Example ZIP codes include 18901 in Doylestown and 90012 in central Los Angeles.'
             : 'No signup needed. We look the business up, test its website, and score it out of 100.'}
         </p>
       </form>
@@ -254,7 +254,7 @@ export function FreeAuditChecker({ pilot = false }: { pilot?: boolean }) {
           {/* Conversion block */}
           <section className="mt-6 rounded-2xl bg-forest p-6 text-center sm:p-8">
             <h3 className="mt-2 font-display text-xl font-bold text-white sm:text-2xl">
-              {pilotResult ? 'Find more businesses in the pilot areas' : 'Want the full shareable report, the fix list, and every competitor on the block?'}
+              {pilotResult ? 'Find more businesses in your area' : 'Want the full shareable report, the fix list, and every competitor on the block?'}
             </h3>
             <p className="mx-auto mt-2 max-w-md text-sm text-white/70">
               {pilotResult

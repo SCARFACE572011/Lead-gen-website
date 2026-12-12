@@ -40,8 +40,8 @@ ${GA4_ID && !GTM_ID ? `if(granted){w.__leadzipGa4Configured=true;w.gtag('js',new
 const SITE_TITLE =
   "Local Business Leads by ZIP Code | LeadZipp";
 const SITE_DESCRIPTION =
-  "Find and score local business leads by ZIP code or city. Build a prospect list with available phone numbers, websites, and email addresses.";
-const OG_IMAGE = "/og?title=Find+local+business+leads.&subtitle=Scored+prospects+by+ZIP+code,+city,+category,+and+radius";
+  "Find local business leads by ZIP code or city. Review website findings, check available contact details and save a shortlist for follow-up.";
+const OG_IMAGE = "/og?title=Find+local+business+leads.&subtitle=Search+by+ZIP+code,+city+and+business+type";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -92,7 +92,7 @@ export const metadata: Metadata = {
         url: OG_IMAGE,
         width: 1200,
         height: 630,
-        alt: "LeadZipp: type a ZIP code, get the whole street",
+        alt: "Find local business leads by ZIP code or city with LeadZipp",
       },
     ],
     type: "website",

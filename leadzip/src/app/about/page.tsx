@@ -6,11 +6,11 @@ import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import JsonLd from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/components/seo/site'
 
-const TITLE = 'About LeadZipp: Local Business Lead Intelligence'
+const TITLE = 'About LeadZipp and Its Local Business Data'
 const DESCRIPTION =
-  'Learn what LeadZipp is, who it is built for, where its local business data comes from, and how its transparent opportunity scoring works.'
+  'Learn how LeadZipp uses Overture Maps Places listings and dated website checks to help web designers and agencies research local businesses.'
 const URL = `${SITE_URL}/about`
-const OG = '/og?title=About+LeadZipp&subtitle=Local+business+lead+intelligence,+built+for+Main+Street+sales'
+const OG = '/og?title=About+LeadZipp&subtitle=Local+business+listings+and+website+checks'
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -46,18 +46,18 @@ const aboutSchema = {
 const PRINCIPLES = [
   {
     icon: Database,
-    title: 'Current listings over stale databases',
-    body: 'LeadZipp searches live business-listing sources when you run a search. It is designed for territory work where a recently opened shop or a newly missing website matters.',
+    title: 'Where listings come from',
+    body: 'LeadZipp uses Overture Maps Places. The directory can include a business name, address, public phone number and website link. Coverage varies by area and listings can be out of date.',
   },
   {
     icon: Gauge,
-    title: 'Explainable scores over black boxes',
-    body: 'The opportunity score is based on visible signals such as website presence, review footprint, rating, phone availability, proximity, and category match. The full weights are public.',
+    title: 'How results are ordered',
+    body: 'Outreach priority puts recent verified website findings first, followed by listings that need research and then other matches. A finding gives you something to check. Only the owner can tell you if they want help.',
   },
   {
     icon: MapPin,
-    title: 'Geography before job titles',
-    body: 'LeadZipp starts with a ZIP code, city, category, and radius. It is for people whose buyers have storefronts, service areas, or local listings rather than corporate org charts.',
+    title: 'What a missing link means',
+    body: 'Website unlisted means the directory has no standalone website link. Search the business name and town, then match its phone number or address. The owner may already have a site.',
   },
 ]
 
@@ -83,39 +83,40 @@ export default function AboutPage() {
               What is LeadZipp?
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-white/80">
-              LeadZipp is local business lead-generation software for agencies, freelancers, and sales teams.
-              It finds businesses by ZIP code or city, ranks the clearest sales opportunities, and turns the
-              results into a list you can call, email, export, or send to your CRM.
+              LeadZipp helps web designers, agencies and sales teams find local businesses by ZIP code,
+              postal code or city. Choose a trade, review the listings, check websites and save a shortlist
+              for follow-up.
             </p>
           </div>
         </section>
 
         <section className="mx-auto max-w-3xl px-5 py-16 sm:py-22">
-          <p className="readout text-signal">The short answer</p>
+          <p className="readout text-signal">A search in Doylestown, Pennsylvania</p>
           <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight">
-            A lead finder built for businesses on a map.
+            How many roofing websites could you review?
           </h2>
           <div className="mt-6 space-y-5 text-[17px] leading-relaxed text-ink-soft">
             <p>
-              Most B2B prospecting products begin with a company database, then filter people by title,
-              headcount, or industry. LeadZipp begins with a place. You choose an area and a business category;
-              LeadZipp returns the local businesses trading there with phone numbers, websites, ratings, review
-              counts, and a 0–100 opportunity score.
+              We searched ZIP 18901 for roofers in December 2026. Of the 13 directory matches, nine had
+              a website link. A five-mile search kept all 13 and added nine listings, eight with a link.
+              See how we counted them in our{' '}
+              <Link href="/blog/zip-code-vs-radius-business-leads" className="font-semibold text-signal underline underline-offset-4">
+                ZIP code and radius study
+              </Link>.
             </p>
             <p>
-              The product is especially useful when you sell websites, local SEO, reputation management,
-              advertising, payments, insurance, or another service where public signs of need are visible before
-              the first conversation. A missing website or thin review profile is not just data; it is a concrete
-              reason to reach out.
+              If you design websites, open one of those links on your phone. Imagine a roof is leaking.
+              Can you tell whether the roofer serves your town and find the number to call? Save the page
+              and the step where you got stuck.
             </p>
           </div>
         </section>
 
         <section className="border-y border-sand bg-paper-2 py-16 sm:py-22">
           <div className="mx-auto max-w-6xl px-5">
-            <p className="readout text-signal">How LeadZipp is different</p>
+            <p className="readout text-signal">Data and limits</p>
             <h2 className="mt-3 max-w-2xl font-display text-3xl font-extrabold leading-tight">
-              Built around three product principles.
+              How to read a LeadZipp result
             </h2>
             <div className="mt-10 grid gap-5 md:grid-cols-3">
               {PRINCIPLES.map((item) => (
@@ -135,23 +136,22 @@ export default function AboutPage() {
           <p className="readout text-signal">Name and identity</p>
           <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight">LeadZipp, with two p&apos;s.</h2>
           <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
-            LeadZipp is the official product name and <strong className="text-ink">leadzipp.com</strong> is its
-            official website. People sometimes search for “LeadZip” or “Lead Zipp”; those spellings refer to the
-            same LeadZipp local business leads platform.
+            Our official website is <strong className="text-ink">leadzipp.com</strong>.
+            You can check current search allowances, email credits and export options on the{' '}
+            <Link href="/pricing" className="font-semibold text-signal underline underline-offset-4">pricing page</Link>.
           </p>
 
           <div className="mt-10 rounded-3xl border border-signal/25 bg-signal-50 p-7 sm:p-8">
-            <h2 className="font-display text-2xl font-extrabold">See the method, then test the data.</h2>
+            <h2 className="font-display text-2xl font-extrabold">Try a search in your area</h2>
             <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">
-              Read every scoring weight or run a free search against live local listings. No credit card is
-              required for the free plan.
+              See which website issues LeadZipp checks or preview a local search without an account.
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <Link href="/lead-scoring-methodology" className="inline-flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white">
                 View the methodology <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link href="/signup" className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-white">
-                <Search className="h-4 w-4" /> Find leads free
+              <Link href="/web-design-leads#search-my-area" className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-white">
+                <Search className="h-4 w-4" /> Preview a search
               </Link>
             </div>
           </div>

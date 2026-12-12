@@ -1,13 +1,13 @@
 import { isOverturePilot } from '@/lib/providers/overturePilotCoverage'
 import { PLAN_POLICY } from '@/lib/planPolicy'
+import { WEBSITE_PROSPECT_LIMIT } from '@/lib/leadOpportunity'
 import { formatPlanPrice, getPlanPriceCents } from '@/lib/planPricing'
 
 // Shared knowledge base for the LeadZipp chat assistant.
 //
-// Every allowance quoted below comes from the canonical policy modules, never
-// from marketing aspiration:
+// Keep plan limits and prices tied to their canonical policy modules.
 //   - src/lib/planPolicy.ts        (searches, saved leads, seats, API, exports)
-//   - src/lib/emailCreditPolicy.ts (email-credit allowances)
+//   - src/lib/leadOpportunity.ts   (verified website shortlist)
 //   - src/lib/planPricing.ts       (subscription rates)
 // The marketing pages that must agree with those numbers:
 //   - src/app/page.tsx          (landing: features, data sources, FAQs)
@@ -23,44 +23,59 @@ const proRates = `${formatPlanPrice(getPlanPriceCents('pro', 'monthly'))}/mo or 
 const agencyRates = `${formatPlanPrice(getPlanPriceCents('agency', 'monthly'))}/mo or ${formatPlanPrice(getPlanPriceCents('agency', 'annual'))}/year`
 
 const pilot = isOverturePilot()
+const { free, pro, agency } = PLAN_POLICY
+const guestNote = 'Try one free search preview without an account at leadzipp.com/web-design-leads to see up to three matching businesses. If there are no matches, you can try again.'
+const freeNote = `A free account includes ${free.liveSearchesPerMonth} new searches per month, ${free.savedLeads} saved leads, ${free.savedSearches} saved searches, ${free.includedEmailCredits} one-time email credits and CSV export of the first ${free.exportRows} rows. No credit card is required.`
 const coverageNote = pilot
-  ? 'Find Leads searches local business listings by ZIP code, postal code, or city. Choose a country if the postal code could match more than one place. Listing coverage varies by location.'
-  : 'Search coverage and listing fields vary by area.'
+  ? 'In Find Leads, enter a ZIP code, postal code or city and optionally choose a business category. Choose a country if the postal code could match more than one place. Open All leads to see the loaded matches.'
+  : 'Enter a ZIP code and optionally choose a category to see available listings. Coverage varies by area.'
+const dataNote = pilot
+  ? 'LeadZipp uses Overture Maps Places for local business listings. Coverage varies by area, and phone numbers, social profiles and website links may be missing. Check details with the business before outreach.'
+  : 'LeadZipp uses local business listings. Phone numbers, websites and ratings depend on the details available from the source.'
 const opportunityNote = pilot
-  ? 'In Find Leads, Outreach priority ranks the businesses loaded in All businesses. Recent verified website issues come first, followed by listings worth researching and other directory matches. Each result shows its rank and the reason.'
+  ? 'In Find Leads, select All leads and choose Outreach priority under Result actions. This puts recent verified website findings first, followed by businesses that need website research and then other loaded directory matches. A listed phone or verified email helps within each group.'
   : 'Opportunity scoring ranks listings using available website and review signals.'
-const websiteProspectsNote = 'In Find Leads, open Website prospects and check listed sites. The shortlist shows businesses where a website check found an issue, along with the check date.'
+const websiteProspectsNote = `In Find Leads, open Verified to check listed websites. The shortlist shows up to ${WEBSITE_PROSPECT_LIMIT} businesses with recent findings, one per website host, alongside the checked page and date. The checks look for a page loaded over HTTP, a missing mobile viewport tag or a missing page title. Verified refers to the website finding, so confirm contact details separately.`
+const researchNote = 'In Find Leads, use the Website unlisted filter or open Needs research to find listings with no standalone website link. The business may still have a site. Check the business name, location and social profiles for an existing site before reaching out.'
+const filterNote = pilot
+  ? 'You can narrow a search by category, ZIP code or radius, phone availability and website listing status. Rating and review-count filters are unavailable for these directory listings.'
+  : 'You can filter by radius, rating, review count, website and category.'
 const marketGapsNote = 'Market Gaps compares six business categories by how many directory listings they have and how often a website is listed. Website percentages may come from a sample, and customer demand requires separate research. Open a category in Find Leads to see individual businesses.'
 const searchAllowanceNote = pilot
-  ? 'Starting a new covered search uses one search from your allowance. Refining or paging within that search uses the same allowance.'
+  ? 'Starting a new search in a covered area uses one search from your allowance. Refining filters or loading more results within the same active search uses the same allowance.'
   : 'A fresh provider search uses one search from your allowance. Opening cached results and refining them does not use another search.'
+const emailNote = 'The email finder looks for a business contact using the website domain. It may return a verified or likely address, a pattern-based guess or no address. An owner’s email is never guaranteed. Only a new verified or likely result costs a credit.'
+const creditsNote = `Free includes ${free.includedEmailCredits} one-time email credits. Pro includes ${pro.includedEmailCredits} per calendar month and Agency includes ${agency.includedEmailCredits} per calendar month shared across the workspace. Monthly credits do not roll over, and annual billing keeps the same monthly allowance.`
+const exportNote = `Free includes CSV export of the first ${free.exportRows} rows. Pro and Agency include full CSV, branded PDF and CRM export to HubSpot, Pipedrive or GoHighLevel. Exported details depend on the selected fields and available data, so phones and emails can be blank.${pilot ? ' Overture listings leave the numeric lead score blank in CSV.' : ''}`
+const savedNote = `Choose Save lead on a result, then open Saved leads to add notes or track its status. Free includes ${free.savedLeads} saved leads and ${free.savedSearches} saved searches. Pro includes ${pro.savedLeads.toLocaleString('en-US')} and ${pro.savedSearches}, and Agency includes ${agency.savedLeads.toLocaleString('en-US')} and ${agency.savedSearches}.`
+const mapNote = `In Find Leads, open All leads, expand Result actions and select Map view to see loaded businesses with coordinates. Pro includes up to ${pro.activeAlerts} active saved-search alerts and Agency includes up to ${agency.activeAlerts}. Alerts report new matches to a saved search. Those businesses may already have been open for some time.`
+const apiNote = `Agency includes ${agency.apiRequestsPerDay} API requests a day. Generate an API key in Settings for GET /api/v1/leads, GET /api/v1/history and POST /api/v1/search. ${pilot ? 'New searches in covered areas use the workspace search allowance, so reuse the returned searchToken to continue the same active search.' : 'Search cache misses count toward the workspace search allowance.'} See leadzipp.com/api-docs.`
 
 export const PRODUCT_FACTS = `
-LeadZipp (leadzipp.com) is a B2B local lead generation SaaS. Start with a ZIP code and optionally select a category to find listings with available contact details. ${coverageNote}
+LeadZipp (leadzipp.com) helps web designers and agencies find local businesses. ${coverageNote} ${dataNote}
+${guestNote}
 
 Core features:
-- ${pilot ? 'Outreach priority' : 'Marketing opportunities'}: ${opportunityNote}${pilot ? `\n- Website prospects: ${websiteProspectsNote}\n- Market Gaps: ${marketGapsNote}` : ''}
-- Email finder: for any business with a website, one tap returns the best contact email with a confidence badge (verified, likely, or pattern-based). It is metered in credits and every plan includes some. A credit is only spent on a successful new lookup, so cached results, failed lookups and pattern-based guesses cost nothing.
-- Exports: CSV, branded PDF, or push leads directly into HubSpot, Pipedrive, or GoHighLevel.
-- Map view: see leads plotted across the neighborhood, claim a ZIP, and get emailed when new businesses open in that area.
-- Filters: ${pilot ? 'ZIP or radius, category, listed phone, and website availability.' : 'radius, rating, review count, has-website, category.'}
-- Saved leads with notes and status tracking, plus search history on paid plans.
+- ${opportunityNote}${pilot ? `\n- ${websiteProspectsNote}\n- ${researchNote}\n- ${marketGapsNote}` : ''}
+- ${emailNote}
+- ${exportNote}
+- ${mapNote}
+- ${filterNote}
+- ${savedNote}
 
 What counts as a search: ${searchAllowanceNote}
 
 Plans and pricing (USD, with annual billing 20% less than paying monthly for a year):
-- Free: $0 forever. ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches per month, 25 saved leads, 3 saved searches, 5 lifetime email credits, lead scoring, lead details and contact info, and CSV export of the first 25 rows. No credit card required. Anonymous visitors can also run 5 free searches per day before creating an account.
-- Pro: ${proRates}. 100 new live territory searches per calendar month and up to 50 per day, 100 business-email credits per calendar month, bulk search up to 10 ZIPs, 1,000 saved leads, 25 saved searches, 10 active alerts, full exports, CRM push, and priority email support. Cached reruns and filter refinements do not consume live-search allowance.
-- Agency: ${agencyRates}. Everything in Pro plus 300 live searches per calendar month and up to 150 per day, and 500 email credits per calendar month, both pooled across a five-seat workspace. Also 10,000 saved leads, 100 saved searches, 50 active alerts, bulk search up to 25 ZIPs, API access at 500 requests/day, and priority onboarding.
-- Included email credits do not roll over. Free's 5 credits are a one-time starter balance rather than a monthly grant. Annual billing does not change the monthly credit allowance.
+- Free: $0. ${freeNote}
+- Pro: ${proRates}. ${pro.liveSearchesPerMonth} new searches per calendar month and up to ${pro.liveSearchesPerDay} per day. Bulk search up to ${pro.bulkZipLimit} ZIP codes at once.
+- Agency: ${agencyRates}. Everything in Pro with ${agency.liveSearchesPerMonth} searches per calendar month and up to ${agency.liveSearchesPerDay} per day, pooled across ${agency.teamSeats} seats. Bulk search up to ${agency.bulkZipLimit} ZIP codes at once, API access, priority support and onboarding.
+- ${creditsNote}
 
 Billing:
 - New Pro and Agency subscriptions start billing at checkout and renew at the selected monthly or annual rate until canceled. Stripe accepts major credit and debit cards. See leadzipp.com/pricing for current subscription prices.
 - You can cancel from account settings and keep access until the end of your current billing period. See leadzipp.com/terms for billing and refund terms, or contact ${SUPPORT_EMAIL} for help with a charge or an existing subscription.
 
-Developer API:
-- API keys are generated from the dashboard. Endpoints: GET /api/v1/leads (saved leads), GET /api/v1/history (past searches), POST /api/v1/search (run a search; a cache miss spends one live search from the workspace allowance, a cached response spends none).
-- API access is an Agency feature with 500 requests/day. API cache misses share the workspace's 300 monthly live-search allowance.
+Developer API: ${apiNote}
 
 Troubleshooting basics:
 - Login problems: use the password reset at leadzipp.com/forgot-password, and check for the verification email after signup (including spam).
@@ -93,13 +108,18 @@ interface FaqEntry {
 
 const TOOL_GUIDANCE: FaqEntry[] = pilot ? [
   {
+    id: 'research',
+    keywords: ['needs research', 'website unlisted', 'unlisted website', 'no website', 'without a website', 'without websites'],
+    answer: researchNote,
+  },
+  {
     id: 'market-gaps',
     keywords: ['market gaps', 'market gap analysis', 'market gap report', 'compare business categories'],
     answer: marketGapsNote,
   },
   {
     id: 'website-prospects',
-    keywords: ['website prospects', 'website prospect shortlist', 'check listed websites', 'check listed sites', 'website checks'],
+    keywords: ['verified', 'verified tab', 'verified leads', 'verified website', 'verified mean', 'website check', 'check websites', 'check a website', 'website prospects', 'website prospect shortlist', 'check listed websites', 'check listed sites', 'website checks'],
     answer: websiteProspectsNote,
   },
 ] : []
@@ -108,16 +128,19 @@ const TOOL_GUIDANCE: FaqEntry[] = pilot ? [
 // the API call fails). Answers mirror PRODUCT_FACTS; keep the two in sync.
 const FAQ_ENTRIES: FaqEntry[] = [
   {
+    id: 'guest-preview',
+    keywords: ['preview', 'search preview', 'free preview', 'can i preview', 'guest', 'guest search', 'anonymous', 'anonymous searches', 'anonymously', 'search anonymously', 'without an account', 'without signing up', 'without signup', 'before signup', 'before signing up', 'before creating an account', 'no account'],
+    answer: guestNote,
+  },
+  {
     id: 'pricing',
-    keywords: ['pricing', 'price', 'prices', 'cost', 'how much', 'plans', 'plan', 'subscription', 'expensive', 'cheap'],
-    answer:
-      `Free includes ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches a month with no card required. Pro is ${proRates} and includes 100 live searches a month. Agency is ${agencyRates} and includes 300 live searches a month pooled across 5 seats. Paid rates are in USD and renew monthly or annually. Compare plans at leadzipp.com/pricing.`,
+    keywords: ['pricing work', 'agency plan', 'pro plan', 'pricing', 'price', 'prices', 'cost', 'how much', 'plans', 'plan', 'subscription', 'expensive', 'cheap'],
+    answer: `Free includes ${free.liveSearchesPerMonth} new searches a month with no card required. Pro is ${proRates} and includes ${pro.liveSearchesPerMonth} searches a month. Agency is ${agencyRates} and includes ${agency.liveSearchesPerMonth} searches a month pooled across ${agency.teamSeats} seats. Compare USD prices at leadzipp.com/pricing.`,
   },
   {
     id: 'free-plan',
-    keywords: ['free plan', 'free account', 'starter', 'no credit card', 'free forever', 'is it free'],
-    answer:
-      `Yes, the Free plan is $0 forever: ${PLAN_POLICY.free.liveSearchesPerMonth} new live searches a month, 25 saved leads, 3 saved searches, 5 welcome email credits, and lead scoring, with no credit card required. Rerunning a cached search or refining filters does not use your allowance. You can even run 5 searches a day before creating an account. Sign up at leadzipp.com/signup to start.`,
+    keywords: ['free searches', 'free tier', 'free version', 'free plan', 'free account', 'starter', 'no credit card', 'free forever', 'is it free'],
+    answer: `${freeNote} ${guestNote}`,
   },
   {
     id: 'try-free',
@@ -134,46 +157,54 @@ const FAQ_ENTRIES: FaqEntry[] = [
       'See leadzipp.com/pricing for current rates. Annual billing costs 20% less than paying monthly for a year.',
   },
   {
+    id: 'search-allowance',
+    keywords: ['search allowance', 'use a search', 'count as a search', 'counts as a search', 'cached search', 'cached results', 'refining filters', 'loading more results'],
+    answer: searchAllowanceNote,
+  },
+  {
+    id: 'filters',
+    keywords: ['filters', 'search filters', 'which filters', 'what filters', 'filter by', 'rating filters', 'review count', 'review filters', 'ratings', 'reviews'],
+    answer: filterNote,
+  },
+  {
     id: 'lead-search',
-    keywords: ['find leads', 'search leads', 'how does it work', 'how it works', 'get leads', 'lead search', 'zip code', 'zip', 'radius', 'generate leads', 'find businesses', 'search'],
-    answer: pilot
-      ? `${coverageNote} Choose a business category to narrow your results. All businesses shows your matches and why each business ranks where it does.`
-      : `Enter a ZIP code and optionally pick a business category to see available listings. ${coverageNote} ${opportunityNote} You can start free at leadzipp.com/signup.`,
+    keywords: ['all leads', 'postal code', 'search by city', 'find leads', 'search leads', 'how does it work', 'how it works', 'get leads', 'lead search', 'zip code', 'zip', 'radius', 'generate leads', 'find businesses', 'search'],
+    answer: coverageNote,
   },
   {
     id: 'lead-scoring',
-    keywords: ['score', 'scoring', 'scored', 'ranked', 'ranking', '0-100', 'high scoring', 'opportunity', ...(pilot ? ['outreach priority', 'verified opportunity', 'worth researching', 'directory match'] : [])],
+    keywords: ['lead score', 'lead scoring', 'leads ranked', 'score', 'scoring', 'scored', 'ranked', 'ranking', '0-100', 'high scoring', 'opportunity', ...(pilot ? ['outreach priority', 'verified opportunity', 'worth researching', 'directory match'] : [])],
     answer: opportunityNote,
   },
   {
+    id: 'email-credits',
+    keywords: ['email credits', 'credit balance', 'credits included', 'credit allowance', 'credits roll over'],
+    answer: creditsNote,
+  },
+  {
     id: 'email-finder',
-    keywords: ['email finder', 'find email', 'find emails', 'contact email', 'owner email', 'email address', 'decision maker'],
-    answer:
-      'For any business with a website, one tap runs the email finder and returns the best contact address with a confidence badge (verified, likely, or pattern-based). Every plan includes credits: Free comes with 5 welcome credits that do not reset, Pro includes 100 a month, and Agency includes 500 a month pooled across the workspace. A credit is only spent on a successful new lookup, so cached results, failed lookups and pattern-based guesses are free.',
+    keywords: ["owner's email", 'owner’s email', 'owners email', 'verified email', 'guaranteed email', 'business emails', 'contact details', 'email lookup', 'email finder', 'find email', 'find emails', 'contact email', 'owner email', 'email address', 'decision maker'],
+    answer: emailNote,
   },
   {
     id: 'exports',
-    keywords: ['export', 'exports', 'csv', 'pdf', 'hubspot', 'pipedrive', 'gohighlevel', 'crm', 'download leads', 'spreadsheet'],
-    answer:
-      'You can export any result set to CSV or a branded PDF, or push leads directly into HubSpot, Pipedrive, or GoHighLevel with email, phone, score, and every field included. Free includes CSV export of the first 25 rows; full CSV, branded PDF and CRM push come with Pro and Agency. Agency also unlocks white-label PDFs.',
+    keywords: ['export to', 'csv export', 'export leads', 'export saved leads', 'export my saved leads', 'export a csv', 'export as csv', 'export fields', 'csv file', 'download a csv', 'in the csv', 'export', 'exports', 'csv', 'pdf', 'hubspot', 'pipedrive', 'gohighlevel', 'crm', 'download leads', 'spreadsheet'],
+    answer: exportNote,
   },
   {
     id: 'saved-leads',
-    keywords: ['saved leads', 'save leads', 'save a lead', 'saving', 'notes', 'status tracking', 'lead limit'],
-    answer:
-      'Saved leads keep your prospects in one place: Free includes 25, Pro includes 1,000, and Agency includes 10,000. Saved searches follow the same shape, at 3 on Free, 25 on Pro and 100 on Agency. On paid plans you can also add notes and track status on each lead, plus see your full search history.',
+    keywords: ['saved searches', 'add notes', 'saved leads', 'save leads', 'save a lead', 'saving', 'notes', 'status tracking', 'lead limit'],
+    answer: savedNote,
   },
   {
     id: 'data-sources',
-    keywords: ['data', 'data source', 'where does', 'google', 'yelp', 'accurate', 'real businesses', 'scraped', 'up to date', 'fresh'],
-    answer:
-      'LeadZipp uses local business listings. Names and addresses come from available sources, and phone numbers, websites, and ratings are shown when the source includes them.',
+    keywords: ['overture', 'overture maps', 'leads come from', 'data come from', 'get your data', 'google maps', 'where do you get', 'phone numbers', 'data', 'data source', 'where does', 'google', 'yelp', 'accurate', 'real businesses', 'scraped', 'up to date', 'fresh'],
+    answer: dataNote,
   },
   {
     id: 'map-view',
-    keywords: ['map', 'map view', 'territory', 'claim a zip', 'alerts', 'new businesses'],
-    answer:
-      'Map view plots your leads across the neighborhood so you can work a whole territory at once. You can claim a ZIP and get emailed when new businesses open in that area, so you reach them before competitors do. Map view and new-business alerts are included with Pro and Agency.',
+    keywords: ['saved search alerts', 'saved-search alerts', 'new matches', 'new business', 'email alerts', 'alert emails', 'on a map', 'on the map', 'how do alerts', 'map', 'map view', 'territory', 'claim a zip', 'alerts', 'new businesses'],
+    answer: mapNote,
   },
   {
     id: 'cancel-refund',
@@ -201,17 +232,13 @@ const FAQ_ENTRIES: FaqEntry[] = [
   },
   {
     id: 'api',
-    keywords: ['api', 'api key', 'api keys', 'integrate', 'integration', 'endpoint', 'developer', 'programmatic', 'webhook'],
-    answer:
-      'LeadZipp REST API access is included with Agency: generate a key from Settings, then use GET /api/v1/leads, GET /api/v1/history, and POST /api/v1/search. The API allows 500 requests per day, and live cache-miss searches share the workspace monthly search allowance. Full docs live at leadzipp.com/api-docs.',
+    keywords: ['the api', 'search api', 'api access', 'api requests', 'developer api', 'api', 'api key', 'api keys', 'integrate', 'integration', 'endpoint', 'developer', 'programmatic', 'webhook'],
+    answer: apiNote,
   },
   {
     id: 'human',
     keywords: ['human', 'support', 'contact', 'talk to someone', 'real person', 'agent', 'speak to', 'help me', 'customer service', 'email you'],
-    answer:
-      'Happy to connect you with a person. Email ' +
-      SUPPORT_EMAIL +
-      ' and the team will get back to you, usually within one business day. Pro and Agency customers get priority support.',
+    answer: `Email ${SUPPORT_EMAIL} to reach the LeadZipp team. Agency includes priority support and onboarding.`,
   },
 ]
 
@@ -257,6 +284,6 @@ export function answerFromFaq(message: string): string {
   const answer = matchFaq(FAQ_ENTRIES, text)
   // A named tool can make generic search guidance more specific. Keep a
   // matched answer about billing, exports, or another support task first.
-  if (answer && answer.id !== 'lead-search' && answer.id !== 'lead-scoring') return answer.answer
+  if (answer && answer.id !== 'lead-search' && answer.id !== 'lead-scoring' && answer.id !== 'filters') return answer.answer
   return matchFaq(TOOL_GUIDANCE, text)?.answer ?? answer?.answer ?? FALLBACK_ANSWER
 }

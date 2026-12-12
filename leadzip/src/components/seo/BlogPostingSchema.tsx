@@ -18,10 +18,11 @@ export default function BlogPostingSchema({ post }: { post: PostMeta }) {
     author: { "@type": "Organization", name: post.author, url: SITE_URL },
     publisher: {
       "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
       name: SITE_NAME,
       logo: {
         "@type": "ImageObject",
-        url: `${SITE_URL}/og?title=${encodeURIComponent(SITE_NAME)}`,
+        url: `${SITE_URL}/apple-icon.png`,
       },
     },
     mainEntityOfPage: { "@type": "WebPage", "@id": url },

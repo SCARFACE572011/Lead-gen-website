@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, X } from 'lucide-react'
 import { SaveLeadButton, type SaveAction } from './SaveLeadButton'
 import { getWebsiteCheck, websiteCheckHostname } from '@/lib/leadOpportunity'
@@ -46,6 +46,7 @@ const findingDetails = {
 }
 
 const proofLink = 'focus-signal inline-flex items-center gap-1 break-all rounded-sm font-semibold text-forest underline decoration-sand underline-offset-2 hover:decoration-forest'
+const desktopQuery = '(min-width: 1024px)'
 
 function Status({ priority, inverted = false }: { priority: OutreachPriority; inverted?: boolean }) {
   return (
@@ -60,6 +61,49 @@ function Status({ priority, inverted = false }: { priority: OutreachPriority; in
 
 function location(lead: Lead) {
   return [lead.city, lead.state].filter(Boolean).join(', ') || lead.zipCode
+}
+
+function RemoveSavedLead({ lead, onSave }: { lead: Lead; onSave: SaveAction }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = useId()
+  const description = useId()
+
+  // A modal inside the desktop panel would keep the page inert if a resize
+  // hid that panel while the confirmation was open.
+  useEffect(() => {
+    const desktop = window.matchMedia(desktopQuery)
+    const close = () => dialog.current?.close()
+    desktop.addEventListener('change', close)
+    return () => desktop.removeEventListener('change', close)
+  }, [])
+
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}
+        className="focus-signal min-h-11 rounded-md text-xs text-stone underline underline-offset-4 hover:text-red-700">
+        Remove saved lead
+      </button>
+      <dialog ref={dialog} aria-labelledby={title} aria-describedby={description}
+        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-sm overscroll-contain rounded-2xl border border-sand bg-card p-5 text-ink shadow-xl backdrop:bg-black/40">
+        <h3 id={title} className="break-words font-display text-xl font-bold leading-tight">Remove {lead.businessName}?</h3>
+        <p id={description} className="mt-2 text-sm text-ink-soft">
+          You’ll lose any notes and follow-up saved for this business.
+        </p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button type="button" onClick={() => dialog.current?.close()}
+            className="focus-signal min-h-11 rounded-lg bg-forest px-3 text-sm font-semibold text-white hover:underline">
+            Keep lead
+          </button>
+          <button type="button" onClick={() => {
+            dialog.current?.close()
+            void onSave(lead, 'remove')
+          }} className="focus-signal min-h-11 rounded-lg px-3 text-sm font-semibold text-red-700 hover:underline">
+            Delete lead
+          </button>
+        </div>
+      </dialog>
+    </>
+  )
 }
 
 function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave, renderTools, guided, mobile = false }: {
@@ -141,12 +185,7 @@ function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave,
         </dl>
         <div className="flex flex-wrap items-center gap-3">
           <SaveLeadButton lead={lead} saved={saved} busy={saving} onSave={onSave} primary />
-          {saved && !saving && (
-            <button type="button" onClick={() => void onSave(lead, 'remove')}
-              className="focus-signal min-h-11 rounded-md text-xs text-stone underline underline-offset-4 hover:text-red-700">
-              Remove saved lead
-            </button>
-          )}
+          {saved && !saving && <RemoveSavedLead lead={lead} onSave={onSave} />}
         </div>
         {mobile && actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
         <details open={toolsOpen} onToggle={(event) => setToolsOpen(event.currentTarget.open)}>
@@ -175,7 +214,7 @@ export function WebsiteProspectList({
   }, [dialogLead])
 
   useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 1024px)')
+    const desktop = window.matchMedia(desktopQuery)
     function closeMobileSheet(event: MediaQueryListEvent) {
       if (event.matches) setDialogLeadId(undefined)
     }
@@ -210,7 +249,7 @@ export function WebsiteProspectList({
                   <div className="relative min-w-0 grow">
                     <button type="button" aria-pressed={active} onClick={() => {
                       setActiveLeadId(lead.id)
-                      if (!window.matchMedia('(min-width: 1024px)').matches) setDialogLeadId(lead.id)
+                      if (!window.matchMedia(desktopQuery).matches) setDialogLeadId(lead.id)
                     }} className={cn('focus-signal grid w-full min-w-0 gap-2 px-3.5 py-3.5 text-left sm:px-4 sm:py-4', selectionEnabled && 'pl-1')}>
                       <span className="flex min-w-0 flex-wrap items-start justify-between gap-x-2 gap-y-1 sm:flex-nowrap">
                         <span className="min-w-0 break-words">
@@ -253,8 +292,10 @@ export function WebsiteProspectList({
           <EvidenceDetail guided={highlightSave} key={activeLead.id} lead={activeLead} opportunity={opportunities.get(activeLead.id)} saved={savedIds.has(activeLead.id)} saving={savingIds.has(activeLead.id)} onSave={onSave} renderTools={renderTools} />
         </aside>
       )}
-      <dialog ref={dialogRef} aria-labelledby="search-lead-dialog-name" onClose={() => setDialogLeadId(undefined)}
-        className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[88dvh] w-full max-w-none overflow-auto rounded-t-2xl border-0 bg-card text-ink backdrop:bg-black/40">
+      <dialog ref={dialogRef} aria-labelledby="search-lead-dialog-name" onClose={event => {
+        // React also bubbles the nested removal dialog’s close event.
+        if (event.target === event.currentTarget) setDialogLeadId(undefined)
+      }} className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[88dvh] w-full max-w-none overflow-auto overscroll-contain rounded-t-2xl border-0 bg-card text-ink backdrop:bg-black/40">
         {dialogLead && <>
           <button type="button" aria-label="Close lead details" onClick={() => dialogRef.current?.close()}
             className="focus-signal absolute right-3 top-3 z-10 grid size-11 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25">

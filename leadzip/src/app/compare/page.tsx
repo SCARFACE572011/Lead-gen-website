@@ -3,7 +3,6 @@ import Link from 'next/link'
 import { ArrowRight, Info, Search } from 'lucide-react'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
 import { MarketingPageIntro } from '@/components/marketing/MarketingPageIntro'
-import { Reveal } from '@/components/landing/Reveal'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
 import { SITE_URL } from '@/components/seo/site'
@@ -95,26 +94,26 @@ export default function CompareIndex() {
       {/* COMPARISON CARDS */}
       <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
         <div className="grid gap-6 md:grid-cols-2">
-          {COMPARISONS.map((c, i) => (
-            <Reveal key={c.slug} delay={(i % 2) * 0.08}>
-              <Link
-                href={`/compare/${c.slug}`}
-                className="group flex h-full flex-col rounded-3xl border border-sand bg-white p-7 card-lift"
-              >
-                <span className="readout text-signal">LeadZipp vs</span>
-                <h2 className="mt-2 font-display text-2xl font-extrabold leading-tight transition-colors group-hover:text-signal-600">
-                  {c.competitor}
-                </h2>
-                <p className="mt-3 flex-1 text-[15px] leading-relaxed text-ink-soft">{c.summary}</p>
-                <p className="mt-5 rounded-xl border border-sand bg-paper-2 px-4 py-3 text-[14px] font-medium leading-relaxed text-ink">
-                  {c.verdict}
-                </p>
-                <span className="mt-5 inline-flex items-center gap-2 font-semibold text-signal">
-                  Read the comparison
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                </span>
-              </Link>
-            </Reveal>
+          {COMPARISONS.map((c) => (
+            <Link
+              key={c.slug}
+              href={`/compare/${c.slug}`}
+              prefetch={false}
+              className="group flex h-full flex-col rounded-3xl border border-sand bg-white p-7 card-lift"
+            >
+              <span className="readout text-signal">LeadZipp vs</span>
+              <h2 className="mt-2 font-display text-2xl font-extrabold leading-tight transition-colors group-hover:text-signal-600">
+                {c.competitor}
+              </h2>
+              <p className="mt-3 flex-1 text-[15px] leading-relaxed text-ink-soft">{c.summary}</p>
+              <p className="mt-5 rounded-xl border border-sand bg-paper-2 px-4 py-3 text-[14px] font-medium leading-relaxed text-ink">
+                {c.verdict}
+              </p>
+              <span className="mt-5 inline-flex items-center gap-2 font-semibold text-signal">
+                Read the comparison
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
           ))}
         </div>
 
@@ -127,12 +126,12 @@ export default function CompareIndex() {
       {/* HOW WE WRITE THESE */}
       <section className="map-grid border-y border-sand bg-paper-2 py-18 sm:py-24">
         <div className="mx-auto max-w-6xl px-5">
-          <Reveal className="max-w-2xl">
+          <div className="max-w-2xl">
             <span className="readout text-signal">Our approach</span>
             <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
               How we compare tools
             </h2>
-          </Reveal>
+          </div>
           <div className="mt-12 grid gap-5 sm:grid-cols-3">
             {[
               {

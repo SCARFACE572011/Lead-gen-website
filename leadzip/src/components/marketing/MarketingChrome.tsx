@@ -55,7 +55,7 @@ function FooterColumn({ title, links }: { title: string; links: { label: string;
       <ul className="mt-2 text-sm">
         {links.map((link) => (
           <li key={link.href}>
-            <Link href={link.href} className={FOOTER_LINK_CLASS}>
+            <Link href={link.href} prefetch={false} className={FOOTER_LINK_CLASS}>
               {link.label}
             </Link>
           </li>
@@ -85,7 +85,7 @@ export function SiteFooter() {
               <ul className="mt-2 text-sm">
                 {LEGAL_LINKS.map((link) => (
                   <li key={link.href}>
-                    <Link href={link.href} className={FOOTER_LINK_CLASS}>
+                    <Link href={link.href} prefetch={false} className={FOOTER_LINK_CLASS}>
                       {link.label}
                     </Link>
                   </li>
@@ -107,7 +107,7 @@ export function SiteFooter() {
             <ul className="grid grid-cols-2 gap-x-6 pb-4 text-sm sm:grid-cols-3 lg:grid-cols-4">
               {featuredMarkets.map((page) => (
                 <li key={page.slug}>
-                  <Link href={page.path} className={FOOTER_LINK_CLASS}>{page.linkLabel}</Link>
+                  <Link href={page.path} prefetch={false} className={FOOTER_LINK_CLASS}>{page.linkLabel}</Link>
                 </li>
               ))}
             </ul>

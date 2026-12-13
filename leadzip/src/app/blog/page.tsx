@@ -5,7 +5,6 @@ import { ArrowRight, Clock } from 'lucide-react'
 import { getAllPosts, formatDate } from '@/lib/blog'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
 import { MarketingPageIntro } from '@/components/marketing/MarketingPageIntro'
-import { Reveal } from '@/components/landing/Reveal'
 
 const BLOG_TITLE = 'Blog: Local Lead Generation Playbooks'
 const BLOG_DESCRIPTION =
@@ -54,50 +53,46 @@ export default function BlogIndex() {
           <>
             {/* Load a fresh document when moving between blog URLs so metadata belongs to the destination. */}
             {featured && (
-              <Reveal>
-                <a href={`/blog/${featured.slug}`} className="group grid overflow-hidden rounded-2xl border border-sand bg-card hover:border-forest/35 md:grid-cols-2">
-                  <div className="relative aspect-[16/10] md:aspect-auto">
-                    {featured.cover && (
-                      <Image src={featured.cover} alt={featured.coverAlt ?? featured.title} fill sizes="(max-width:768px) 100vw, 50vw" className="object-cover" priority />
-                    )}
+              <a href={`/blog/${featured.slug}`} className="group grid overflow-hidden rounded-2xl border border-sand bg-card hover:border-forest/35 md:grid-cols-2">
+                <div className="relative aspect-[16/10] md:aspect-auto">
+                  {featured.cover && (
+                    <Image src={featured.cover} alt={featured.coverAlt ?? featured.title} fill sizes="(max-width:768px) 100vw, 50vw" className="object-cover" preload />
+                  )}
+                </div>
+                <div className="flex flex-col justify-center p-7 sm:p-10">
+                  <div className="flex items-center gap-3">
+                    <span className="rounded-full bg-signal-50 px-2.5 py-1 text-xs font-bold text-signal-600">{featured.category}</span>
+                    <span className="readout flex items-center gap-1 text-stone"><Clock className="h-3 w-3" />{featured.readingTime}</span>
                   </div>
-                  <div className="flex flex-col justify-center p-7 sm:p-10">
-                    <div className="flex items-center gap-3">
-                      <span className="rounded-full bg-signal-50 px-2.5 py-1 text-xs font-bold text-signal-600">{featured.category}</span>
-                      <span className="readout flex items-center gap-1 text-stone"><Clock className="h-3 w-3" />{featured.readingTime}</span>
-                    </div>
-                    <h2 className="mt-4 font-display text-2xl font-extrabold leading-tight sm:text-3xl group-hover:text-signal-600 transition-colors">
-                      {featured.title}
-                    </h2>
-                    <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">{featured.excerpt}</p>
-                    <span className="mt-5 inline-flex items-center gap-2 font-semibold text-signal">
-                      Read the guide <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                    </span>
-                  </div>
-                </a>
-              </Reveal>
+                  <h2 className="mt-4 font-display text-2xl font-extrabold leading-tight sm:text-3xl group-hover:text-signal-600 transition-colors">
+                    {featured.title}
+                  </h2>
+                  <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">{featured.excerpt}</p>
+                  <span className="mt-5 inline-flex items-center gap-2 font-semibold text-signal">
+                    Read the guide <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </div>
+              </a>
             )}
 
             {/* Rest grid */}
             {rest.length > 0 && (
               <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {rest.map((p, i) => (
-                  <Reveal key={p.slug} delay={(i % 3) * 0.07}>
-                    <a href={`/blog/${p.slug}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-sand bg-white card-lift">
-                      <div className="relative aspect-[16/10]">
-                        {p.cover && <Image src={p.cover} alt={p.title} fill sizes="(max-width:768px) 100vw, 33vw" className="object-cover" />}
-                        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-bold text-signal-600 backdrop-blur">{p.category}</span>
+                {rest.map((p) => (
+                  <a key={p.slug} href={`/blog/${p.slug}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-sand bg-white card-lift">
+                    <div className="relative aspect-[16/10]">
+                      {p.cover && <Image src={p.cover} alt={p.coverAlt ?? p.title} fill sizes="(max-width:768px) 100vw, 33vw" className="object-cover" />}
+                      <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-bold text-signal-600 backdrop-blur">{p.category}</span>
+                    </div>
+                    <div className="flex flex-1 flex-col p-5">
+                      <h3 className="font-display text-lg font-bold leading-snug group-hover:text-signal-600 transition-colors">{p.title}</h3>
+                      <p className="mt-2 flex-1 text-sm leading-relaxed text-ink-soft">{p.excerpt}</p>
+                      <div className="mt-4 flex items-center gap-2 readout text-stone">
+                        <span>{formatDate(p.date)}</span><span>·</span>
+                        <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{p.readingTime}</span>
                       </div>
-                      <div className="flex flex-1 flex-col p-5">
-                        <h3 className="font-display text-lg font-bold leading-snug group-hover:text-signal-600 transition-colors">{p.title}</h3>
-                        <p className="mt-2 flex-1 text-sm leading-relaxed text-ink-soft">{p.excerpt}</p>
-                        <div className="mt-4 flex items-center gap-2 readout text-stone">
-                          <span>{formatDate(p.date)}</span><span>·</span>
-                          <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{p.readingTime}</span>
-                        </div>
-                      </div>
-                    </a>
-                  </Reveal>
+                    </div>
+                  </a>
                 ))}
               </div>
             )}

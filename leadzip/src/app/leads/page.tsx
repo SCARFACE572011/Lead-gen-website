@@ -3,7 +3,6 @@ import Link from 'next/link'
 import { ArrowRight, Globe2, MapPin, Search } from 'lucide-react'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
 import { MarketingPageIntro } from '@/components/marketing/MarketingPageIntro'
-import { Reveal } from '@/components/landing/Reveal'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import FaqSchema from '@/components/seo/FaqSchema'
 import { SITE_URL } from '@/components/seo/site'
@@ -108,9 +107,9 @@ export default function LeadsIndex() {
         </div>
       </section>
 
-      {/* FEATURED: launch-priority markets */}
+      {/* Load guides on click so scrolling this directory does not fetch every route. */}
       <section className="mx-auto max-w-6xl px-5 pt-18 sm:pt-24">
-        <Reveal className="max-w-2xl">
+        <div className="max-w-2xl">
           <span className="readout text-signal">Start here</span>
           <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
             Twenty local searches to try.
@@ -118,12 +117,13 @@ export default function LeadsIndex() {
           <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
             Choose a business type you know. Use the guide to review one website and save a specific question for the business.
           </p>
-        </Reveal>
+        </div>
         <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {featured.map((p, i) => (
             <Link
               key={p.slug}
               href={p.path}
+              prefetch={false}
               className="group flex items-center gap-3 rounded-2xl border border-sand bg-white px-4 py-3.5 transition-colors hover:border-signal/50"
             >
               <span className="readout w-5 flex-shrink-0 text-right text-stone tabular-nums">
@@ -140,7 +140,7 @@ export default function LeadsIndex() {
 
       {/* US METROS */}
       <section className="mx-auto max-w-6xl px-5 py-18 sm:py-24">
-        <Reveal className="max-w-2xl">
+        <div className="max-w-2xl">
           <span className="readout text-signal">United States</span>
           <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
             Every category, in twelve metros.
@@ -149,36 +149,35 @@ export default function LeadsIndex() {
             Each metro page set covers the same ten categories, written for that market. Pick the city you
             work and start with the trade you already know how to sell.
           </p>
-        </Reveal>
+        </div>
 
         <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {us.map((group, gi) => (
-            <Reveal key={group.key} delay={(gi % 3) * 0.06}>
-              <div className="flex h-full flex-col rounded-3xl border border-sand bg-white p-6 card-lift">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-signal-50">
-                    <MapPin className="h-4 w-4 text-signal" />
-                  </span>
-                  <div>
-                    <h3 className="font-display text-lg font-extrabold leading-none">{group.label}</h3>
-                    <p className="readout mt-1 text-stone">{group.sub}</p>
-                  </div>
+          {us.map((group) => (
+            <div key={group.key} className="flex h-full flex-col rounded-3xl border border-sand bg-white p-6 card-lift">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-signal-50">
+                  <MapPin className="h-4 w-4 text-signal" />
+                </span>
+                <div>
+                  <h3 className="font-display text-lg font-extrabold leading-none">{group.label}</h3>
+                  <p className="readout mt-1 text-stone">{group.sub}</p>
                 </div>
-                <ul className="mt-5 flex-1 space-y-1.5">
-                  {group.pages.map((p) => (
-                    <li key={p.slug}>
-                      <Link
-                        href={p.path}
-                        className="group flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-[14.5px] text-ink-soft transition-colors hover:bg-paper-2 hover:text-signal-600"
-                      >
-                        <span className="font-medium">{p.linkLabel}</span>
-                        <ArrowRight className="h-3.5 w-3.5 flex-shrink-0 text-sand transition-all group-hover:translate-x-0.5 group-hover:text-signal" />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
               </div>
-            </Reveal>
+              <ul className="mt-5 flex-1 space-y-1.5">
+                {group.pages.map((p) => (
+                  <li key={p.slug}>
+                    <Link
+                      href={p.path}
+                      prefetch={false}
+                      className="group flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-[14.5px] text-ink-soft transition-colors hover:bg-paper-2 hover:text-signal-600"
+                    >
+                      <span className="font-medium">{p.linkLabel}</span>
+                      <ArrowRight className="h-3.5 w-3.5 flex-shrink-0 text-sand transition-all group-hover:translate-x-0.5 group-hover:text-signal" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
         </div>
       </section>
@@ -186,7 +185,7 @@ export default function LeadsIndex() {
       {/* INTERNATIONAL */}
       <section className="map-grid border-y border-sand bg-paper-2 py-18 sm:py-24">
         <div className="mx-auto max-w-6xl px-5">
-          <Reveal className="max-w-2xl">
+          <div className="max-w-2xl">
             <span className="readout text-signal">Worldwide</span>
             <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-[2.4rem]">
               Find businesses outside the US.
@@ -194,7 +193,7 @@ export default function LeadsIndex() {
             <p className="mt-5 text-[17px] leading-relaxed text-ink-soft">
               Select a city and country, then set a radius. Check the addresses and website links in the results. Coverage varies by location.
             </p>
-          </Reveal>
+          </div>
 
           <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {intl.map((group) =>
@@ -202,6 +201,7 @@ export default function LeadsIndex() {
                 <Link
                   key={p.slug}
                   href={p.path}
+                  prefetch={false}
                   className="group flex items-center justify-between gap-4 rounded-2xl border border-sand bg-white px-5 py-4 transition-colors hover:border-signal/50"
                 >
                   <span className="flex items-center gap-3">

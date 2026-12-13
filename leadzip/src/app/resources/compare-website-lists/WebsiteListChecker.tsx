@@ -1,8 +1,9 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Copy, Link2, LockKeyhole, MapPin } from 'lucide-react'
+import { createWebsiteCheckerTracker, hasAnalyticsConsent } from '@/lib/analytics'
 import { compareWebsiteLists } from '@/lib/compareWebsiteLists'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +24,8 @@ export function WebsiteListChecker({ toolUrl }: { toolUrl: string }) {
   const [comparison, setComparison] = useState<Comparison>()
   const [error, setError] = useState('')
   const [shareStatus, setShareStatus] = useState('')
+  const [recordStep] = useState(createWebsiteCheckerTracker)
+  const searchNote = useId()
   const firstInput = useRef<HTMLTextAreaElement>(null)
   const results = useRef<HTMLHeadingElement>(null)
   const blank = inputs.every(value => !value.trim())
@@ -46,6 +49,8 @@ export function WebsiteListChecker({ toolUrl }: { toolUrl: string }) {
     }
     setComparison(counts)
     setError('')
+    // Only "Try an example" uses this array. Every edit creates a new one.
+    recordStep('website_checker_compared', lists === example)
     requestAnimationFrame(() => {
       results.current?.focus({ preventScroll: true })
       if (results.current && results.current.getBoundingClientRect().top > window.innerHeight * 0.45) {
@@ -96,24 +101,30 @@ export function WebsiteListChecker({ toolUrl }: { toolUrl: string }) {
           <h2 ref={results} tabIndex={-1} className="scroll-mt-28 rounded-sm font-display text-2xl font-bold">
             {comparison.secondOnly.length} new {comparison.secondOnly.length === 1 ? 'domain' : 'domains'} in the second list
           </h2>
-          <ComparisonResults comparison={comparison} />
-          <div className="mt-5 flex flex-wrap items-center gap-x-4 border-t border-white/20 pt-2 text-sm">
-            <button type="button" onClick={async () => {
-              // Only the canonical link and fixed attribution are shared, never the pasted lists.
-              try {
-                await navigator.clipboard.writeText(toolUrl + '?utm_source=share&utm_medium=referral&utm_campaign=website_checker')
-                setShareStatus('Link copied without your lists.')
-              } catch {
-                setShareStatus('Copy the page address from your browser. Your lists are private.')
-              }
-            }} className="inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4">
-              <Link2 className="size-4" aria-hidden="true" /> Copy a link to the empty tool
-            </button>
-            <span role="status">{shareStatus}</span>
-            <Link href="/web-design-leads#search-my-area" prefetch={false}
-              className="inline-flex min-h-11 items-center gap-2 rounded-sm font-bold text-lime underline underline-offset-4 hover:text-white sm:ml-auto">
-              <MapPin className="size-4 shrink-0" aria-hidden="true" /> Find more businesses in my area
-            </Link>
+          <ComparisonResults comparison={comparison} onCopied={() => recordStep('website_checker_copied', inputs === example)} />
+          <div className="mt-5 flex flex-wrap items-start gap-x-4 border-t border-white/20 pt-2 text-sm">
+            <div>
+              <button type="button" onClick={async () => {
+                // Only the canonical link and fixed attribution are shared, never the pasted lists.
+                try {
+                  await navigator.clipboard.writeText(toolUrl + '?utm_source=share&utm_medium=referral&utm_campaign=website_checker')
+                  setShareStatus('Link copied without your lists.')
+                } catch {
+                  setShareStatus('Copy the page address from your browser. Your lists are private.')
+                }
+              }} className="inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4">
+                <Link2 className="size-4" aria-hidden="true" /> Copy a link to the empty tool
+              </button>
+              <p role="status">{shareStatus}</p>
+            </div>
+            <div className="max-w-sm sm:ml-auto">
+              <Link href="/web-design-leads#search-my-area" prefetch={false} aria-describedby={searchNote}
+                onClick={() => recordStep('website_checker_search_clicked', inputs === example)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-sm font-bold text-lime underline underline-offset-4 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime">
+                <MapPin className="size-4 shrink-0" aria-hidden="true" /> Start a new local search
+              </Link>
+              <p id={searchNote} className="text-white/85">Your lists stay in this browser. The search won’t import them.</p>
+            </div>
           </div>
         </div>
       )}
@@ -121,20 +132,23 @@ export function WebsiteListChecker({ toolUrl }: { toolUrl: string }) {
   )
 }
 
-function ComparisonResults({ comparison }: { comparison: Comparison }) {
+function ComparisonResults({ comparison, onCopied }: { comparison: Comparison; onCopied: () => void }) {
   const [selected, setSelected] = useState<Group>('secondOnly')
   const [feedback, setFeedback] = useState('')
   const output = useRef<HTMLTextAreaElement>(null)
   const domains = comparison[selected].join('\n')
   const total = groups.reduce((sum, { key }) => sum + comparison[key].length, 0)
   async function copy() {
+    const consentAtClick = hasAnalyticsConsent()
     try {
       await navigator.clipboard.writeText(domains)
-      setFeedback('Copied')
     } catch {
       output.current?.select()
       setFeedback('Select Copy from your device menu.')
+      return
     }
+    setFeedback('Copied')
+    if (consentAtClick) onCopied()
   }
 
   return (

@@ -16,18 +16,26 @@ import { WEB_DESIGN_PILOT_CAMPAIGN } from './pilotAcquisition.mjs'
  *   - No-ops during SSR (no window).
  *   - No-ops until the visitor explicitly accepts analytics cookies.
  *   - Never carries PII. No email addresses, no names, no raw search queries.
- *     Only plan names, billing periods, booleans and coarse count buckets.
+ *     Only fixed labels, booleans and coarse count buckets.
  */
 
 /* ------------------------------------------------------------------ *
  * Event catalog
  * ------------------------------------------------------------------ */
 
+type WebsiteCheckerEvent =
+  | 'website_checker_compared'
+  | 'website_checker_copied'
+  | 'website_checker_search_clicked'
+
+type WebsiteCheckerProps = { checker_input: 'example' | 'custom' }
+
 /**
  * The only event names that may be pushed. Adding a name here is the one place
  * a new event gets defined, so a typo at a call site is a compile error.
  */
 export type AnalyticsEvent =
+  | WebsiteCheckerEvent
   | 'territory_search_setup'
   | 'territory_preview_completed'
   | 'territory_preview_signup_clicked'
@@ -61,6 +69,10 @@ export type ResultBucket = '0' | '1-10' | '11-25' | '26-50' | '51-100' | '100+'
  * the wrong shape for an event is a compile error.
  */
 export interface AnalyticsEventProps {
+  /** Checker milestones carry no domains, list sizes or clipboard contents. */
+  website_checker_compared: WebsiteCheckerProps
+  website_checker_copied: WebsiteCheckerProps
+  website_checker_search_clicked: WebsiteCheckerProps
   /** A visitor submitted a marketing search form. */
   territory_search_setup: {
     location_type: 'us_zip' | 'city_or_postal'
@@ -323,6 +335,22 @@ export function track<E extends AnalyticsEvent>(
     }
   } catch {
     // Swallowed on purpose. Broken analytics must never break a signup.
+  }
+}
+
+/**
+ * Count each consented step once per checker mount and input mode. Editing
+ * the example starts the custom path. Nothing is stored across visits.
+ */
+export function createWebsiteCheckerTracker() {
+  const recorded = new Set<string>()
+  return (event: WebsiteCheckerEvent, isExample: boolean) => {
+    if (!hasAnalyticsConsent()) return
+    const mode = isExample ? 'example' : 'custom'
+    const key = `${event}:${mode}`
+    if (recorded.has(key)) return
+    recorded.add(key)
+    track(event, { checker_input: mode })
   }
 }
 

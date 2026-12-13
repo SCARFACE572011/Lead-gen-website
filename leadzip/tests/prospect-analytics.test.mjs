@@ -4,6 +4,7 @@ import test from 'node:test'
 process.env.NEXT_PUBLIC_GTM_ID = 'GTM-TEST'
 const {
   captureGclid,
+  createWebsiteCheckerTracker,
   readGclid,
   readPilotAcquisitionCampaign,
   recordFirstLeadSearch,
@@ -99,6 +100,38 @@ test('pilot tags require an exact Google CPC match and a valid click ID', (t) =>
     window.location.search = search
     assert.equal(readPilotAcquisitionCampaign(), null)
   }
+})
+
+test('checker records only the first consented step per mode and never sends list or campaign details', (t) => {
+  browserAttribution(t, '?utm_source=linkedin&utm_campaign=checker_demo_01')
+  const record = createWebsiteCheckerTracker()
+  const events = ['website_checker_compared', 'website_checker_copied', 'website_checker_search_clicked']
+
+  for (const event of events) record(event, true)
+  setAnalyticsConsent('all')
+  assert.deepEqual(window.dataLayer, []) // No replay when consent is granted.
+  for (const event of events) {
+    record(event, true)
+    record(event, true)
+  }
+  setAnalyticsConsent('necessary')
+  for (const event of events) record(event, false)
+  assert.deepEqual(window.dataLayer, events.map(event => ({ event, checker_input: 'example' })))
+
+  setAnalyticsConsent('all')
+  for (const event of events) {
+    record(event, false)
+    record(event, false)
+  }
+  assert.deepEqual(window.dataLayer, ['example', 'custom'].flatMap(checker_input =>
+    events.map(event => ({ event, checker_input })),
+  ))
+  assert.equal(document.cookie, '')
+  assert.equal(readPilotAcquisitionCampaign(), null)
+
+  const nextVisit = createWebsiteCheckerTracker()
+  nextVisit('website_checker_compared', false)
+  assert.equal(window.dataLayer.length, 7)
 })
 
 test('first-search and first-evidence-save measurements respect consent and carry no identifying fields', (t) => {

@@ -7,12 +7,14 @@ import { LeadStageSelect } from '@/components/leads/PipelineBoard'
 import { WebsiteCheckSummary } from '@/components/leads/WebsiteCheckSummary'
 import { firstLeadTask } from '@/lib/firstLeadTask'
 import { getOutreachOpportunity } from '@/lib/outreachOpportunity'
+import type { SavedNoteDraft } from '@/lib/savedLeadClient'
 import { STATUS_LABELS, type Lead, type LeadStatus, type PipelineStage } from '@/types/lead'
 
 const secondaryAction = 'focus-signal inline-flex min-h-11 items-center gap-2 rounded-full border border-sand px-3 text-sm font-semibold text-ink hover:bg-paper-2'
 
 type SavedLeadDetailsProps = {
   lead: Lead
+  noteDraft?: SavedNoteDraft
   onClose: () => void
   returnToList?: RefObject<HTMLElement | null>
   onStageChange: (id: string, stage: PipelineStage) => void
@@ -23,9 +25,10 @@ type SavedLeadDetailsProps = {
   followUp: ReactNode
 }
 
-export function SavedLeadDetails({ lead, onClose, returnToList, onStageChange, onStatusChange, onNotesChange, onGenerate, onDelete, followUp }: SavedLeadDetailsProps) {
-  const [notes, setNotes] = useState(lead.notes)
-  const [saving, setSaving] = useState(false)
+export function SavedLeadDetails({ lead, noteDraft, onClose, returnToList, onStageChange, onStatusChange, onNotesChange, onGenerate, onDelete, followUp }: SavedLeadDetailsProps) {
+  const [notes, setNotes] = useState(noteDraft?.notes ?? lead.notes)
+  const saving = noteDraft?.state === 'saving'
+  const failed = noteDraft?.state === 'failed'
   const noteId = useId()
   const statusId = useId()
   const location = [lead.city, lead.state].filter(Boolean).join(', ')
@@ -37,8 +40,7 @@ export function SavedLeadDetails({ lead, onClose, returnToList, onStageChange, o
     <form className={returnToList ? 'space-y-2' : 'space-y-2 border-t border-sand pt-4'} onSubmit={async (event) => {
       event.preventDefault()
       if (saving || notes === lead.notes) return
-      setSaving(true)
-      try { await onNotesChange(lead.id, notes) } finally { setSaving(false) }
+      await onNotesChange(lead.id, notes)
     }}>
       <label htmlFor={noteId} className="font-display text-base font-bold">Notes</label>
       {returnToList && !lead.notes && (
@@ -46,11 +48,18 @@ export function SavedLeadDetails({ lead, onClose, returnToList, onStageChange, o
           {firstLeadTask(lead, getOutreachOpportunity(lead).priority)}
         </p>
       )}
-      <textarea id={noteId} value={notes} onChange={(event) => setNotes(event.target.value)}
-        aria-describedby={returnToList && !lead.notes ? noteId + '-hint' : undefined}
+      <textarea id={noteId} value={notes} readOnly={saving} onChange={(event) => setNotes(event.target.value)}
+        aria-describedby={failed ? noteId + '-error' : returnToList && !lead.notes ? noteId + '-hint' : undefined}
         rows={returnToList ? 3 : 4} className="focus-signal block w-full rounded-lg border border-sand bg-paper px-3 py-2 text-base"
         placeholder={returnToList ? 'What did you notice? What would you check next?' : 'Add a note for your next follow-up'} />
-      <button type="submit" disabled={saving || notes === lead.notes} className={`${secondaryAction} disabled:opacity-50`}>{saving ? 'Saving…' : 'Save note'}</button>
+      {failed && (
+        <p id={noteId + '-error'} role="alert" className="text-sm text-signal-600">
+          We couldn’t confirm the save. Try again or copy your note before refreshing.
+        </p>
+      )}
+      <button type="submit" disabled={saving || notes === lead.notes} className={`${secondaryAction} disabled:opacity-50`}>
+        {saving ? 'Saving…' : failed ? 'Retry save' : 'Save note'}
+      </button>
     </form>
   )
 

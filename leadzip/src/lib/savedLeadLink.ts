@@ -18,6 +18,16 @@ export function savedLeadIdFromHash(hash: string): string | null {
   }
 }
 
+// The browser carries the bookmark fragment through the server's login
+// redirect. Reattach it only to an already validated Saved destination.
+export function restoreSavedLeadHash(destination: string, hash: string): string {
+  if (destination.includes('#') || (destination !== '/saved' && !destination.startsWith('/saved?'))) {
+    return destination
+  }
+  const id = savedLeadIdFromHash(hash)
+  return id ? destination + prefix + encodeURIComponent(id) : destination
+}
+
 // A deep link can bring an older business into the list before its normal page.
 // Count only the rows from sequential pages to avoid skipping another business.
 export function savedPageOffset(rows: readonly { id: string }[], extraIds: ReadonlySet<string>): number {

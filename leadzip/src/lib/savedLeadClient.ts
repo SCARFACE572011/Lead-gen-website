@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Lead } from '@/types/lead'
 
 const DEMO_STORAGE_KEY = 'leadzip_saved_leads'
@@ -71,6 +72,36 @@ export async function fetchSavedLeadsByIds(accountId: string, ids: string[]): Pr
     const lead = leads.get(id)
     return lead ? [lead] : []
   })
+}
+
+export type SavedNoteDraft = { notes: string; state: 'saving' | 'failed' }
+
+// Provider IDs can appear in more than one account, or be saved again after deletion.
+export function savedNoteKey(lead: Pick<Lead, 'id' | 'userId' | 'createdAt'>): string {
+  return JSON.stringify([lead.userId, lead.id, lead.createdAt])
+}
+
+export async function persistSavedLeadNote(
+  db: SupabaseClient,
+  lead: Pick<Lead, 'id' | 'userId' | 'createdAt'>,
+  notes: string,
+): Promise<void> {
+  const { data: auth, error: authError } = await db.auth.getUser()
+  if (authError || !lead.userId || !lead.id || auth.user?.id !== lead.userId) {
+    throw new Error('Could not verify the saved lead owner.')
+  }
+
+  // A plain UPDATE can succeed with zero matches after a deletion in another tab.
+  const update = db.from('leads')
+    .update({ notes })
+    .eq('id', lead.id)
+    .eq('user_id', lead.userId)
+  // A new save of the same provider ID should not inherit a stale tab's edit.
+  if (lead.createdAt) update.eq('created_at', lead.createdAt)
+  const { data, error } = await update.select('id,user_id').single()
+  if (error || data?.id !== lead.id || data.user_id !== lead.userId) {
+    throw new Error('Could not confirm the note was saved.')
+  }
 }
 
 export function readDemoSavedLeads(): Lead[] {

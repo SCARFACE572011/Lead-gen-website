@@ -22,7 +22,10 @@ import { exportAllSavedLeadsCsv, exportReturnedLeadsCsv, LeadBulkActionError } f
 import { FollowUpUpdateError, updateLeadFollowUp } from '@/lib/leadFollowUpClient'
 import { cn } from '@/lib/utils'
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
-import { fetchSavedLeadsByIds, fetchSavedLeadsPage, readDemoSavedLeads, writeDemoSavedLeads } from '@/lib/savedLeadClient'
+import {
+  fetchSavedLeadsByIds, fetchSavedLeadsPage, persistSavedLeadNote, readDemoSavedLeads,
+  savedNoteKey, writeDemoSavedLeads, type SavedNoteDraft,
+} from '@/lib/savedLeadClient'
 import { savedLeadIdFromHash, savedPageOffset } from '@/lib/savedLeadLink'
 import { isOverturePilotUi } from '@/lib/providers/overturePilotCoverage'
 import PipelineBoard, { LeadStageSelect, SavedWebsiteBadge } from '@/components/leads/PipelineBoard'
@@ -227,6 +230,7 @@ export default function SavedLeadsPage() {
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false)
   const [view, setView] = useState<SavedView>('list')
   const [detail, setDetail] = useState<DetailSelection | null>(null)
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, SavedNoteDraft>>({})
   const listHeading = useRef<HTMLHeadingElement>(null)
   const extraIds = useRef(new Set<string>())
   const [proposalLead, setProposalLead] = useState<Lead | null>(null)
@@ -503,25 +507,35 @@ export default function SavedLeadsPage() {
     const before = leads.find((lead) => lead.id === id)
     if (!before) return
     const accountId = before.userId ?? null
-    patchLead(id, accountId, (lead) => ({ ...lead, notes }))
-
-    if (useServerSavedLeads) {
-      try {
-        const supabase = createClient()
-        const userId = await currentUserId()
-        const { error } = await supabase
-          .from('leads')
-          .update({ notes })
-          .eq('id', id)
-          .eq('user_id', userId)
-        if (error) throw error
-      } catch {
-        // Persisting the note failed — roll back so the edit doesn't quietly
-        // revert on the next load
-        patchLead(id, accountId, (lead) => (lead.notes === notes ? { ...lead, notes: before.notes } : lead))
-        toast.error('Failed to save note')
-      }
+    if (!useServerSavedLeads) {
+      patchLead(id, accountId, (lead) => ({ ...lead, notes }))
+      return
     }
+
+    // Keep an unconfirmed edit in memory even if the sheet closes during the request.
+    const key = savedNoteKey(before)
+    if (noteDrafts[key]?.state === 'saving') return
+    const pending: SavedNoteDraft = { notes, state: 'saving' }
+    setNoteDrafts((current) => ({ ...current, [key]: pending }))
+    try {
+      if (accountIdRef.current !== accountId) throw new Error('Account changed')
+      await persistSavedLeadNote(createClient(), before, notes)
+    } catch {
+      setNoteDrafts((current) => current[key] === pending
+        ? { ...current, [key]: { notes, state: 'failed' } } : current)
+      if (accountIdRef.current === accountId) toast.error('Could not save the note. Your draft is in lead details.')
+      return
+    }
+
+    setNoteDrafts((current) => {
+      if (current[key] !== pending) return current
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+    if (accountIdRef.current !== accountId) return
+    patchLead(id, accountId, (lead) => lead.createdAt === before.createdAt && lead.notes === before.notes
+      ? { ...lead, notes } : lead)
   }
 
   const handleStageChange = async (id: string, stage: PipelineStage) => {
@@ -1138,8 +1152,9 @@ export default function SavedLeadsPage() {
         )}
       {detailLead && (
         <SavedLeadDetails
-          key={detailLead.id}
+          key={savedNoteKey(detailLead)}
           lead={detailLead}
+          noteDraft={noteDrafts[savedNoteKey(detailLead)]}
           onClose={closeDetails}
           returnToList={detail?.linked ? listHeading : undefined}
           onStageChange={handleStageChange}

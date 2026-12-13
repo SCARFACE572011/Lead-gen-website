@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { safeAuthRedirect } from "@/lib/authRedirect";
+import { restoreSavedLeadHash } from "@/lib/savedLeadLink";
 import { friendlyAuthError } from "../authErrors";
 import { AuthFlowLink } from "../AuthFlowLink";
 
@@ -83,7 +84,7 @@ export default function LoginPage() {
     const params = new URLSearchParams(window.location.search);
     const redirectTo = safeAuthRedirect(params.get("redirectTo")) ?? "/dashboard";
     // Revisit the protected page with the new session cookie and a fresh response.
-    window.location.replace(redirectTo);
+    window.location.replace(restoreSavedLeadHash(redirectTo, window.location.hash));
   }
 
   return (

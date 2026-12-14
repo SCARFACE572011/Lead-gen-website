@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ArrowUpRight, X } from 'lucide-react'
+import { ArrowUpRight, BookmarkCheck, X } from 'lucide-react'
 import { SaveLeadButton, type SaveAction } from './SaveLeadButton'
 import { getWebsiteCheck, websiteCheckHostname } from '@/lib/leadOpportunity'
 import { firstLeadTask } from '@/lib/firstLeadTask'
@@ -22,6 +22,7 @@ interface WebsiteProspectListProps {
   tabs: ReactNode
   saveGuide?: ReactNode
   highlightSave?: boolean
+  firstSavedId?: string
   footer?: ReactNode
   renderTools: (lead: Lead) => ReactNode
   onSave: SaveAction
@@ -106,7 +107,7 @@ function RemoveSavedLead({ lead, onSave }: { lead: Lead; onSave: SaveAction }) {
   )
 }
 
-function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave, renderTools, guided, mobile = false }: {
+function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave, renderTools, guided, firstSaved, mobile = false }: {
   lead: Lead
   opportunity?: RankedOpportunity
   saved: boolean
@@ -115,6 +116,7 @@ function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave,
   onSave: WebsiteProspectListProps['onSave']
   renderTools: WebsiteProspectListProps['renderTools']
   guided?: boolean
+  firstSaved: boolean
   mobile?: boolean
 }) {
   const [toolsOpen, setToolsOpen] = useState(false)
@@ -133,7 +135,7 @@ function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave,
       <div className="space-y-4 p-5">
         <div>
           <p className="font-display text-base font-bold text-ink">{opportunity?.reason || 'Listed in this search area.'}</p>
-          {guided && (
+          {(guided || firstSaved) && (
             <p className="mt-2 text-sm leading-relaxed text-ink-soft">
               <strong className="font-semibold text-forest">Try this first. </strong>
               {firstLeadTask(lead, priority)}
@@ -145,6 +147,18 @@ function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave,
             </ul>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {firstSaved && !saving && (
+            <span role="status" className="inline-flex items-center gap-1.5 text-sm font-semibold text-forest">
+              <BookmarkCheck className="size-4" aria-hidden="true" />
+              Saved<span className="sr-only"> {lead.businessName}</span>
+            </span>
+          )}
+          <SaveLeadButton lead={lead} saved={saved} busy={saving} onSave={onSave} primary suggestNote={firstSaved} />
+          {guided && !saving && <span className="text-xs text-stone">Add a note after saving.</span>}
+          {saved && !saving && !firstSaved && <RemoveSavedLead lead={lead} onSave={onSave} />}
+        </div>
+        {actionError && <p role="alert" className="break-words text-sm text-red-700">{actionError}</p>}
         <dl className="space-y-2 border-y border-sand py-3 text-xs">
           {check && <>
             <div className="flex justify-between gap-3">
@@ -183,11 +197,7 @@ function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave,
             </div>
           )}
         </dl>
-        <div className="flex flex-wrap items-center gap-3">
-          <SaveLeadButton lead={lead} saved={saved} busy={saving} onSave={onSave} primary />
-          {saved && !saving && <RemoveSavedLead lead={lead} onSave={onSave} />}
-        </div>
-        {mobile && actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
+        {firstSaved && !saving && <RemoveSavedLead lead={lead} onSave={onSave} />}
         <details open={toolsOpen} onToggle={(event) => setToolsOpen(event.currentTarget.open)}>
           <summary className="focus-signal min-h-9 cursor-pointer rounded-md py-2 text-xs font-semibold text-forest">More lead tools</summary>
           {toolsOpen && renderTools(lead)}
@@ -198,13 +208,21 @@ function EvidenceDetail({ lead, opportunity, saved, saving, actionError, onSave,
 }
 
 export function WebsiteProspectList({
-  leads, opportunities, savedIds, savingIds, errorLeadId, selectedIds, selectionEnabled, actionError, emptyMessage, tabs, saveGuide, highlightSave, footer, renderTools, onSave, onSelect,
+  leads, opportunities, savedIds, savingIds, errorLeadId, selectedIds, selectionEnabled, actionError, emptyMessage, tabs, saveGuide, highlightSave, firstSavedId, footer, renderTools, onSave, onSelect,
 }: WebsiteProspectListProps) {
   const [activeLeadId, setActiveLeadId] = useState<string>()
   const [dialogLeadId, setDialogLeadId] = useState<string>()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const activeLead = leads.find(({ id }) => id === activeLeadId) ?? leads[0]
   const dialogLead = leads.find(({ id }) => id === dialogLeadId)
+
+  function details(lead: Lead, mobile = false) {
+    return <EvidenceDetail key={lead.id} lead={lead} opportunity={opportunities.get(lead.id)}
+      saved={savedIds.has(lead.id)} saving={savingIds.has(lead.id)} guided={highlightSave}
+      firstSaved={firstSavedId === lead.id && savedIds.has(lead.id)}
+      actionError={errorLeadId === lead.id ? actionError : undefined}
+      onSave={onSave} renderTools={renderTools} mobile={mobile} />
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -236,7 +254,7 @@ export function WebsiteProspectList({
               const saved = savedIds.has(lead.id)
               const host = lead.website && websiteCheckHostname(lead.website)
               return (
-                <li key={lead.id} className={cn('flex min-w-0 border-l-[3px]', active ? 'border-l-emerald-700 bg-[#f0f6f0]' : 'border-l-transparent bg-card hover:bg-paper')}>
+                <li key={lead.id} className={cn('grid min-w-0 grid-cols-[auto_minmax(0,1fr)] border-l-[3px]', active ? 'border-l-emerald-700 bg-[#f0f6f0]' : 'border-l-transparent bg-card hover:bg-paper')}>
                   {selectionEnabled && (
                     <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
                       <input type="checkbox" aria-label={`Select ${lead.businessName}`} checked={selectedIds.has(lead.id)}
@@ -246,7 +264,7 @@ export function WebsiteProspectList({
                         }} className="size-4 accent-signal" />
                     </label>
                   )}
-                  <div className="relative min-w-0 grow">
+                  <div className="relative col-start-2 min-w-0">
                     <button type="button" aria-pressed={active} onClick={() => {
                       setActiveLeadId(lead.id)
                       if (!window.matchMedia(desktopQuery).matches) setDialogLeadId(lead.id)
@@ -262,9 +280,6 @@ export function WebsiteProspectList({
                         {priority === 'directory' && host && !opportunity?.checkedAt
                           ? host : opportunity?.reason || 'Listed in this search area.'}
                       </span>
-                      {highlightSave && active && (
-                        <span className="text-sm leading-snug text-ink-soft lg:hidden">{firstLeadTask(lead, priority)}</span>
-                      )}
                       <span className="flex min-h-11 flex-wrap items-center gap-x-1 pr-32 text-xs leading-snug text-stone">
                         {opportunity?.checkedAt && <>Checked <time dateTime={opportunity.checkedAt}>{dateFormat.format(new Date(opportunity.checkedAt))}</time> · </>}
                         {lead.phone?.trim() ? 'Phone listed' : lead.email && lead.emailConfidence === 'verified' ? 'Verified email' : 'No phone listed'}
@@ -274,9 +289,14 @@ export function WebsiteProspectList({
                       <SaveLeadButton lead={lead} saved={saved} busy={savingIds.has(lead.id)} onSave={(target, action) => {
                         setActiveLeadId(target.id)
                         return onSave(target, action)
-                      }} primary={highlightSave && active && !saved} />
+                      }} primary={highlightSave && active && !saved} suggestNote={firstSavedId === lead.id} />
                     </div>
                   </div>
+                  {!dialogLead && errorLeadId === lead.id && actionError ? (
+                    <p role="alert" className="col-span-full break-words px-3.5 pb-3.5 text-sm text-red-700 lg:hidden">{actionError}</p>
+                  ) : highlightSave && active && (
+                    <p className="col-start-2 px-3.5 pb-3.5 text-sm leading-snug text-ink-soft lg:hidden">{firstLeadTask(lead, priority)}</p>
+                  )}
                 </li>
               )
             })}
@@ -289,7 +309,7 @@ export function WebsiteProspectList({
 
       {activeLead && (
         <aside aria-label="Selected lead details" className="hidden min-w-0 rounded-2xl border border-sand bg-card lg:sticky lg:top-4 lg:block lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
-          <EvidenceDetail guided={highlightSave} key={activeLead.id} lead={activeLead} opportunity={opportunities.get(activeLead.id)} saved={savedIds.has(activeLead.id)} saving={savingIds.has(activeLead.id)} onSave={onSave} renderTools={renderTools} />
+          {details(activeLead)}
         </aside>
       )}
       <dialog ref={dialogRef} aria-labelledby="search-lead-dialog-name" onClose={event => {
@@ -301,8 +321,7 @@ export function WebsiteProspectList({
             className="focus-signal absolute right-3 top-3 z-10 grid size-11 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25">
             <X className="size-5" aria-hidden="true" />
           </button>
-          <EvidenceDetail guided={highlightSave} key={dialogLead.id} lead={dialogLead} opportunity={opportunities.get(dialogLead.id)} saved={savedIds.has(dialogLead.id)} saving={savingIds.has(dialogLead.id)}
-            actionError={errorLeadId === dialogLead.id ? actionError : undefined} onSave={onSave} renderTools={renderTools} mobile />
+          {details(dialogLead, true)}
         </>}
       </dialog>
     </div>

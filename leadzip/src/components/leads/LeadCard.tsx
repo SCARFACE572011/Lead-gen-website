@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import {
   Phone,
   Globe,
@@ -32,6 +34,7 @@ import { WebsiteCheckSummary } from './WebsiteCheckSummary'
 import { LeadOutreachReason, type RankedOutreachOpportunity } from './LeadOutreachReason'
 
 import { SaveLeadButton, type SaveAction } from './SaveLeadButton'
+import { savedLeadHref } from '@/lib/savedLeadLink'
 
 interface LeadCardProps {
   lead: Lead
@@ -39,6 +42,7 @@ interface LeadCardProps {
   saving: boolean
   onEmailFound: LeadEmailFound
   onWebsiteCheck?: (lead: Lead, result: WebsiteCheckResult) => void
+  inDetails?: boolean
   isSaved?: boolean
   isSelected?: boolean
   onSelect?: (id: string) => void
@@ -90,6 +94,7 @@ export function LeadCard({
   onSave,
   onEmailFound,
   onWebsiteCheck,
+  inDetails = false,
   isSaved = false,
   saving,
   isSelected = false,
@@ -97,9 +102,8 @@ export function LeadCard({
   distanceUnit = 'mi',
   outreach,
 }: LeadCardProps) {
-  const [noteOpen, setNoteOpen] = useState(false)
+  const router = useRouter()
   const [moreActionsOpen, setMoreActionsOpen] = useState(false)
-  const [noteDraft, setNoteDraft] = useState(lead.notes ?? '')
   const hasWebsite = Boolean(lead.website && lead.website.trim() !== '')
   const distance = lead.distanceMiles != null && lead.distanceMiles >= 0.05
     ? formatDistance(lead.distanceMiles, distanceUnit) : ''
@@ -245,7 +249,29 @@ export function LeadCard({
   }
 
   // Health results created in this card are included when saving the lead.
-  const saveButton = <SaveLeadButton lead={{ ...checkedLead, notes: noteDraft }} saved={isSaved} busy={saving} onSave={onSave} />
+  const saveButton = <SaveLeadButton lead={checkedLead} saved={isSaved} busy={saving} onSave={onSave} />
+
+  // Use the saved record's editor. A card-local draft can be lost when a
+  // different save control is used, or when the card closes.
+  async function openNotes(button: HTMLButtonElement) {
+    if (saving || (!isSaved && !await onSave(checkedLead, 'save'))) return
+    // The user may have switched businesses or closed the tools while waiting.
+    if (!button.isConnected || !button.getClientRects().length) return
+    toast.dismiss('saved-lead')
+    router.push(savedLeadHref(lead.id))
+  }
+
+  const noteAction = (
+    <button
+      type="button"
+      disabled={saving}
+      onClick={event => void openNotes(event.currentTarget)}
+      className="focus-signal flex min-h-11 items-center gap-1.5 rounded-full border border-sand bg-card px-2.5 py-1.5 text-xs font-medium text-ink-soft hover:text-ink disabled:opacity-70"
+    >
+      <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+      {isSaved ? 'Edit notes' : 'Save & add note'}
+    </button>
+  )
 
   function healthColor(score: number) {
     if (score <= 30) return { label: 'text-red-700', bar: 'bg-red-500' }
@@ -384,8 +410,8 @@ export function LeadCard({
         )}
         {socialLinks}
 
-        <div className="mt-3 flex items-center gap-2">
-          {saveButton}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {inDetails ? noteAction : saveButton}
           {lead.phone && (
             <a
               href={`tel:${lead.phone.replace(/\D/g, '')}`}
@@ -661,13 +687,7 @@ export function LeadCard({
 
       {moreActionsOpen && (
         <div id={`lead-tools-${lead.id}`} className="flex flex-wrap items-center gap-2 rounded-xl border border-sand bg-paper-2 p-2.5">
-          <button
-            onClick={() => setNoteOpen(!noteOpen)}
-            className="flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1.5 text-xs font-medium text-ink-soft hover:text-ink"
-          >
-            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-            {noteOpen ? 'Hide note' : 'Add note'}
-          </button>
+          {noteAction}
 
           {!isOverturePilotUi() && (auditState === 'idle' || auditState === 'error') && (
             <button onClick={handleGenerateAudit} className="flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1.5 text-xs font-medium text-ink-soft hover:text-ink">
@@ -779,16 +799,6 @@ export function LeadCard({
         </div>
       )}
 
-      {/* Note area */}
-      {noteOpen && (
-        <textarea
-          value={noteDraft}
-          onChange={(e) => setNoteDraft(e.target.value)}
-          placeholder="Add a note about this lead..."
-          rows={2}
-          className="w-full resize-none rounded-lg border border-sand bg-paper-2 px-3 py-2 text-xs text-ink-soft placeholder:text-stone focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20"
-        />
-      )}
       </div>{/* end full layout */}
       {hasWebsite && !outreach?.checkedAt && (
         <div className="border-t border-sand pt-2">

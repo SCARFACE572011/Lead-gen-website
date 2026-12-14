@@ -862,7 +862,7 @@ function SearchPageInner() {
 
   const handleSave = useCallback<SaveAction>(async (lead, action) => {
     const removing = action === 'remove'
-    if (pendingSaves.current.has(lead.id) || removing !== savedLeadIds.has(lead.id)) return
+    if (pendingSaves.current.has(lead.id) || removing !== savedLeadIds.has(lead.id)) return false
     pendingSaves.current.add(lead.id)
     savedRevision.current++
     setSavingIds(new Set(pendingSaves.current))
@@ -880,14 +880,14 @@ function SearchPageInner() {
           throw new Error(payload?.error || 'Could not remove this saved lead.')
         }
 
-        toast.success('Removed from saved leads', { description: lead.businessName })
+        toast.success('Removed from saved leads', { id: 'saved-lead', description: lead.businessName })
         setFirstSaveId(current => current === lead.id ? undefined : current)
         setSavedLeadIds((previous) => {
           const next = new Set(previous)
           next.delete(lead.id)
           return next
         })
-        return
+        return true
       }
 
       const result = await saveReturnedLeads([{ ...lead, savedAt: new Date().toISOString() }])
@@ -909,12 +909,13 @@ function SearchPageInner() {
         if (result.insertedCount > 0 && hasFreshWebsiteCheck(lead) && getWebsiteCheck(lead)?.findings.length) {
           recordFirstVerifiedLeadSave()
         }
+        return true
       } else if (result.limitReached) {
         const message = result.plan === 'free'
           ? `Your ${PLAN_POLICY.free.savedLeads} saved spots are full. Remove a lead to make room or keep up to ${PLAN_POLICY.pro.savedLeads.toLocaleString('en-US')} with Pro.`
           : 'Your saved leads list is full. Remove a lead to make room.'
         setActionNotice({ tone: 'warning', message, leadId: lead.id, limit: 'saved' })
-        toast.error(message, { description: lead.businessName })
+        toast.error(message, { id: 'saved-lead', description: lead.businessName })
       } else {
         throw new Error('Save not confirmed. Check your saved leads and try again.')
       }
@@ -925,12 +926,13 @@ function SearchPageInner() {
         : error instanceof TypeError ? 'Check your connection and try again.'
           : error instanceof Error ? error.message : 'Could not update this lead. Try again.'
       setActionNotice({ tone: 'error', message, leadId: lead.id, signIn })
-      toast.error(message, { description: lead.businessName })
+      toast.error(message, { id: 'saved-lead', description: lead.businessName })
     } finally {
       savedRevision.current++
       pendingSaves.current.delete(lead.id)
       setSavingIds(new Set(pendingSaves.current))
     }
+    return false
   }, [savedLeadIds, savedReady])
 
   const handleSelect = useCallback((id: string) => {
@@ -1259,7 +1261,7 @@ function SearchPageInner() {
         ) : (
           <><strong className="text-forest">{resultMode === 'all' && sortOption === 'preview'
             ? 'Your preview is first.' : 'Pick one business.'}</strong>{' '}
-            Open a listing to see what to check. Choose <strong>Save lead</strong> to keep it for later. No one is contacted.</>
+            Choose <strong>Save lead</strong> to keep a business and add a note about what to check next. No one is contacted.</>
         )}
       </p>
       <button type="button" aria-label="Dismiss shortlist tip" onClick={() => setGuideDismissed(true)}
@@ -1588,10 +1590,12 @@ function SearchPageInner() {
               tabs={resultTabs}
               saveGuide={saveGuide}
               highlightSave={promptSave}
+              firstSavedId={confirmedFirstSave?.id}
               footer={sourceFooter}
               onSave={handleSave}
               onSelect={handleSelect}
               renderTools={(lead) => <LeadCard
+                inDetails
                 lead={lead}
                 outreach={outreachByLeadId.get(lead.id)}
                 onSave={handleSave}

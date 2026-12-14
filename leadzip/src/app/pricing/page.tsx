@@ -58,7 +58,7 @@ interface Plan {
 const PLANS: Plan[] = [
   {
     name: "Free",
-    description: "Perfect for exploring LeadZipp before committing.",
+    description: "Build your first shortlist by saving one lead at a time.",
     cta: "Get Started Free",
     ctaHref: "/signup",
     popular: false,
@@ -84,7 +84,7 @@ const PLANS: Plan[] = [
   },
   {
     name: "Pro",
-    description: "For freelancers and one-person shops landing local clients.",
+    description: "Select several leads and save them together.",
     cta: "Choose Pro",
     ctaHref: "/signup?plan=pro",
     popular: true,
@@ -137,7 +137,7 @@ const PLANS: Plan[] = [
   },
   {
     name: "Agency",
-    description: "Built for teams working several territories at once.",
+    description: "Save leads in bulk and share a workspace with your team.",
     cta: "Choose Agency",
     ctaHref: "/signup?plan=agency",
     popular: false,
@@ -311,7 +311,7 @@ function PlanCard({
         </p>
         <p
           className={cn(
-            "mt-3 text-sm leading-relaxed",
+            "mt-3 text-sm leading-relaxed lg:min-h-[2lh]",
             onDark ? "text-white/70" : "text-ink-soft"
           )}
         >

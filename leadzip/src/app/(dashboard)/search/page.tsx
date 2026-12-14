@@ -15,6 +15,7 @@ import {
   Rows3,
   Map as MapIcon,
   Download,
+  ArrowUpRight,
   CheckSquare,
   X,
   ChevronDown,
@@ -1155,6 +1156,9 @@ function SearchPageInner() {
   const selectedCount = selectedLeads.length
   const maxBulkZips = PLAN_POLICY[userPlan].bulkZipLimit
   const leadEntitlements = getLeadEntitlements(userPlan)
+  // Free users can still save one new business in a mixed selection.
+  // Keep the full selection for exports, including previously saved rows.
+  const unsavedSelection = selectedLeads.filter(lead => !savedLeadIds.has(lead.id))
   const allVisibleSelected = leads.length > 0 && leads.every((lead) => selectedIds.has(lead.id))
   const unsavedVisibleCount = leads.filter((lead) => !savedLeadIds.has(lead.id)).length
 
@@ -1749,10 +1753,25 @@ function SearchPageInner() {
                 {bulkSaveProgress ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Bookmark className="h-3.5 w-3.5 shrink-0" />}
                 Save selected
               </button>
+            ) : !savedReady || syncFailed ? (
+              <span className="text-xs text-ink-soft">Save one at a time on Free.</span>
+            ) : unsavedSelection.length === 0 ? (
+              <span className="text-xs text-ink-soft">All selected leads are saved.</span>
+            ) : unsavedSelection.length === 1 ? (
+              <>
+                <span className="text-xs text-ink-soft">1 left to save</span>
+                <SaveLeadButton lead={unsavedSelection[0]} saved={false}
+                  busy={savingIds.has(unsavedSelection[0].id)} onSave={handleSave} primary />
+              </>
             ) : (
-              <span className="text-xs text-ink-soft">
+              <span className="text-center text-xs text-ink-soft">
                 Save one at a time on Free.{' '}
-                <Link href="/pricing" className="focus-signal font-semibold text-forest underline underline-offset-2">See Pro for bulk saves</Link>
+                <Link href="/pricing#plan-pro" prefetch={false} target="_blank" rel="noopener noreferrer"
+                  className="focus-signal inline-flex min-h-11 items-center gap-1 font-semibold text-forest underline underline-offset-2">
+                  See Pro for bulk saves
+                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </Link>
               </span>
             )}
             <button

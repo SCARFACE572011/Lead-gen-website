@@ -383,7 +383,7 @@ export default function LeadScoringMethodologyPage() {
                   ? 'Enter a ZIP code, postal code, or city, then check listed websites to find opportunities.'
                   : 'Run a live search, sort by opportunity score, and inspect every signal yourself.'}
               </p>
-              <Link href={catalogMode ? '/search?view=prospects' : '/signup'} className="mt-6 inline-flex items-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white hover:bg-signal-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              <Link href={catalogMode ? '/web-design-leads#search-my-area' : '/signup'} className="mt-6 inline-flex items-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white hover:bg-signal-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
                 <Search className="h-4 w-4" aria-hidden="true" />
                 {catalogMode ? 'Find website prospects' : 'Find local business leads'}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />

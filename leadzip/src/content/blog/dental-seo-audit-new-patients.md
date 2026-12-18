@@ -9,7 +9,7 @@ keywords: ["dental SEO audit", "local SEO for dentists", "dental practice locati
 readingTime: "4 min read"
 cover: "/img/blog/dental-seo-audit-new-patients.webp"
 coverAlt: "A map pin with a tooth inside it beside an appointment calendar"
-exampleSearch: "/search?zip=18901&category=Dentists&exactZip=true"
+exampleSearch: "/search?zip=18901&category=Dentists&exactZip=true&hasWebsite=true"
 excerpt: "Two appointment buttons on the same page can lead to very different places. Here’s how to spot the difference and give a practice manager a fix they can check."
 ---
 

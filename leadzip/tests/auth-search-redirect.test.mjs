@@ -1,8 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import matter from 'gray-matter'
 import { loadTypeScriptModule, modulePath } from './helpers/load-typescript-module.mjs'
 
 const { safeAuthRedirect, safeSearchAuthRedirect, searchLoginHref } = await loadTypeScriptModule(modulePath('src/lib/authRedirect.ts'))
+
+test('dental audit signup returns to dentists with listed websites in the example ZIP', () => {
+  const { data } = matter.read(modulePath('src/content/blog/dental-seo-audit-new-patients.md'))
+  const redirectTo = safeSearchAuthRedirect(data.exampleSearch)
+  assert.ok(redirectTo)
+  const signup = new URL('/signup?' + new URLSearchParams({ redirectTo }), 'https://leadzipp.com')
+  const destination = safeSearchAuthRedirect(signup.searchParams.get('redirectTo'))
+  assert.equal(destination, redirectTo)
+  const query = new URL(destination, signup).searchParams
+  assert.equal(query.get('zip'), '18901')
+  assert.equal(query.get('category'), 'Dentists')
+  assert.equal(query.get('exactZip'), 'true')
+  assert.equal(query.get('hasWebsite'), 'true')
+})
 
 test('signed-in signup continuation preserves the exact search and its parameters', () => {
   const zip = '/search?zip=90026&category=Roofing&websiteUnlisted=true'

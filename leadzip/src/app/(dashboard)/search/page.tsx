@@ -76,7 +76,7 @@ type SearchResponse = SearchResult & { fetchedAt?: string; fromCache?: boolean }
 type WebsiteCacheResponse = { checks: Array<{ website: string; result: WebsiteCheckResult }> }
 type SearchProblem = { code?: string; message: string }
 type SearchAttempt =
-  | { mode: 'single'; params: SearchParams; offset?: number; checkWebsites?: boolean }
+  | { mode: 'single'; params: SearchParams; offset?: number; queuedUrl?: string; checkWebsites?: boolean }
   | { mode: 'bulk'; baseParams: Omit<SearchParams, 'zipCode'>; zips: string[] }
 
 function uncheckedWebsiteUrls(leads: Lead[], lookedUp: ReadonlySet<string>) {
@@ -275,6 +275,7 @@ function SearchPageInner() {
   const [alternativeTotal, setAlternativeTotal] = useState<number | undefined>(undefined)
   const [formOverride, setFormOverride] = useState<{ url: string; params: SearchParams }>()
   const resultsHeading = useRef<HTMLHeadingElement>(null)
+  const problemHeading = useRef<HTMLHeadingElement>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('list')
   const [sortOption, setSortOption] = useState<SortOption>('outreach')
   const [previewIds, setPreviewIds] = useState<string[]>([])
@@ -483,7 +484,7 @@ function SearchPageInner() {
     const startedAt = Date.now()
     searchInFlight.current = true
     const appending = offset !== undefined
-    setLastAttempt({ mode: 'single', params, offset, checkWebsites })
+    setLastAttempt({ mode: 'single', params, offset, queuedUrl, checkWebsites })
     setSearchProblem(null)
     setHasSearched(true)
     if (appending) setIsLoadingMore(true)
@@ -801,6 +802,16 @@ function SearchPageInner() {
     }
   }, [lastSearchParams])
 
+  useEffect(() => {
+    // A search started by the URL can fail below the fold on a phone.
+    // Leave focus alone if the visitor has already started editing the form.
+    if (!searchProblem || lastAttempt?.mode !== 'single' || !lastAttempt.queuedUrl) return
+    const heading = problemHeading.current
+    if (!heading || document.activeElement !== document.body) return
+    heading.focus({ preventScroll: true })
+    heading.closest('[role="alert"]')?.scrollIntoView({ block: 'nearest' })
+  }, [searchProblem, lastAttempt])
+
   function editSearch() {
     requestAnimationFrame(() => {
       const field = document.getElementById(searchMode === 'bulk' ? 'bulkZipInput' : 'locationInput')
@@ -815,12 +826,10 @@ function SearchPageInner() {
       return
     }
     const checkWebsites = resultMode === 'prospects' && lastAttempt.checkWebsites
-    if (searchProblem?.code === 'search_session_expired') {
-      searchToken.current = undefined
-      void handleSearch(lastAttempt.params, undefined, undefined, checkWebsites)
-    } else {
-      void handleSearch(lastAttempt.params, lastAttempt.offset, undefined, checkWebsites)
-    }
+    const expired = searchProblem?.code === 'search_session_expired'
+    if (expired) searchToken.current = undefined
+    // Retry the original query so a matching guest preview still sorts first.
+    void handleSearch(lastAttempt.params, expired ? undefined : lastAttempt.offset, lastAttempt.queuedUrl, checkWebsites)
   }
 
   function broadenSearch() {
@@ -1326,7 +1335,7 @@ function SearchPageInner() {
         )}
         {searchProblem && (
           <div role="alert" className="rounded-2xl border border-sand bg-paper-2 p-4 text-ink-soft">
-            <h2 className="font-display text-base font-semibold text-ink">
+            <h2 ref={problemHeading} tabIndex={-1} className="focus-signal rounded-sm font-display text-base font-semibold text-ink">
               {PROBLEM_TITLES[searchProblem.code ?? ''] ?? 'This search could not finish'}
             </h2>
             <p className="mt-1 max-w-prose text-sm">{searchProblem.message}</p>

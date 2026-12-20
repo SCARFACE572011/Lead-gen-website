@@ -3,7 +3,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Clock } from 'lucide-react'
-import { getPost, getAllPosts, getAllPostSlugs, formatDate } from '@/lib/blog'
+import { getPost, getAllPosts, getRelatedPosts, getAllPostSlugs, formatDate } from '@/lib/blog'
 import { SiteHeader, SiteFooter } from '@/components/marketing/MarketingChrome'
 import BlogPostingSchema from '@/components/seo/BlogPostingSchema'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
@@ -50,7 +50,7 @@ export default async function BlogPost({ params }: { params: Promise<{ slug: str
   const post = getPost(slug)
   if (!post) notFound()
 
-  const related = getAllPosts().filter((p) => p.slug !== post.slug).slice(0, 3)
+  const related = getRelatedPosts(post.slug, getAllPosts())
   const exampleSearch = safeSearchAuthRedirect(post.exampleSearch ?? null)
   const signupHref = exampleSearch ? `/signup?${new URLSearchParams({ redirectTo: exampleSearch })}` : '/signup'
 

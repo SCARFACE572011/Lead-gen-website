@@ -831,6 +831,36 @@ type AgencyPage = Pick<LocationPage,
 > & Partial<Pick<LocationPage, 'lastModified' | 'gaps' | 'benefits' | 'variant' | 'faqs'>>
 
 const AGENCY_FOCUSED_PAGES: Partial<Record<string, AgencyPage>> = {
+  'auto-repair-shops-in-atlanta': {
+    metaTitle: 'Atlanta Auto Repair Leads for Web Designers',
+    metaDescription: 'Find Atlanta auto repair shops and review a booking page on your phone. Check which location accepts after-hours drop-offs before you suggest a change.',
+    ogTitle: 'Atlanta repair shops for a web design shortlist',
+    ogSubtitle: 'Can a driver leave the car the night before an appointment?',
+    h1: 'Find Atlanta auto repair shops for a website review',
+    lede: 'Pick an Atlanta shop with a listed website. Imagine you have an 8 am appointment in Buckhead. Can you tell whether you can leave the car the night before?',
+    context: [
+      'Open the service page on your phone. Follow the booking link as far as the location choice. Compare the street address with the one beside the drop-off policy. Stop before entering any details or requesting a time.',
+      'An example note for a designer’s shortlist might read “The Buckhead page offers an 8 am appointment. The overnight instructions name a Decatur address. Does the same policy apply in Buckhead?” Keep both page links so the shop can check.',
+    ],
+    gaps: {
+      heading: 'Three questions for one Atlanta booking page',
+      cards: [
+        { title: 'Which shop?', body: 'Check whether the location stays selected when you move from the shop website to a separate scheduler.' },
+        { title: 'Which evening?', body: 'Look for a distinction between leaving a car before an appointment and collecting it after a repair. A late pickup option answers only the second question.' },
+        { title: 'What needs approval?', body: 'Can a customer tell whether to call first, schedule a service or wait for confirmation? A clear policy against overnight drop-offs answers the question too.' },
+      ],
+    },
+    variant: {
+      heading: 'When to keep a shop on your shortlist',
+      body: 'If the answer is already easy to find, move on. If the instructions are unclear, save the business and note the question. Confirm the policy with the shop before suggesting a link beside its booking button.',
+    },
+    faqs: [
+      { question: 'How do I start an Atlanta auto shop search?', answer: 'Choose Find prospects free and create a free account. The search starts with Atlanta, GA, Auto Shops and a 10 km radius. Open a listed website to check the booking steps yourself.' },
+      { question: 'What if a Decatur shop appears in both searches?', answer: 'Compare the street address and phone number before counting it twice. Two locations may share a website and still have different drop-off policies.' },
+      { question: 'Can LeadZipp confirm an overnight drop-off policy?', answer: 'No. Listing details vary. A missing website link or an unanswered booking question does not establish what a shop offers. Verify the policy directly with the business.' },
+    ],
+    ctaHeading: 'Choose an Atlanta shop to review',
+  },
   'dentists-in-phoenix': {
     lastModified: '2026-12-12',
     metaTitle: 'Find Dental SEO Prospects in Phoenix, AZ',

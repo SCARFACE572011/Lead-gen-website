@@ -25,6 +25,8 @@ Keep the same question as you move across town. A roofer with a gallery full of 
 
 ## Run one search, then change the boundary
 
+[Preview local businesses by ZIP code](/) without an account. Choose one trade and check which listings have a website. Sign in to compare exact ZIP and radius results.
+
 In LeadZipp’s Find Leads search, enter a ZIP code and choose a category. In **More filters**, look for **Search area** and select **ZIP code only**. Keep a copy of the results you plan to review, labeled with the ZIP, category and date.
 
 Run the same search again with **5 miles** selected. Keep the two lists separate for now. A radius can cross several ZIP boundaries and miss businesses at the far end of a large ZIP.

@@ -1,46 +1,61 @@
 ---
 title: "How to Find Web Design Prospects on Google Maps"
-description: "Use Google Maps to research local businesses, confirm the right website and spot a customer task you could improve before pitching web design."
+description: "Find web design prospects on Google Maps. Follow a real Houston plumber from its listing to its website, then record one customer task worth testing."
 slug: "google-maps-prospecting"
 date: "2026-08-18"
-updated: "2026-12-12"
+updated: "2026-12-21"
 author: "LeadZipp Team"
 category: "Playbooks"
 keywords: ["google maps prospecting", "find clients on google maps", "google maps lead generation", "local business prospecting", "web design prospects"]
 readingTime: "3 min read"
 cover: "/img/contractor.jpg"
-excerpt: "Follow a homeowner from a map listing to a plumber’s website. What happens when they try to find out if the crew covers their street?"
+coverAlt: ""
+excerpt: "A Houston plumber’s office is in ZIP 77018. Its website lists faucet repair in the Heights. Use both details to decide which local businesses are worth a closer look."
+exampleSearch: "/search?location=Houston%2C+TX&country=US&radiusKm=10&category=Plumbers"
 ---
 
-To find web design prospects on Google Maps, search for one service in one neighborhood. Open a business profile, follow the website link and try to do something a customer would do. Save a note only when you can explain what got in the way.
+To find web design prospects on Google Maps, search for one trade in one neighborhood. Open a business profile, follow its website link and try one thing a customer would do on a phone. Save the business for outreach when you can show a specific problem you could fix.
 
-Imagine you’ve just moved to Houston and there’s water under the kitchen sink. Before you call a plumber, you want to know whether the crew comes to your neighborhood and handles leaks like yours. Those questions give you a small, practical test for a website.
+## 1. Search for one trade in one neighborhood
 
-## What can a map listing tell you?
+Try “plumber in the Heights, Houston.” Open a few profiles and note the business name, website and service area if it appears. If two listings look alike, check the name and location on the destination page before judging the website.
 
-Search for a service such as “plumber in the Heights, Houston.” Read the business name, location and services on a profile that looks relevant. Check whether it’s a branch of a larger company.
+For trades that travel to customers, check the service area on the site itself. A business based in a neighboring ZIP can serve the neighborhood you picked. Google explains [how service areas appear on Business Profiles](https://support.google.com/business/answer/9157481) and [which factors affect local results](https://support.google.com/business/answer/7091?hl=en). Use the map to find names, then let the site and the customer task guide your shortlist.
 
-[Google explains](https://support.google.com/business/answer/7091?hl=en) that local results depend mainly on relevance, distance and prominence. Where a plumber appears in your search tells you little about the owner’s interest in a new website. You can learn more by following the link.
+## 2. Follow one customer task from Maps to the website
 
-## Follow the customer’s path on your phone
+Say you live in Houston Heights and your kitchen faucet is leaking. You want to know whether the plumber fixes it, whether the crew serves your neighborhood and how to request help.
 
-1. **Check where you landed.** Does the page name the same company and location? If you reach a national homepage, look for the local branch before judging the site.
-2. **Look for the service.** Can you tell whether the company fixes kitchen leaks or only takes on larger installations?
-3. **Check the service area.** Can you find the neighborhood, a coverage map or a way to ask about your address?
-4. **Find the next step.** Look for the phone number or booking option. Stop before placing a call or submitting a request.
+Here’s what those checks showed for Nick’s Plumbing & Air Conditioning on December 21, 2026.
 
-Use the [plumbing website checklist](/blog/plumbing-website-design-checklist) for a deeper review once you’ve confirmed the business.
+<figure class="listing-comparison article-checklist">
+  <table>
+    <caption>What a Houston Heights customer can check</caption>
+    <thead>
+      <tr><th scope="col">Where to look</th><th scope="col">What the page showed</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row"><a href="https://maps.app.goo.gl/QRNU3fsS54Jxmsts7">Google Maps listing</a></th><td>The map opens the named business. The company’s <a href="https://www.nicksplumbing.com/contact-us/">contact page</a> gives a Yale Street address in Houston ZIP 77018.</td></tr>
+      <tr><th scope="row"><a href="https://www.nicksplumbing.com/service-area/houston-heights/">Houston Heights service page</a></th><td>The page lists ZIP 77008 among the areas served and faucet repair among its plumbing services.</td></tr>
+      <tr><th scope="row"><a href="https://www.nicksplumbing.com/plumbing-services/kitchen-plumbing-repair/">Kitchen plumbing repair page</a></th><td>The page lists faucet drips, links to the Houston Heights page and gives customers a number to call.</td></tr>
+    </tbody>
+  </table>
+</figure>
 
-## Write down exactly what happened
+If you were building a list of plumbers that serve the Heights, you’d keep this business in the initial research pool even though its listed address is outside 77008. The website gave the customer a way to check the repair, coverage and contact details, so this particular walkthrough gives you a reason to move on to the next listing.
 
-Suppose the service page says the plumber covers Houston, but the only list of neighborhoods sits on a separate page under “About.” Your note could read like this.
+## 3. Write down what happened before you pitch
 
-> On my phone I found leak repair straight away. I had to leave that page to check whether you cover the Heights. Could the service area link sit beside the call button?
+Repeat the same task on two or three more sites. If you get stuck, record the page URL, your device, the date and the step you tried. Recheck the page before reaching out. Stop before placing a call or submitting a request when you test the contact step.
 
-Save the page address and date with that note. Skip the suggestion if a second look turns up a clear link you missed.
+For a different plumber whose repair page gives only a broad service area, a first question could be short.
+
+> I found your faucet repair page on my phone. The page says you serve Houston, and I couldn’t find a list of neighborhoods from there. Do you want customers in the Heights to call first to confirm coverage?
+
+The answer tells you whether to suggest a simple area link, clearer booking instructions, or to move on. Use the [plumbing website checklist](/blog/plumbing-website-design-checklist) if you want to review more customer tasks on a site.
 
 ## What if there’s no website button?
 
-Search for the business name and city, then compare the phone and address on any likely match. Here’s [how to verify the right website](/blog/verify-business-website-before-outreach) when names or branches overlap.
+Search for the business name and city, then compare the phone and address on any likely match. Keep the website status open until you can verify it. Here’s [how to verify the right website](/blog/verify-business-website-before-outreach) when names or branches overlap.
 
-For a separate starting list, [preview local businesses in LeadZipp](/web-design-leads#search-my-area). LeadZipp uses directory data from Overture Maps Places. The names and links can differ from what you saw on Google Maps. Whichever source you start with, open the page yourself before describing a problem to the business.
+To look beyond the Heights, try the Houston search below with **Plumbers** already selected. LeadZipp uses [Overture Maps Places](https://docs.overturemaps.org/attribution/), so its listings can differ from the ones you saw on Google Maps. Open a few sites and try the same faucet repair task before you add anyone to your outreach list.

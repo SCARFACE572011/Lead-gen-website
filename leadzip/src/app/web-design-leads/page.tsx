@@ -135,6 +135,7 @@ export default async function WebDesignLeadsPage({
               <div id="search-my-area" tabIndex={-1} className="mt-6 max-w-lg scroll-mt-32">
                 <HeroSearchWidget
                   key={websiteUnlisted ? 'unlisted' : 'all'}
+                  variant="panel"
                   webDesignLanding
                   initialWebsiteUnlisted={websiteUnlisted}
                 />

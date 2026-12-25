@@ -1,52 +1,55 @@
 ---
 title: "GoHighLevel Lead Generation for Local Web Design Agencies"
-description: "Research local businesses by ZIP code, check their websites and prepare a clean CSV for GoHighLevel with useful notes and a source tag."
+description: "Find local web design leads by ZIP code, check for shared phone numbers, map LeadZipp CSV columns to GoHighLevel contacts and test one row before importing the rest."
 slug: "gohighlevel-lead-generation-agencies"
 date: "2026-08-11"
-updated: "2026-12-12"
+updated: "2026-12-25"
 author: "LeadZipp Team"
 category: "Playbooks"
 keywords: ["gohighlevel lead generation", "gohighlevel leads", "GHL agency leads", "gohighlevel prospecting", "local leads for agencies"]
 readingTime: "3 min read"
 cover: "/img/tradesman.jpg"
-excerpt: "Before importing a list into GoHighLevel, make sure the next person to open a record knows where it came from and what to do with it."
+excerpt: "Two plumbing branches share a dispatch number. Which rows should you import into GoHighLevel, and where should your website notes go?"
+exampleSearch: "/search?zip=90026&category=Plumbers&exactZip=true"
 ---
 
-A week after importing a list of plumbers into GoHighLevel (GHL), could someone on your team explain why you picked each business? A useful record includes the source, the page you checked and the next question to ask.
+Two branches of a plumbing company have different websites but share a dispatch number. Can you give each branch its own notes in GoHighLevel? If the phone number is all you have to identify them, both rows could point to the same contact.
 
-Here’s a CSV workflow for web design agencies using LeadZipp for local research and GoHighLevel to manage contacts.
+Keep public listings in your research file. For the import, use only contacts who’ve given you permission to add them. Here’s how to check for overlaps and test one row before you upload the rest.
 
-## 1. Pick one niche, one territory
+## 1. Find a reason to save the business
 
-Start with plumbers in one Phoenix ZIP code. Look for companies that handle both repairs and installations. Your offer could be helping homeowners choose between calling for urgent service and requesting an estimate.
+[Search LeadZipp](/web-design-leads#search-my-area) for **Plumbers** in Los Angeles ZIP **90026**. If you see **Website unlisted**, look up the business name and city to find its site. Open the site on your phone and see how a customer would request a repair. Stop before placing a call or sending a form.
 
-Work one ZIP cluster at a time. See [prospecting by ZIP code](/blog/prospect-local-clients-by-zip-code) for how to cover neighboring areas without repeating work.
+In [LeadZipp’s sample search](/sample-territory), a December 4, 2026 check found no mobile viewport tag on the Gateway Rooter & Plumbing homepage. Revisit the page to see how it fits a phone screen today. In **Notes**, save the URL, date and whether you could find the repair number without zooming.
 
-## 2. Check each business before you export
+Export your research as a standard CSV. Check [plan limits](/pricing) for large lists. Make a working copy for import that includes only contacts whose permission you can confirm. Exclude opt-outs.
 
-[Search the area and category](/web-design-leads#search-my-area). Open the company’s own site and check whether the services and location match. Look for the route a homeowner would take to book a repair.
+## 2. Check for shared phone numbers and inboxes
 
-LeadZipp’s [outreach priority](/blog/lead-scoring-explained) can help you choose where to start. If you see **Website unlisted**, check for a site under another business name. If you see a recent website finding, revisit the linked page.
+[HighLevel’s CSV import guide](https://help.gohighlevel.com/support/solutions/articles/155000003905-importing-contacts-and-opportunities-via-csv) says the default match checks email first, then phone if it finds no email match. Check that setting in your account. If you allow updates, a shared number could put one branch’s notes on another branch’s record.
 
-Write down what you saw. For example, “The repair button opens an installation estimate form. Ask whether urgent calls go to dispatch.”
+Suppose your working copy has three rows and the north office is already in GoHighLevel.
 
-## 3. Prepare the CSV
+- **North office.** The email matches the existing contact. Leave this row out of the new import and read the contact’s history first.
+- **South office.** The email is blank and the phone goes to the same dispatch desk as the north office. Hold this row too. Keep both page links in your [prospect list](/blog/web-design-prospect-list) while you [check who manages each page](/blog/web-design-outreach-find-right-contact).
+- **Independent plumber.** The owner asked for a walkthrough and agreed to be added to your contact list. The verified email and phone are unique in the file and neither matches a contact. Use this row for the test.
 
-Export the records you’ve reviewed. Check [current plan limits](/pricing) if you’re working with a large batch. Keep the original file and make a working copy for import.
+## 3. Map the LeadZipp CSV to GoHighLevel contacts
 
-- Match **Business Name** to a company field. Leave personal names blank unless you know them.
-- Check **Phone**, **Website** and **Email** where available. A shared office number can appear on several branch records.
-- Keep the page address and your observation with the record. Check the exported notes before importing.
-- Compare the list against existing contacts and opt-outs. Set aside any records you don’t have permission to import or that lack a suitable contact identifier.
+You need **Admin** access to import contacts. In **Contacts**, open **Smart Lists** and choose **Import Contacts**. Select **Contacts**, then **Next**. Upload a CSV with the header and your test row. Choose to create new contacts only.
 
-## 4. Import into GoHighLevel
+Review the suggested mappings against [HighLevel’s standard contact fields](https://help.gohighlevel.com/support/solutions/articles/155000005056-getting-started-import-existing-contacts).
 
-Follow [HighLevel’s CSV import guide](https://help.gohighlevel.com/support/solutions/articles/155000003905-importing-contacts-and-opportunities-via-csv). In **Contacts**, open **Smart Lists** and choose **Import Contacts**. Upload the CSV, check the column mappings and decide whether the import should update existing records.
+- Map **Business Name** to **Business Name**. Leave personal names blank unless you know them.
+- Match **Email**, **Phone** and **Website** to the fields with the same names. Use a verified email or phone for each new contact in this batch.
+- Match **Address**, **City** and **State** by name. Map **ZIP** to **Postal Code**.
+- Map **Notes** to **Notes**. Include the source, page, check date and follow-up question in one note. Leave unused columns unmapped.
 
-Tag the batch with a name like `leadzipp-phx-plumbers-week32`. Check whether that tag or creating a contact triggers any workflows. Keep messages off during the test. Import a small sample and open a record to confirm the company, phone and note landed together.
+## 4. Check the test contact before importing the rest
 
-## 5. Review the next action
+Leave workflow enrollment off. Check whether creating a contact or adding a source tag such as `leadzipp-90026-plumbers` would trigger an automated message. Resolve any triggers before the test. Record separately which channels the contact agreed to use for follow-up.
 
-A public listing alone gives you no indication that someone wants automated texts or emails. Record the channels each contact has agreed to use. If a plumber requests a walkthrough, assign it to a teammate and add the page they should review.
+Review [HighLevel’s consent statement and mappings](https://help.gohighlevel.com/support/solutions/articles/155000004432), then start the test import. In **Contacts**, check **Bulk Actions** for errors. Open the new contact and compare the business name, phone, ZIP and note with your test row.
 
-When you refresh the list, check existing notes first. A business that’s new to a search may already be in your pipeline.
+Remove the test row from the remaining file before importing the rest. If any rows fail, correct and retry just those rows.

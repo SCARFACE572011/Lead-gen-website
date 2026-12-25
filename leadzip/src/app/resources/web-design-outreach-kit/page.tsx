@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowRight, Check, Download, FileSpreadsheet, Mail, Phone, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Download, FileSpreadsheet, Mail, Phone, ShieldCheck } from 'lucide-react'
 import { SiteFooter, SiteHeader } from '@/components/marketing/MarketingChrome'
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema'
 import JsonLd from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/components/seo/site'
+import ExampleRow from './ExampleRow'
 
 const TITLE = 'Free Web Design Outreach Templates and Prospect Tracker'
 const DESCRIPTION =
@@ -81,19 +82,16 @@ export default function WebDesignOutreachKitPage() {
 
       <main id="main-content">
         <section className="topo relative overflow-hidden text-white">
-          <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 sm:py-22 lg:grid-cols-[1fr_0.82fr]">
+          <div className="mx-auto grid max-w-6xl items-center gap-8 px-5 py-10 sm:py-16 lg:grid-cols-[1.08fr_1fr] lg:gap-12">
             <div>
-              <span className="readout inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-lime ring-1 ring-white/15">
-                <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Free founder resource
-              </span>
-              <h1 className="mt-6 font-display text-[2.55rem] font-extrabold leading-[1.01] tracking-tight sm:text-[3.8rem]">
-                Web design outreach that starts with something real.
+              <h1 className="text-balance font-display text-[2.55rem] font-extrabold leading-[1.04] tracking-tight sm:text-[3.6rem]">
+                Free web design outreach templates
               </h1>
-              <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/78">
-                Use a verified public gap, ask a small permission-based question, and track what happens. Download
-                the editable templates and CSV tracker—no email gate.
+              <p className="mt-5 max-w-lg text-lg leading-relaxed text-white/85">
+                Turn one thing you noticed on a website into a question the owner can answer. Get the email
+                templates, phone script and prospect tracker without signing up.
               </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 <a
                   href="/resources/web-design-outreach-templates.txt"
                   download
@@ -109,25 +107,12 @@ export default function WebDesignOutreachKitPage() {
                   <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Download CSV tracker
                 </a>
               </div>
+              <Link href="/web-design-leads#search-my-area"
+                className="mt-4 inline-flex min-h-11 items-center gap-2 font-semibold text-lime underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4">
+                Preview local businesses by ZIP code <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
             </div>
-
-            <div className="rounded-3xl border border-white/15 bg-white/[0.07] p-7 backdrop-blur-sm">
-              <p className="readout text-lime">Inside the kit</p>
-              <ul className="mt-5 space-y-3">
-                {[
-                  'No-website and site-gap email templates',
-                  'Phone opener and voicemail',
-                  'One useful follow-up',
-                  'Qualification note checklist',
-                  'Five-day outreach rhythm',
-                  'CSV tracker with next-action fields',
-                ].map((item) => (
-                  <li key={item} className="flex gap-3 text-sm text-white/80">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-lime" aria-hidden="true" /> {item}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ExampleRow />
           </div>
         </section>
 
@@ -242,16 +227,15 @@ export default function WebDesignOutreachKitPage() {
           <div className="rounded-3xl bg-forest p-8 text-white sm:p-12">
             <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
               <div className="max-w-2xl">
-                <p className="readout text-lime">Find the right five first</p>
-                <h2 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">The template works better when the prospect actually fits.</h2>
+                <p className="readout text-lime">Your first shortlist</p>
+                <h2 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">Which local site will you check first?</h2>
                 <p className="mt-4 leading-relaxed text-white/70">
-                  Use LeadZipp to search a focused territory and rank visible need, or ask for help defining your
-                  first batch before you reach out.
+                  Pick a trade and preview one area for free. Create an account to save a business and your next step.
                 </p>
               </div>
               <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
-                <Link href="/signup" className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white">
-                  Find leads free <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <Link href="/web-design-leads#search-my-area" className="inline-flex items-center justify-center gap-2 rounded-full bg-signal px-6 py-3 font-semibold text-white">
+                  Try a free preview <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <Link href="/first-territory" className="inline-flex items-center justify-center rounded-full border border-white/25 px-6 py-3 font-semibold text-white hover:bg-white/10">
                   Build my first territory

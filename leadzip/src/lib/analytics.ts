@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import type { Example } from './outreachExamples'
 import { WEB_DESIGN_PILOT_CAMPAIGN } from './pilotAcquisition.mjs'
 
 /**
@@ -36,6 +37,8 @@ type WebsiteCheckerProps = { checker_input: 'example' | 'custom' }
  */
 export type AnalyticsEvent =
   | WebsiteCheckerEvent
+  | 'outreach_question_copied'
+  | 'outreach_example_csv_clicked'
   | 'territory_search_setup'
   | 'territory_preview_completed'
   | 'territory_preview_signup_clicked'
@@ -69,6 +72,8 @@ export type ResultBucket = '0' | '1-10' | '11-25' | '26-50' | '51-100' | '100+'
  * the wrong shape for an event is a compile error.
  */
 export interface AnalyticsEventProps {
+  outreach_question_copied: { example_task: Example['id'] }
+  outreach_example_csv_clicked: { example_task: Example['id'] }
   /** Checker milestones carry no domains, list sizes or clipboard contents. */
   website_checker_compared: WebsiteCheckerProps
   website_checker_copied: WebsiteCheckerProps

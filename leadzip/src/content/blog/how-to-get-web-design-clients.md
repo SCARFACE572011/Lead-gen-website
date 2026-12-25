@@ -3,7 +3,7 @@ title: "How to Find Local Web Design Clients by ZIP Code"
 description: "Build a shortlist of local web design prospects, verify a website issue, and write a specific first message. Walk through a real Los Angeles search."
 slug: "how-to-get-web-design-clients"
 date: "2026-08-12"
-updated: "2026-12-12"
+updated: "2026-12-23"
 author: "LeadZipp Team"
 category: "Playbooks"
 keywords: ["how to get web design clients", "local web design clients", "find web design leads", "prospecting by ZIP code"]
@@ -15,6 +15,16 @@ exampleSearch: "/search?zip=90026&category=Plumbers&exactZip=true"
 ---
 
 Start with **one ZIP code and one type of business**. Review the listings, open the websites that fit your work, and save the businesses where you can point to something specific. A short list with a reason to contact each business is easier to work through than a spreadsheet full of names. If you sell SEO services, use the [local SEO client guide](/blog/how-to-find-local-seo-clients) to check a business’s public profile and website together.
+
+## How to find US website development leads from abroad
+
+Pick a service you can deliver remotely. For example, you could fix the path from a plumber’s repair page to a quote request. [Try the free search preview](/web-design-leads#search-my-area) by entering **90026** and choosing **Plumbers**. The first preview is free. You need an account to save a business.
+
+What if you only find three listings? In our [ZIP and radius comparison](/blog/zip-code-vs-radius-business-leads), widening that search to five miles added 45 listings. We found 31 new website hosts and 13 rows with no link. The catalog covered only part of that circle, and today’s results can differ.
+
+Try one repair request from your phone. Stop before sending the form. If you can choose the job, confirm the neighborhood and see when the shop will reply, move on. If the form promises a callback “today,” check whether it explains what happens after closing time in Los Angeles.
+
+A useful note for a remote project might read “At 6 pm Pacific the repair form still promises a callback today. Should evening requests show the next available morning instead?” Use that example only if you can reproduce it. Write down the URL, device and local time so a developer in another time zone can repeat the check.
 
 ## 1. Find local businesses in one ZIP code
 

@@ -44,6 +44,8 @@ Here’s what those checks showed for Nick’s Plumbing & Air Conditioning on De
 
 If you were building a list of plumbers that serve the Heights, you’d keep this business in the initial research pool even though its listed address is outside 77008. The website gave the customer a way to check the repair, coverage and contact details, so this particular walkthrough gives you a reason to move on to the next listing.
 
+Try the [Houston plumber checklist for Katy](/leads/plumbers-in-houston) next. Does a company that handles remodels there also take a single faucet repair?
+
 ## 3. Write down what happened before you pitch
 
 Repeat the same task on two or three more sites. If you get stuck, record the page URL, your device, the date and the step you tried. Recheck the page before reaching out. Stop before placing a call or submitting a request when you test the contact step.

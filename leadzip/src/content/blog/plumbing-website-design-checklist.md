@@ -53,6 +53,8 @@ Here’s the tricky case. Suppose the shop takes bathroom remodels throughout th
 
 Ask the owner to pick a town near the edge of the map. Would the office book a single faucet installation there? Would it take a remodel at the same address? If the answers differ, put a sentence about the smaller service area right beside the faucet page’s call button. Keep the full map for people exploring other work.
 
+For a second example, use the [Houston plumbing guide](/leads/plumbers-in-houston) to check whether a homeowner in Katy can book a small repair.
+
 ## 4. What happens when she taps the phone number?
 
 Read the number in the header, then check the destination of the call link on the service page. If the numbers differ, ask the owner whether the business uses separate lines or call tracking before suggesting a correction.

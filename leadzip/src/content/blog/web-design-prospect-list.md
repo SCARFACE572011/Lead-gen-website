@@ -48,6 +48,8 @@ If the business has several locations or you found a shared inbox, check who han
 
 Here’s a hypothetical example. Maple Lane Detailing has a ceramic coating page with a button that opens the general homepage on mobile. The researcher logs the site URL, the tap sequence, and the date. The row moves to Ready after they confirm the business has a public inquiry channel. They assign one teammate to draft a note that asks whether the owner intended the page to send customers to a quote form.
 
+Try the [detailing example in the free outreach kit](/resources/web-design-outreach-kit#example). Its downloadable tracker includes the question and the next check in separate columns.
+
 If the business responds and explains that it currently takes coating quotes by phone, update the row with what the owner said. The assigned person can ask whether a phone link on that service page would help. Anyone reviewing the list can see the original observation, the owner’s correction, and the next action without repeating the work.
 
 ## Run the list as a weekly queue

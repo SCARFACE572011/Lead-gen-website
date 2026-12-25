@@ -14,6 +14,8 @@ excerpt: "Five short emails built around something you can check yourself, from 
 
 Before writing a cold email to a local business, try answering one question. **What did you see that would matter to the person reading this?**
 
+Choose a task in the [web design outreach kit](/resources/web-design-outreach-kit#example) to see a sample question and download the matching tracker row.
+
 A blank website field might mean the directory is out of date. A shop with a handful of reviews might have opened last week. Start with what you can verify and leave room for the owner to fill in the rest.
 
 ## Choose the right recipient
